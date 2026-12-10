@@ -75,6 +75,12 @@ func (m *Manager) Start(provider string, apiKey bool) (Info, error) {
 	if exe == "" {
 		return Info{}, errors.New("pi was not found")
 	}
+	m.mu.Lock()
+	busy := m.active != nil
+	m.mu.Unlock()
+	if busy {
+		return Info{}, errors.New("a login terminal is already open")
+	}
 	args := []string{"auth", "login", provider}
 	if apiKey {
 		args = append(args, "--api-key")
@@ -100,6 +106,8 @@ func (m *Manager) Start(provider string, apiKey bool) (Info, error) {
 		m.mu.Unlock()
 		ptmx.Close()
 		_ = cmd.Process.Kill()
+		// No reader owns this child, so reap it here instead of leaving a zombie.
+		go func() { _ = cmd.Wait() }()
 		return Info{}, errors.New("a login terminal is already open")
 	}
 	m.active = s

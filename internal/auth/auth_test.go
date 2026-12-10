@@ -47,3 +47,26 @@ func TestLoginPtyRoundTrip(t *testing.T) {
 		t.Fatalf("missing echo: %q", out.String())
 	}
 }
+
+func TestSecondLoginIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("pty fixture")
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "pi")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nread line\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := New(func() string { return script }, func(Output) {}, func(Exit) {})
+	first, err := m.Start("test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Shutdown()
+	if _, err := m.Start("test", false); err == nil {
+		t.Fatal("a second login must be refused while one is open")
+	}
+	if err := m.Cancel(first.ID); err != nil {
+		t.Fatal(err)
+	}
+}
