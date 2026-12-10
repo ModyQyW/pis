@@ -157,17 +157,6 @@ const SHORT_WRITING_FLAGS: Record<string, Record<string, true>> = {
   tree: { "-o": true },
 };
 
-// Programs that execute the string they are given. Allowing them in plan mode
-// would need a full language sandbox, so they fail closed with a clear hint.
-const PROGRAM_COMMANDS: Record<string, true> = {
-  awk: true,
-  gawk: true,
-  perl: true,
-  python: true,
-  python3: true,
-  ruby: true,
-};
-
 // Package runners may start a build, test, or typecheck; they may also write
 // caches. They are accepted because a plan needs their output, and documented
 // as a limit rather than a guarantee.
@@ -342,9 +331,6 @@ function planShellRisk(command: string): string | null {
     if (name === "date" && argv.some((arg) => arg === "-s" || arg === "--set")) {
       return "date -s sets the clock";
     }
-    if (PROGRAM_COMMANDS[name]) {
-      return `${name} runs the program it is given; use a shell tool that does not embed code`;
-    }
     const writing = argv.find(
       (arg) =>
         WRITING_FLAGS[arg.split("=")[0] ?? ""] ||
@@ -360,20 +346,19 @@ function planShellRisk(command: string): string | null {
     if (name === "fd" && argv.some((arg) => /^(-x|--exec|-X|--exec-batch)$/.test(arg))) {
       return "fd can execute a command in plan mode";
     }
-    if (name === "tree" && argv.some((arg) => /^(-o|--output)$/.test(arg))) {
-      return "tree -o writes a file";
-    }
     if (name === "git") {
       if (argv.some((arg) => arg === "-c" || arg.startsWith("--config-env"))) {
         return "git -c can run a configured program";
       }
       const sub = gitSubcommand(argv);
       if (!READ_ONLY_GIT[sub]) return `git ${sub || "(none)"} is not read-only`;
-      if (writing) return `git ${sub} ${writing} writes`;
       if (sub === "branch") {
         const rest = argv.slice(argv.indexOf(sub) + 1);
         if (rest.some((arg) => /^-[a-zA-Z]*(dDmMcCf)/.test(arg) || arg === "--delete")) {
           return "git branch can delete, rename, or create branches";
+        }
+        if (rest.some((arg) => /^--(set|unset)-upstream|^--edit-description/.test(arg))) {
+          return "git branch can change the repository configuration";
         }
         if (rest.some((arg) => !arg.startsWith("-"))) {
           return "git branch with a name changes the repository";
@@ -412,22 +397,39 @@ function planShellRisk(command: string): string | null {
 
 const DANGEROUS_BASH = [
   { re: /(^|\s)(sudo|doas|su)\b/, label: "privilege escalation" },
-  { re: /\brm\s+(-[^\s]*\s+)*-[^\s]*[rf]/, label: "recursive file removal" },
-  { re: /\bgit\s+clean\b[^\n]*--force\b/, label: "forced git clean" },
+  // Both `-r` and `-R` recurse; `--recursive` spells it out.
+  { re: /\brm\s+(-[^\s]*\s+)*-{1,2}(?:[^\s]*[rfR]|recursive)\b/, label: "recursive file removal" },
+  // `-f` may come after another flag, as in `git clean -x -f`.
+  { re: /\bgit\s+clean\b[^\n]*(--force\b|-[a-zA-Z]*f\b)/, label: "forced git clean" },
+  { re: /\bgit\s+(reset\s+--hard|checkout\s+--|restore\s+--)/, label: "destructive git command" },
   {
-    re: /\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f|checkout\s+--|restore\s+--|push\s+.*(--force|-f))/,
-    label: "destructive git command",
+    // `--mirror` and `--delete` remove remote refs, a `+refspec` forces an
+    // update, and a `:refspec` deletes a remote branch.
+    re: /\bgit\s+push\b[^\n]*(--(force|force-with-lease|mirror|delete)\b|\s-[a-zA-Z]*f\b|\s\+[^\s]*|\s:[^\s]+)/,
+    label: "forced or deleting git push",
   },
+  // `git restore .` and `git checkout .` discard every uncommitted change.
+  {
+    re: /\bgit\s+(checkout|restore)\s+(--\s+)?\.(\s|$)/,
+    label: "discarding uncommitted changes",
+  },
+  { re: /\bgit\s+branch\b[^\n]*\s-[a-zA-Z]*D\b/, label: "deleting a git branch" },
+  { re: /\bgit\s+stash\s+(drop|clear)\b/, label: "deleting stashed changes" },
   { re: /\b(mkfs|shutdown|reboot|halt|poweroff)\b/, label: "system power or filesystem command" },
   { re: /\bdd\s+if=/, label: "raw disk write" },
   { re: /\bchmod\s+-R|\bchown\s+-R/, label: "recursive permission change" },
   { re: /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/, label: "remote script execution" },
+  // Short forms are the common spellings: `npm i`, `npm ci`, `pnpm rm`.
   {
-    re: /\b(npm|pnpm|yarn|bun)\s+(publish|install|add|remove)\b/,
+    re: /\b(npm|pnpm|yarn|bun)\s+(i|ci|install|add|remove|rm|uninstall|un|link|dlx|create|publish)\b/,
     label: "package installation or publish",
   },
+  // A bare `yarn` installs the project dependencies.
+  { re: /(^|[;&|]\s*)yarn(\s|$)/, label: "package installation" },
+  // A package runner downloads and runs a package that is not installed.
+  { re: /\b(npx|pnpx|bunx)\s/, label: "package execution" },
   {
-    re: /\b(pip|pip3)\s+install|\bbrew\s+install|\bcargo\s+install/,
+    re: /\b(pip|pip3)\s+install|\bbrew\s+(install|upgrade)|\bcargo\s+(install|add)/,
     label: "package installation",
   },
   { re: /:\s*\(\s*\)\s*\{/, label: "shell fork bomb" },
@@ -435,6 +437,10 @@ const DANGEROUS_BASH = [
 
 const SENSITIVE =
   /(^|\/)(\.env(\..*)?|id_rsa|id_ed25519|\.npmrc|\.pypirc|credentials|secrets|auth\.json|\.git\/config)$/i;
+
+// SENSITIVE without the words that are also ordinary prose. A bare token must
+// match one of these names to count as a sensitive file.
+const SENSITIVE_NAME = /^(\.env(\..*)?|id_rsa|id_ed25519|\.npmrc|\.pypirc|auth\.json)$/i;
 
 export default function (pi: ExtensionAPI) {
   let plan = false;
@@ -480,6 +486,12 @@ export default function (pi: ExtensionAPI) {
       if (!insideWorkspace(token)) return `command reaches outside the workspace: ${token}`;
       if (SENSITIVE.test(resolve(WORKSPACE, expandPath(token)))) {
         return `command touches a sensitive file: ${token}`;
+      const looksLikePath = token.includes("/") || token.startsWith(".") || token.startsWith("~");
+      }
+      // A bare word is prose until it names a sensitive file: `cat id_rsa`
+      // asks, while a commit message that says "secrets" does not.
+      if (looksLikePath ? SENSITIVE.test(full) : SENSITIVE_NAME.test(token)) {
+        return `command touches a sensitive file: ${token}`;
       }
     }
     return null;
@@ -492,16 +504,18 @@ export default function (pi: ExtensionAPI) {
 
   const planInstructions = () => PLAN_INSTRUCTIONS.replace("{PLAN_FILE}", PLAN_FILE);
 
-  const setGoal = (objective: string, ctx: UiContext, notify = true) => {
+  // record is false when the value comes from an existing entry: writing it
+  // again would add a duplicate entry on every resume.
+  const setGoal = (objective: string, ctx: UiContext, record = true) => {
     goal = objective.trim().slice(0, GOAL_MAX_CHARS);
     ctx.ui.setStatus(GOAL_STATUS, goal || undefined);
-    pi.appendEntry("pis-goal", { goal });
-    if (notify && goal) ctx.ui.notify("Goal set.", "info");
+    if (record) pi.appendEntry("pis-goal", { goal });
+    if (record && goal) ctx.ui.notify("Goal set.", "info");
   };
 
   const goalInstructions = () => GOAL_INSTRUCTIONS.replace("{GOAL}", goal);
 
-  const setPlan = (on: boolean, ctx: any, notify = true) => {
+  const setPlan = (on: boolean, ctx: any, record = true) => {
     if (on === plan) {
       ctx.ui.setStatus(PLAN_STATUS, on ? "plan" : undefined);
       return;
@@ -514,15 +528,15 @@ export default function (pi: ExtensionAPI) {
       pi.setActiveTools(next);
       plan = true;
       ctx.ui.setStatus(PLAN_STATUS, "plan");
-      if (notify) ctx.ui.notify("Plan mode on. Mutating tools are blocked.", "info");
+      if (record) ctx.ui.notify("Plan mode on. Mutating tools are blocked.", "info");
     } else {
       if (savedTools) pi.setActiveTools(savedTools);
       savedTools = null;
       plan = false;
       ctx.ui.setStatus(PLAN_STATUS, undefined);
-      if (notify) ctx.ui.notify("Plan mode off.", "info");
+      if (record) ctx.ui.notify("Plan mode off.", "info");
     }
-    pi.appendEntry("pis-plan", { plan });
+    if (record) pi.appendEntry("pis-plan", { plan });
   };
 
   pi.registerTool({

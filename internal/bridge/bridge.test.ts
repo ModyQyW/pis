@@ -17,7 +17,11 @@ interface ToolResult {
   terminate?: boolean;
 }
 
-async function loadBridge(policy = "smart", initialTools = ["bash", "read", "plan_mode_complete"]) {
+async function loadBridge(
+  policy = "smart",
+  initialTools = ["bash", "read", "plan_mode_complete"],
+  onAppend: (type: string) => void = () => {},
+) {
   process.env.PIS_GUARD = policy;
   process.env.PIS_WORKSPACE = "/tmp";
   const handlers = new Map<string, Handler>();
@@ -37,7 +41,9 @@ async function loadBridge(policy = "smart", initialTools = ["bash", "read", "pla
     },
     getActiveTools: () => initialTools,
     setActiveTools: (tools: string[]) => activeTools.splice(0, activeTools.length, ...tools),
-    appendEntry() {},
+    appendEntry(type: string) {
+      onAppend(type);
+    },
   };
   // The bridge reads PIS_GUARD once at import, so import a fresh instance
   // per call: the query string defeats the module cache and resets plan state.
@@ -89,6 +95,131 @@ describe("bridge guard", () => {
     );
     expect(prompt).toContain("forced git clean");
     expect(result.reason).toBe("Denied by the user.");
+  });
+
+  it("asks before reads of a sensitive file name without a path", async () => {
+    const { handlers } = await loadBridge();
+    for (const command of ["cat id_rsa", "cat auth.json", "head -n1 id_ed25519", "cat .npmrc"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toContain("sensitive");
+    }
+    // A word that is also prose must not stop a commit.
+    let prompt = "";
+    await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: 'git commit -m "note the secrets flow"' } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toBe("");
+  });
+
+  it("asks before package installs in their short forms", async () => {
+    const { handlers } = await loadBridge();
+    for (const command of [
+      "npm i lodash",
+      "npm ci",
+      "npm rm lodash",
+      "pnpm i",
+      "bun i",
+      "cargo add serde",
+      "npx create-vite app",
+      "yarn",
+    ]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toContain("package");
+    }
+    for (const command of ["npm run build", "bun test", "git status"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toBe("");
+    }
+  });
+
+  it("asks before git forms that delete or discard work", async () => {
+    const { handlers } = await loadBridge();
+    for (const command of [
+      "git clean -x -f",
+      "git push origin +main:main",
+      "git push --mirror origin",
+      "git push origin :feature",
+      "git restore .",
+      "git checkout .",
+      "git branch -D main",
+      "git stash drop",
+      "rm -R build",
+    ]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).not.toBe("");
+    }
+    for (const command of ["git push origin main", "git push -u origin main", "rm notes.md"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toBe("");
+    }
+  });
+
+  it("records no plan or goal entry when a session is restored", async () => {
+    const appended: string[] = [];
+    const { handlers } = await loadBridge("off", ["bash"], (type) => appended.push(type));
+    handlers.get("session_start")!(
+      {},
+      {
+        ...context(() => {}),
+        sessionManager: {
+          getBranch: () => [
+            { type: "custom", customType: "pis-plan", data: { plan: true } },
+            { type: "custom", customType: "pis-goal", data: { goal: "Restore me" } },
+          ],
+        },
+      },
+    );
+    expect(appended).toEqual([]);
+  });
+
+  it("refuses git branch options that rewrite the repository config", async () => {
+    const { handlers, commands } = await loadBridge("off");
+    const ctx = context(() => {});
+    await commands.get("pis-plan")!("on", ctx);
+    for (const command of [
+      "git branch --set-upstream-to=origin/main",
+      "git branch --unset-upstream",
+      "git branch --edit-description",
+    ]) {
+      const result = await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        ctx,
+      );
+      expect(result?.block).toBe(true);
+    }
   });
 
   it("blocks mutating commands in plan mode", async () => {
