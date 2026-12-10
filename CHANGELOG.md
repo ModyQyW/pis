@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.25 (2026-12-10)
+
+- Fix "pi was not found" after a launch from Finder or the Dock when the shell rc files live in iCloud Drive. The first `PATH` read now has time to pass the macOS permission prompt, keeps the output of a shell that exits non-zero, and is read again instead of being cached as final.
+- Keep looking for pi while it cannot run: PiS probes again after 5, 10, 20, and 30 seconds, then once a minute, and the app recovers on its own when the shell answers. A version that pi reports itself ends the retries.
+- Stop making a session start wait for a slow shell profile: it uses the cached `PATH`, and only discovery and Check read the shell.
+- Ask only `$SHELL`, or `/bin/zsh` on macOS, for the interactive `PATH`, so an answer from `/bin/sh` cannot stand in for the rc-file entries that carry node.
+- Show the probe error under the "pi was not found" banner, and translate the supported-range message.
+
 ## 0.0.24 (2026-12-09)
 
 - Add Settings → Computer control. It lists `@amaster.ai/pi-computer-use` and `@nredd/pi-computer-use`, shows which package is installed, and links each package to its documentation.
