@@ -2,6 +2,11 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.27 (2026-12-10)
+
+- Fix "pi was not found" for a pi installed by the official installer. PiS now checks `~/.pi/agent/bin/pi` before the bun, npm, pnpm, and Volta locations. PiS uses `PI_CODING_AGENT_DIR` when that variable is set.
+- pi from the official installer now runs when PiS starts from Finder or a desktop launcher. Before this, the app needed the login shell `PATH`.
+
 ## 0.0.26 (2026-12-10)
 
 - Smart approvals ask before the short forms of package installation: `npm i`, `npm ci`, `npm rm`, `pnpm i`, `bun i`, a bare `yarn`, `npx`, and `cargo add`. Before this, only the long forms asked.

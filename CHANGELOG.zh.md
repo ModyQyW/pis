@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.27（2026-12-10）
+
+- 修复官方安装器安装的 pi 显示「未找到 pi」的问题。PiS 现在先检查 `~/.pi/agent/bin/pi`，再检查 bun、npm、pnpm 和 Volta 的位置。设置了 `PI_CODING_AGENT_DIR` 时，PiS 使用该目录。
+- 用官方安装器装的 pi，现在从 Finder 或桌面启动器启动 PiS 时也能运行。此前应用需要登录 shell 的 `PATH`。
+
 ## 0.0.26（2026-12-10）
 
 - Smart 审批会询问包安装的短格式：`npm i`、`npm ci`、`npm rm`、`pnpm i`、`bun i`、单独的 `yarn`、`npx` 和 `cargo add`。此前只有长格式会询问。
