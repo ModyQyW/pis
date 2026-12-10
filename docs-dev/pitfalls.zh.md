@@ -100,7 +100,7 @@
 
 ### P-022：Finder 的 PATH
 **证据。** pi-gpui 的原则和文档指出：从 Finder 启动的应用不会继承 nvm/fnm/Bun 的 PATH。
-**规则。** 按顺序解析 pi：显式设置、继承的 PATH、常见安装位置、用户登录 shell（`$SHELL -lic 'printf ...'`，带超时）。结果缓存。
+**规则。** 按顺序解析 pi：显式设置、继承的 PATH、常见安装位置、用户登录 shell（`$SHELL -lic 'printf ...'`）。交互 shell 要给足时间（5 秒），非零退出时也接受它的输出，超时结果不要缓存。只有 `$SHELL` 本人的应答才算完整：`/bin/sh` 会痛快地回一份没有 rc 文件条目的 PATH，信了它就会把缺 node 的 PATH 缓存下来。首次启动可能卡在 macOS 对 iCloud 配置文件的授权弹窗上，所以要持续探测一到两分钟；把失败结果缓存到进程结束，就是「找不到 pi」反复出现的来源。
 
 ### P-023：窗口闪白
 **规则。** 把 `BackgroundColor` 设为页面背景色，并在

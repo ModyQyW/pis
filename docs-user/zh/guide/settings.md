@@ -134,7 +134,7 @@ PiS 需要 pi 可执行文件。
    - npm、pnpm 和 Volta 的全局目录
 4. 登录 shell 的 `PATH`。
 
-从 Finder 或桌面启动时，PiS 会读取登录 shell 的 `PATH`。这样 bun 或 npm 安装的 pi 脚本可以找到 node。
+从 Finder 或桌面启动时，PiS 会读取登录 shell 的 `PATH`。这样 bun 或 npm 安装的 pi 脚本可以找到 node。首次读取可能卡在 macOS 的授权弹窗上（比如 shell 配置文件放在 iCloud 或其他云盘）；PiS 会持续检查一到两分钟，shell 给出结果后更新状态。
 
 操作：
 

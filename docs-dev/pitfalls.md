@@ -143,7 +143,13 @@ Japanese input. Shift+Enter newline; Cmd+Enter alternate queue mode.
 **Evidence.** pi-gpui's principles and docs: apps launched from Finder do not
 inherit nvm/fnm/Bun PATH.
 **Rule.** Resolve pi via explicit setting, inherited PATH, common locations, then
-the user's login shell (`$SHELL -lic 'printf ...'`) with a timeout. Cache it.
+the user's login shell (`$SHELL -lic 'printf ...'`). Give the interactive shell a
+real budget (5s), accept its output even when it exits non-zero, and never cache
+a timeout. Only `$SHELL` itself yields a complete PATH: `/bin/sh` answers
+happily with a PATH that has no rc-file entries, and trusting it caches a PATH
+without node. The first start can block on a macOS permission prompt for
+iCloud-synced rc files, so keep probing for a minute or two; a failed lookup
+cached for the process lifetime is how "pi was not found" comes back.
 
 ### P-023 — Window flashes white
 **Rule.** Set `BackgroundColor` to the page background and show on

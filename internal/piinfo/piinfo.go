@@ -30,6 +30,13 @@ type Status struct {
 	Source     string `json:"source,omitempty"`
 }
 
+// Usable reports whether this status can start a session: pi is present,
+// supported, and the probe did not fail (a found pi can still be unrunnable,
+// for example when its node is missing from PATH).
+func (s Status) Usable() bool {
+	return s.Found && s.Compatible && s.Error == ""
+}
+
 var versionRE = regexp.MustCompile(`(\d+)\.(\d+)\.(\d+)`)
 
 // Version is a parsed semantic version.

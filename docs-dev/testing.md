@@ -81,7 +81,8 @@ go test ./internal/...
 
 Coverage:
 
-- `app`: project path normalization and recent project deduplication.
+- `app`: project path normalization, recent project deduplication, and pi
+  discovery retries.
 - `auth`: pty input, output, and exit.
 - `files`: file ranking and symlink boundaries.
 - `gitx`: status parsing, rename stats, diff, revert, worktree lifecycle, dirty worktree removal.

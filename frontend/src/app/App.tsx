@@ -1233,7 +1233,8 @@ export function App() {
                 <span className="min-w-0 flex-1">
                   {boot.pi.found
                     ? boot.pi.error || `pi ${boot.pi.version} is outside the supported range.`
-                    : "pi was not found. PiS runs the pi you install; it does not bundle it."}
+                    : boot.pi.error ||
+                      t("pi was not found. PiS runs the pi you install; it does not bundle it.")}
                 </span>
                 <button
                   type="button"

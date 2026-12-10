@@ -247,7 +247,7 @@ func (s *Service) refreshAgentPolicy() {
 func (s *Service) CheckPi() PiStatus {
 	s.startPiDiscovery()
 	cfg := s.store.Snapshot()
-	shellpath.Apply()
+	shellpath.Refresh()
 	st := piinfo.Discover(context.Background(), cfg.PiPath)
 	s.setPi(st)
 	return s.piStatus()
@@ -589,6 +589,12 @@ func (s *Service) Diagnostics() Diagnostics {
 	return d
 }
 
+// piRetry is the pause before each follow-up discovery after a failed one. The
+// first login shell can be blocked by a macOS permission prompt (iCloud-synced
+// rc files), so a failed probe is not treated as final. shellpath backs off on
+// its own too; these gaps are what decide when discovery looks again.
+var piRetry = []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second}
+
 func (s *Service) startPiDiscovery() {
 	s.mu.Lock()
 	if s.piStarted {
@@ -598,17 +604,61 @@ func (s *Service) startPiDiscovery() {
 	s.piStarted = true
 	s.pi = PiStatus{Checking: true}
 	s.mu.Unlock()
-	cfg := s.store.Snapshot()
 	go func() {
-		shellpath.Apply()
-		st := piinfo.Discover(context.Background(), cfg.PiPath)
-		s.setPi(st)
-		PiStatusEvent.Broadcast(PiStatusChanged{Status: s.piStatus()})
+		for attempt := 0; ; attempt++ {
+			if pause := retryPause(attempt); pause > 0 {
+				time.Sleep(pause)
+			}
+			cfg := s.store.Snapshot()
+			shellpath.Apply()
+			st := piinfo.Discover(context.Background(), cfg.PiPath)
+			// The path may have been pinned while this probe ran; a result
+			// computed without it must not win. Look again with the new setting.
+			if s.store.Snapshot().PiPath != cfg.PiPath {
+				continue
+			}
+			// A manual check may have found pi while this probe ran; do not
+			// overwrite that result with a stale failure.
+			if !st.Usable() && s.piUsable() {
+				return
+			}
+			s.setPi(st)
+			PiStatusEvent.Broadcast(PiStatusChanged{Status: s.piStatus()})
+			if !retryPiDiscovery(st, attempt, cfg.PiPath) {
+				return
+			}
+		}
 	}()
 }
 
+// retryPause returns the pause before the given attempt. Attempts past the
+// schedule keep the last gap: a stale probe that skips ahead must not index
+// out of it.
+func retryPause(attempt int) time.Duration {
+	if attempt <= 0 {
+		return 0
+	}
+	return piRetry[min(attempt, len(piRetry))-1]
+}
+
+// retryPiDiscovery reports whether another discovery could change the result. A
+// pinned path is deterministic. A missing pi, and a pi that was found but could
+// not run, are not: both can come from an incomplete login-shell PATH.
+func retryPiDiscovery(st piinfo.Status, attempt int, explicit string) bool {
+	if explicit != "" || st.Usable() {
+		return false
+	}
+	return attempt < len(piRetry)
+}
+
+func (s *Service) piUsable() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pi.Found && s.pi.Compatible && s.pi.Error == ""
+}
+
 func (s *Service) setPi(st piinfo.Status) {
-	if st.Found && st.Compatible && s.agent != nil {
+	if st.Usable() && s.agent != nil {
 		s.agent.SetExecutable(st.Path)
 	}
 	s.mu.Lock()

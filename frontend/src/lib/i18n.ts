@@ -132,6 +132,8 @@ const zh: Record<string, string> = {
   Check: "检查",
   "Looking for pi…": "正在查找 pi…",
   "pi was not found": "未找到 pi",
+  "pi was not found. PiS runs the pi you install; it does not bundle it.":
+    "未找到 pi。PiS 运行你安装的 pi，本身不捆绑它。",
   Approvals: "审批",
   Smart: "智能",
   "Ask all": "全部询问",
