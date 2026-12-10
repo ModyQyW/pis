@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SessionInfo } from "../mygo";
+import { buildTranscript } from "../lib/transcript";
 import { useChat } from "./chat";
+
+/** The transcript the page builds from one session's state. */
+function transcriptOf(key: string) {
+  const session = useChat.getState().sessions[key];
+  if (!session) throw new Error(`no session ${key}`);
+  return buildTranscript(session.entries, session.live, session.runs, session.truncated);
+}
 
 const mocks = vi.hoisted(() => ({
   prompt: vi.fn(),
@@ -118,7 +126,7 @@ describe("chat store", () => {
       },
     });
 
-    const item = useChat.getState().items("time-1")[0];
+    const item = transcriptOf("time-1")[0];
     expect(item?.kind).toBe("user");
     if (item?.kind === "user") {
       expect(item.timestamp).toBe(new Date(1730000000000).toISOString());
@@ -228,11 +236,26 @@ describe("chat store", () => {
       },
     });
 
-    expect(useChat.getState().items("notice-1")[0]).toMatchObject({
+    expect(transcriptOf("notice-1")[0]).toMatchObject({
       kind: "notification",
       name: "Build",
       status: "failed",
     });
+  });
+
+  it("keeps the viewed chat when another chat closes", async () => {
+    mocks.startSession
+      .mockResolvedValueOnce(info("one-1"))
+      .mockResolvedValueOnce(info("two-1"))
+      .mockResolvedValueOnce(info("three-1"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    useChat.getState().setActive("three-1");
+
+    await useChat.getState().close("one-1");
+
+    expect(useChat.getState().activeKey).toBe("three-1");
   });
 
   it("dismisses a dialog without answering it", async () => {

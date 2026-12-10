@@ -441,6 +441,9 @@ export function App() {
       if (info.decision === "trusted") return { decided: true, trusted: true };
       if (info.decision === "untrusted") return { decided: true, trusted: false };
       return await new Promise<{ decided: boolean; trusted: boolean }>((resolve) => {
+        // Only one dialog exists. A pending request is answered first, so its
+        // caller stops instead of waiting for a dialog that is already gone.
+        trustResolver.current?.({ decided: false, trusted: false });
         trustResolver.current = resolve;
         setTrustInfo(info);
         setTrustOpen(true);
@@ -493,6 +496,19 @@ export function App() {
       }
     })();
   }, [boot, ensureTrust, refreshProjectSessions]);
+
+  // A login that succeeds reloads the model list. The callback is stable, so
+  // the dialog's IPC listeners stay subscribed while a chat streams.
+  const loginDone = useCallback(() => {
+    void load();
+    const key = useChat.getState().activeKey;
+    if (key) {
+      void useChat
+        .getState()
+        .refreshModels(key)
+        .catch(() => {});
+    }
+  }, [load]);
 
   const settleTrust = useCallback((choice: { decided: boolean; trusted: boolean }) => {
     const resolve = trustResolver.current;
@@ -1482,15 +1498,7 @@ export function App() {
           open={loginOpen}
           onOpenChange={setLoginOpen}
           codeFontSize={boot.settings.codeFontSize}
-          onDone={() => {
-            void load();
-            const key = useChat.getState().activeKey;
-            if (key)
-              void useChat
-                .getState()
-                .refreshModels(key)
-                .catch(() => {});
-          }}
+          onDone={loginDone}
         />
       </Suspense>
       <ConfirmDialog

@@ -13,12 +13,7 @@ import {
   type PiEvent,
   type SessionStats,
 } from "../lib/pi-types";
-import {
-  buildTranscript,
-  type ChatItem,
-  type LiveAssistant,
-  type ToolRunView,
-} from "../lib/transcript";
+import type { LiveAssistant, ToolRunView } from "../lib/transcript";
 
 export type SessionStatus = "loading" | "ready" | "error" | "exited";
 
@@ -94,7 +89,6 @@ type Store = {
   setGoal: (key: string, goal: string) => Promise<void>;
   clearGoal: (key: string) => Promise<void>;
   applyEvent: (ev: Event) => void;
-  items: (key: string) => ChatItem[];
   activeSession: () => ChatSession | null;
 };
 
@@ -270,14 +264,17 @@ export const useChat = create<Store>((set, get) => ({
       }
       void loadModelData(set, info.id);
       refreshStats(set, info.id, info.id);
-      void api.getCommands(info.id).then((raw) => {
-        const commands = (raw as { commands?: CommandInfo[] } | null)?.commands ?? [];
-        set((state) => {
-          const s = state.sessions[info.id];
-          if (!s) return state;
-          return { sessions: { ...state.sessions, [info.id]: { ...s, commands } } };
-        });
-      });
+      void api
+        .getCommands(info.id)
+        .then((raw) => {
+          const commands = (raw as { commands?: CommandInfo[] } | null)?.commands ?? [];
+          set((state) => {
+            const s = state.sessions[info.id];
+            if (!s) return state;
+            return { sessions: { ...state.sessions, [info.id]: { ...s, commands } } };
+          });
+        })
+        .catch(() => {});
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       set((state) => {
@@ -343,14 +340,17 @@ export const useChat = create<Store>((set, get) => ({
       }
       void loadModelData(set, info.id);
       refreshStats(set, info.id, info.id);
-      void api.getCommands(info.id).then((raw) => {
-        const commands = (raw as { commands?: CommandInfo[] } | null)?.commands ?? [];
-        set((state) => {
-          const s = state.sessions[info.id];
-          if (!s) return state;
-          return { sessions: { ...state.sessions, [info.id]: { ...s, commands } } };
-        });
-      });
+      void api
+        .getCommands(info.id)
+        .then((raw) => {
+          const commands = (raw as { commands?: CommandInfo[] } | null)?.commands ?? [];
+          set((state) => {
+            const s = state.sessions[info.id];
+            if (!s) return state;
+            return { sessions: { ...state.sessions, [info.id]: { ...s, commands } } };
+          });
+        })
+        .catch(() => {});
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       set((state) => {
@@ -376,7 +376,11 @@ export const useChat = create<Store>((set, get) => ({
       const orphan = { ...state.orphan };
       if (s.appId) delete orphan[s.appId];
       const keys = Object.keys(next);
-      return { sessions: next, activeKey: keys[0] ?? null, orphan };
+      return {
+        sessions: next,
+        activeKey: state.activeKey === key ? (keys[0] ?? null) : state.activeKey,
+        orphan,
+      };
     });
   },
 
@@ -487,6 +491,7 @@ export const useChat = create<Store>((set, get) => ({
             truncated: tr.truncated,
             name: cur.name || tr.name,
             context: tr.context,
+            live: null,
           },
         },
       };
@@ -733,12 +738,6 @@ export const useChat = create<Store>((set, get) => ({
     if (event.type === "agent_settled" && cur.appId) {
       refreshStats(set, key, cur.appId);
     }
-  },
-
-  items(key) {
-    const s = get().sessions[key];
-    if (!s) return [];
-    return buildTranscript(s.entries, s.live, s.runs, s.truncated);
   },
 
   activeSession() {
