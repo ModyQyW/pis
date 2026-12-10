@@ -290,89 +290,87 @@ func (s *Service) SaveProvider(in ProviderInput) error {
 		return err
 	}
 	path := filepath.Join(dir, "models.json")
-	root, _, err := readModels(path)
-	if err != nil {
-		return err
-	}
-	rawProviders, ok := root["providers"]
-	if !ok {
-		rawProviders = map[string]any{}
-		root["providers"] = rawProviders
-	}
-	providers, ok := rawProviders.(map[string]any)
-	if !ok {
-		return errors.New("models.json has an unexpected providers shape; edit it by hand")
-	}
-	entry, _ := providers[in.ID].(map[string]any)
-	if in.Create && entry != nil {
-		return fmt.Errorf("provider %q already exists", in.ID)
-	}
-	if entry == nil {
-		if in.BaseURL == "" || len(models) == 0 {
-			return errors.New("a new provider needs a base URL and at least one model")
+	return updateModels(path, func(root map[string]any) error {
+		rawProviders, ok := root["providers"]
+		if !ok {
+			rawProviders = map[string]any{}
+			root["providers"] = rawProviders
 		}
-		entry = map[string]any{}
-	}
-	setOrDelete(entry, "name", in.Name)
-	setOrDelete(entry, "api", in.API)
-	setOrDelete(entry, "baseUrl", in.BaseURL)
-	if in.APIKey != "" {
-		entry["apiKey"] = in.APIKey
-	}
-	if in.ClearKey {
-		delete(entry, "apiKey")
-	}
-	if len(models) > 0 {
-		old := map[string]map[string]any{}
-		if raw, exists := entry["models"]; exists {
-			list, ok := raw.([]any)
-			if !ok {
-				return errors.New("models.json has an unexpected models shape; edit it by hand")
+		providers, ok := rawProviders.(map[string]any)
+		if !ok {
+			return errors.New("models.json has an unexpected providers shape; edit it by hand")
+		}
+		entry, _ := providers[in.ID].(map[string]any)
+		if in.Create && entry != nil {
+			return fmt.Errorf("provider %q already exists", in.ID)
+		}
+		if entry == nil {
+			if in.BaseURL == "" || len(models) == 0 {
+				return errors.New("a new provider needs a base URL and at least one model")
 			}
-			for _, item := range list {
-				m, ok := item.(map[string]any)
+			entry = map[string]any{}
+		}
+		setOrDelete(entry, "name", in.Name)
+		setOrDelete(entry, "api", in.API)
+		setOrDelete(entry, "baseUrl", in.BaseURL)
+		if in.APIKey != "" {
+			entry["apiKey"] = in.APIKey
+		}
+		if in.ClearKey {
+			delete(entry, "apiKey")
+		}
+		if len(models) > 0 {
+			old := map[string]map[string]any{}
+			if raw, exists := entry["models"]; exists {
+				list, ok := raw.([]any)
 				if !ok {
-					return errors.New("models.json has an unexpected model entry; edit it by hand")
+					return errors.New("models.json has an unexpected models shape; edit it by hand")
 				}
-				id, ok := m["id"].(string)
-				if !ok || id == "" {
-					return errors.New("models.json has a model without a string id; edit it by hand")
+				for _, item := range list {
+					m, ok := item.(map[string]any)
+					if !ok {
+						return errors.New("models.json has an unexpected model entry; edit it by hand")
+					}
+					id, ok := m["id"].(string)
+					if !ok || id == "" {
+						return errors.New("models.json has a model without a string id; edit it by hand")
+					}
+					old[id] = m
 				}
-				old[id] = m
 			}
+			next := make([]any, 0, len(models))
+			for _, m := range models {
+				model := old[m.ID]
+				if model == nil {
+					model = map[string]any{}
+				}
+				model["id"] = m.ID
+				setOrDelete(model, "name", m.Name)
+				if m.ContextWindow > 0 {
+					model["contextWindow"] = m.ContextWindow
+				} else {
+					delete(model, "contextWindow")
+				}
+				if m.MaxTokens > 0 {
+					model["maxTokens"] = m.MaxTokens
+				} else {
+					delete(model, "maxTokens")
+				}
+				if m.Reasoning {
+					model["reasoning"] = true
+				} else {
+					delete(model, "reasoning")
+				}
+				next = append(next, model)
+			}
+			entry["models"] = next
+		} else {
+			delete(entry, "models")
 		}
-		next := make([]any, 0, len(models))
-		for _, m := range models {
-			model := old[m.ID]
-			if model == nil {
-				model = map[string]any{}
-			}
-			model["id"] = m.ID
-			setOrDelete(model, "name", m.Name)
-			if m.ContextWindow > 0 {
-				model["contextWindow"] = m.ContextWindow
-			} else {
-				delete(model, "contextWindow")
-			}
-			if m.MaxTokens > 0 {
-				model["maxTokens"] = m.MaxTokens
-			} else {
-				delete(model, "maxTokens")
-			}
-			if m.Reasoning {
-				model["reasoning"] = true
-			} else {
-				delete(model, "reasoning")
-			}
-			next = append(next, model)
-		}
-		entry["models"] = next
-	} else {
-		delete(entry, "models")
-	}
-	providers[in.ID] = entry
-	root["providers"] = providers
-	return writeObject(path, root)
+		providers[in.ID] = entry
+		root["providers"] = providers
+		return nil
+	})
 }
 
 // RemoveProvider deletes a provider from models.json.
@@ -386,21 +384,19 @@ func (s *Service) RemoveProvider(id string) error {
 		return err
 	}
 	path := filepath.Join(dir, "models.json")
-	root, _, err := readModels(path)
-	if err != nil {
-		return err
-	}
-	raw, ok := root["providers"]
-	if !ok {
+	return updateModels(path, func(root map[string]any) error {
+		raw, ok := root["providers"]
+		if !ok {
+			return nil
+		}
+		providers, ok := raw.(map[string]any)
+		if !ok {
+			return errors.New("models.json has an unexpected providers shape; edit it by hand")
+		}
+		delete(providers, id)
+		root["providers"] = providers
 		return nil
-	}
-	providers, ok := raw.(map[string]any)
-	if !ok {
-		return errors.New("models.json has an unexpected providers shape; edit it by hand")
-	}
-	delete(providers, id)
-	root["providers"] = providers
-	return writeObject(path, root)
+	})
 }
 
 // AddPath adds a skill or extension path to pi's user settings.
@@ -1208,6 +1204,22 @@ func readModels(path string) (map[string]any, bool, error) {
 		root = map[string]any{}
 	}
 	return root, changed, nil
+}
+
+// updateModels serializes one models.json edit with pi's own write, the way a
+// settings.json edit is serialized. The file is read inside the lock, so an
+// edit never starts from content another writer already replaced.
+func updateModels(path string, fn func(map[string]any) error) error {
+	return withFileLock(path, func() error {
+		root, _, err := readModels(path)
+		if err != nil {
+			return err
+		}
+		if err := fn(root); err != nil {
+			return err
+		}
+		return writeObject(path, root)
+	})
 }
 
 // withFileLock takes pi's settings lock: a "<path>.lock" directory. pi uses

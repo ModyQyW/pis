@@ -393,6 +393,42 @@ func TestModelsFileStaysPrivate(t *testing.T) {
 	}
 }
 
+func TestSaveProviderWaitsForAnotherWriter(t *testing.T) {
+	agent := setupAgent(t)
+	path := filepath.Join(agent, "models.json")
+	writeFile(t, path, `{"providers":{}}`)
+	lock := path + ".lock"
+	if err := os.Mkdir(lock, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- New(nil).SaveProvider(ProviderInput{
+			ID: "lab", BaseURL: "https://lab.example/v1",
+			Models: []ProviderModel{{ID: "fast"}},
+		})
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the edit must wait while pi holds the lock, got %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the edit must run after the lock is released: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the edit never took the released lock")
+	}
+	if _, err := os.Stat(lock); !os.IsNotExist(err) {
+		t.Fatalf("the lock must be released: %v", err)
+	}
+}
+
 func TestSaveProviderRefusesUnexpectedModelsShape(t *testing.T) {
 	agent := setupAgent(t)
 	path := filepath.Join(agent, "models.json")
