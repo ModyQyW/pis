@@ -1,6 +1,4 @@
-import type { Entry, Model, SessionInfo } from "../mygo";
-
-export type { Entry, Model, SessionInfo };
+import type { Entry, Model } from "../mygo";
 
 export type TextContent = { type: "text"; text: string };
 export type ThinkingContent = { type: "thinking"; thinking: string; redacted?: boolean };
@@ -176,8 +174,6 @@ export type SessionStats = {
     percent: number | null;
   };
 };
-
-export type ModelInfo = Model;
 
 export type ExtensionUIRequest = {
   type: "extension_ui_request";

@@ -103,7 +103,7 @@ export type LiveAssistant = {
   usage?: Usage;
 };
 
-export function messageContent(msg: AgentMessage | null): ContentBlock[] {
+function messageContent(msg: AgentMessage | null): ContentBlock[] {
   if (!msg) return [];
   if (msg.role === "user" || msg.role === "custom") {
     if (typeof msg.content === "string") return [{ type: "text", text: msg.content }];
@@ -114,7 +114,7 @@ export function messageContent(msg: AgentMessage | null): ContentBlock[] {
   return [];
 }
 
-export function contentText(content: unknown): string {
+function contentText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
   return content
@@ -123,7 +123,7 @@ export function contentText(content: unknown): string {
     .join("\n");
 }
 
-export function imagesOf(content: unknown): ImageContent[] {
+function imagesOf(content: unknown): ImageContent[] {
   if (!Array.isArray(content)) return [];
   return content.filter((b): b is ImageContent => b?.type === "image");
 }

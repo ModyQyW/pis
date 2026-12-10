@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "../lib/cn";
 import { t } from "../lib/i18n";
 import { parseAnswers, parseQuestions, type Question } from "../lib/questions";
-import type { AssistantBlock, ToolBlock, ToolResultView } from "../lib/transcript";
+import type { ToolBlock } from "../lib/transcript";
 import { toolTarget } from "../lib/transcript";
 import { DiffView } from "./DiffView";
 
@@ -268,5 +268,3 @@ function labelFor(name: string) {
       return name;
   }
 }
-
-export type { AssistantBlock, ToolResultView };
