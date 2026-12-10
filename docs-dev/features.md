@@ -138,14 +138,14 @@ Tests: `internal/trust/trust_test.go`.
 `internal/bridge/bridge.ts` runs inside pi.
 
 - The `tool_call` handler checks the policy and the tool input.
-- Smart checks destructive shell, sensitive files, outside-workspace paths, and change tools. Long-form `git clean --force` is included.
+- Smart checks destructive shell, sensitive files, outside-workspace paths, and change tools. Destructive shell covers recursive removal with `-r`, `-R`, or `--recursive`, forced `git clean`, forced, mirror, and deleting pushes, discarded changes, branch deletion, stash deletion, and package installs and runners in their short forms (`npm i`, `npm ci`, `npx`). A sensitive name is checked with or without a path, so `cat id_rsa` asks.
 - A session grant key is `tool + command or path`.
 - A denied call returns `{ block: true, reason }`.
 - Plan mode limits the active tool set, injects instructions, blocks change tools, and allows only the plan file (`PIS_PLAN_FILE`, under the app data folder) to be written.
 - The checker strips a directory prefix from `argv[0]`, so `/usr/bin/git status` is treated as `git status`; it validates the command name, not which binary on disk runs.
 - Plan-mode shell is an allowlist, not a blacklist: each segment must start with a known read-only command, quotes are respected so `grep "a > b"` runs, and an unquoted redirect, substitution, interpreter, or unknown binary is refused. `git` and package runners are checked by subcommand.
 - `plan_mode_complete({ plan })` records the plan, and PiS asks before sending `Implement the plan.` after leaving plan mode.
-- Plan state is stored in a `pis-plan` entry and restored on session start.
+- Plan state is stored in a `pis-plan` entry and restored on session start. A restore reads the entry and does not write a new one, so a resumed session does not grow.
 - Settings → Plan mode picks the implementation. `internal/guard/plan.go` detects `pi-plan-mode` and `plannotator` in pi `settings.json` and in `node_modules`; `PlanMode` persists the choice, and a package that disappears falls back to the built-in mode.
 - `internal/guard/guard.go` classifies other extensions by what they do to a tool call. An `approval` package (`cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions`) owns the prompt, so PiS approvals go off unless forced. A `sandbox` package (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`) only limits reach, so PiS approvals stay on. `Detected` returns an empty slice, never nil, because the UI reads its length.
 - Settings → Approvals lists every source with an Active, Off, or Installed badge and a documentation link. Selecting PiS forces the guard on; selecting an approval extension turns PiS approvals off. The policy row (Smart, Ask all) appears while PiS is active.
@@ -194,7 +194,7 @@ Tests: `internal/gitx/integration_test.go`, `internal/files/files_test.go`.
 - Before trust, project-configured paths are listed without reading them. After trust, discovered project resources are listed with the active state; project defaults are reported separately so the user defaults stay editable.
 - A fingerprint of the user-level configuration drives the confirmation banner.
 - `Models` runs `pi --list-models` and parses the provider and model columns for the default-model picker.
-- `SetDefaults`, `SaveProvider`, `RemoveProvider`, `AddPath`, `RemovePath`, `AddPackage`, and `RemovePackage` write pi's `settings.json` or `models.json` atomically. Settings writes take pi's `settings.json.lock`; unknown fields, legacy `skills` object fields, and per-model fields are preserved.
+- `SetDefaults`, `SaveProvider`, `RemoveProvider`, `AddPath`, `RemovePath`, `AddPackage`, and `RemovePackage` write pi's `settings.json` or `models.json` atomically. Every write takes pi's `<file>.lock`, and the file is read inside the lock, so a concurrent pi write cannot lose an edit. Unknown fields, legacy `skills` object fields, and per-model fields are preserved.
 - `Inspect` returns only `apiKeySet` and `apiKeyEnv`; a stored key never reaches the page. A saved key goes to `models.json`, and the input stays blank on the next edit.
 - Package declarations are written, not installed. pi installs them at session start.
 

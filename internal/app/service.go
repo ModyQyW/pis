@@ -1,6 +1,6 @@
 // Package app exposes PiS's desktop services to the frontend. It owns
-// workspace selection, app preferences, and pi discovery; agent sessions live
-// in internal/agent once Phase 1 lands.
+// workspace selection, app preferences, and pi discovery. Agent sessions live
+// in internal/agent.
 package app
 
 import (

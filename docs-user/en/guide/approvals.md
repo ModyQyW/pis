@@ -55,9 +55,9 @@ PiS has three policies:
 
 Smart checks:
 
-- Destructive shell commands, for example recursive deletion, forced Git operations, system changes, and package installs.
+- Destructive shell commands, for example recursive deletion (`rm -r`, `rm -R`, `rm --recursive`), forced or mirror pushes, pushes that delete a remote branch, `git clean --force`, `git restore .`, `git checkout .`, branch and stash deletion, system changes, and package installs in short or long form (`npm i`, `npm ci`, `npx`).
 - Paths outside the workspace, including absolute paths, `../` paths, and `$HOME` paths.
-- Sensitive files, for example `.env`, SSH private keys, npm and PyPI credentials, and `auth.json`.
+- Sensitive files, for example `.env`, SSH private keys, npm and PyPI credentials, and `auth.json`. A name is checked with or without a path, so `cat id_rsa` asks too.
 - Edits or writes to files outside the workspace.
 - Extension tools whose names look like tools that change files.
 - Calls from a detected computer-control or browser-control package that change

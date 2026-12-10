@@ -135,14 +135,14 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 `internal/bridge/bridge.ts` 在 pi 进程内运行。
 
 - `tool_call` 处理程序检查策略和工具输入。
-- Smart 检查破坏性 shell、敏感文件、工作区外路径和修改类工具。长格式 `git clean --force` 也会检查。
+- Smart 检查破坏性 shell、敏感文件、工作区外路径和修改类工具。破坏性 shell 包括 `-r`、`-R` 或 `--recursive` 的递归删除、强制 `git clean`、强制推送、镜像推送、删除远端引用、丢弃改动、删除分支、删除 stash，以及短格式的包安装和运行器（`npm i`、`npm ci`、`npx`）。敏感文件名带不带路径都会检查，因此 `cat id_rsa` 会询问。
 - 会话 grant key 是 `工具 + 命令或路径`。
 - 拒绝调用时返回 `{ block: true, reason }`。
 - 计划模式限制活动工具、注入指令、阻止修改类工具，并且只允许写计划文件（`PIS_PLAN_FILE`，位于应用数据目录）。
 - 检查器会去掉 `argv[0]` 的目录前缀，因此 `/usr/bin/git status` 按 `git status` 处理；它校验命令名，而不是磁盘上实际执行的二进制。
 - 计划模式的 shell 是允许列表而不是黑名单：每一段都必须以已知只读命令开头；引号内的内容按数据保留，所以 `grep "a > b"` 可以运行；未加引号的重定向、命令替换、解释器或未知程序会被拒绝。`git` 和包管理器的子命令另行检查。
 - `plan_mode_complete({ plan })` 记录计划；退出计划模式后，PiS 在发送「Implement the plan.」前询问。
-- 计划状态保存在 `pis-plan` 条目中，并在会话启动时恢复。
+- 计划状态保存在 `pis-plan` 条目中，并在会话启动时恢复。恢复只读取条目，不再写入新条目，因此重开的会话不会变长。
 - 「设置 > 计划模式」选择实现。`internal/guard/plan.go` 从 pi 的 `settings.json` 和 `node_modules` 检测 `pi-plan-mode` 与 `plannotator`；`PlanMode` 保存选择，扩展消失时回退到内置模式。
 - `internal/guard/guard.go` 按扩展对工具调用做什么分类。`approval` 包（`cc-safety-net`、`pi-permission-system`、`@juicesharp/rpiv-permissions`）自己负责询问，除非强制启用，PiS 审批关闭。`sandbox` 包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，PiS 审批保持开启。`Detected` 返回空切片而不是 nil，因为界面会读取它的长度。
 - 「设置 > 审批」列出每个来源，带「已启用」「已关闭」或「已安装」标记和文档链接。选择 PiS 会强制开启；选择审批扩展会关闭 PiS 审批。PiS 生效时显示智能、全部询问的策略行。
@@ -191,7 +191,7 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 - 信任前只列出项目配置的路径，不读取内容。信任后列出发现的项目级资源，并显示 `internal/trust` 的活动状态；项目默认值单独显示，用户默认值仍可编辑。
 - 用户级配置的指纹控制确认提示。
 - `Models` 运行 `pi --list-models`，解析提供商和模型列，供默认模型选择器使用。
-- `SetDefaults`、`SaveProvider`、`RemoveProvider`、`AddPath`、`RemovePath`、`AddPackage` 和 `RemovePackage` 原子写入 pi 的 `settings.json` 或 `models.json`。设置写入使用 pi 的 `settings.json.lock`；未知字段、旧版 `skills` 对象字段和模型字段会保留。
+- `SetDefaults`、`SaveProvider`、`RemoveProvider`、`AddPath`、`RemovePath`、`AddPackage` 和 `RemovePackage` 原子写入 pi 的 `settings.json` 或 `models.json`。每次写入都使用 pi 的 `<file>.lock`，并在锁内读取文件，因此并发的 pi 写入不会丢掉一次修改。未知字段、旧版 `skills` 对象字段和模型字段会保留。
 - `Inspect` 只返回 `apiKeySet` 和 `apiKeyEnv`；已保存的密钥不会发送到页面。保存的密钥写入 `models.json`，下次编辑时输入框为空。
 - 只写入包声明，不安装包。pi 在会话启动时安装。
 

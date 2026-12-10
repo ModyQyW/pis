@@ -55,9 +55,9 @@ PiS 有三种策略：
 
 Smart 检查以下情况：
 
-- 破坏性的 shell 命令，例如递归删除、强制 Git 操作、修改系统、安装软件包。
+- 破坏性的 shell 命令，例如递归删除（`rm -r`、`rm -R`、`rm --recursive`）、强制推送、镜像推送、删除远端分支的推送、`git clean --force`、`git restore .`、`git checkout .`、删除分支和 stash、修改系统，以及短格式和长格式的软件包安装（`npm i`、`npm ci`、`npx`）。
 - 工作区外的路径，包括绝对路径、`../` 相对路径和 `$HOME` 路径。
-- 敏感文件，例如 `.env`、SSH 私钥、npm 和 PyPI 凭据、`auth.json`。
+- 敏感文件，例如 `.env`、SSH 私钥、npm 和 PyPI 凭据、`auth.json`。名称带不带路径都会检查，因此 `cat id_rsa` 也会询问。
 - 编辑或写入工作区外的文件。
 - 名称像修改类工具的扩展工具。
 - 检测到的电脑控制或浏览器控制包中，会改变屏幕或浏览器的调用。

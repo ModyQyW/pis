@@ -2,6 +2,20 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.26 (2026-12-10)
+
+- Smart approvals ask before the short forms of package installation: `npm i`, `npm ci`, `npm rm`, `pnpm i`, `bun i`, a bare `yarn`, `npx`, and `cargo add`. Before this, only the long forms asked.
+- Smart approvals ask before `rm -R` and `rm --recursive`. The pattern was case-sensitive and missed the capital flag, so a folder removal ran without a question.
+- Smart approvals ask before more Git commands that delete or discard work: `git clean -x -f`, a forced, mirror, or deleting push, `git restore .`, `git checkout .`, `git branch -D`, and `git stash drop`.
+- Smart approvals ask before a read of a sensitive file name without a path, for example `cat id_rsa`. The check needed a slash in the name before.
+- Plan mode refuses `git branch --set-upstream-to` and `--edit-description`. Both change the repository configuration.
+- Reopening a session no longer adds a second plan or goal entry. The session file no longer grows at each open.
+- Closing or deleting a chat keeps the current chat in view. Before this, the app moved to the first open chat after a delete.
+- Provider edits take pi's `models.json` lock. A provider or key saved in the app is no longer lost when pi writes the same file.
+- A command that pi answers just before it exits now returns that answer instead of "pi exited".
+- A second sign-in request is refused before it starts a pi process.
+- The trust prompt and the sign-in terminal keep their answers while another chat streams.
+
 ## 0.0.25 (2026-12-10)
 
 - Fix "pi was not found" after a launch from Finder or the Dock when the shell rc files live in iCloud Drive. The first `PATH` read now has time to pass the macOS permission prompt, keeps the output of a shell that exits non-zero, and is read again instead of being cached as final.

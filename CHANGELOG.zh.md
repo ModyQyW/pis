@@ -2,6 +2,20 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.26（2026-12-10）
+
+- Smart 审批会询问包安装的短格式：`npm i`、`npm ci`、`npm rm`、`pnpm i`、`bun i`、单独的 `yarn`、`npx` 和 `cargo add`。此前只有长格式会询问。
+- Smart 审批会询问 `rm -R` 和 `rm --recursive`。此前的匹配区分大小写，漏掉大写标志，删除文件夹不会询问。
+- Smart 审批会询问更多删除或丢弃改动的 Git 命令：`git clean -x -f`、强制推送、镜像推送、删除远端分支的推送、`git restore .`、`git checkout .`、`git branch -D` 和 `git stash drop`。
+- Smart 审批会询问不带路径的敏感文件名，例如 `cat id_rsa`。此前的检查要求名称里带斜杠。
+- 计划模式拒绝 `git branch --set-upstream-to` 和 `--edit-description`。两者都会修改仓库配置。
+- 重新打开会话不再追加第二条计划或目标条目。会话文件不再在每次打开时变长。
+- 关闭或删除对话后，当前对话保持显示。此前删除后会跳到第一个打开的对话。
+- 提供商编辑使用 pi 的 `models.json` 锁。pi 同时写同一文件时，在应用里保存的提供商或密钥不会再丢失。
+- pi 在退出前已回答的命令，现在返回答案而不是「pi exited」。
+- 第二次登录请求在启动 pi 进程前就被拒绝。
+- 另一个对话在流式输出时，信任提示和登录终端不会丢失输入或结果。
+
 ## 0.0.25（2026-12-10）
 
 - 修复从 Finder 或程序坞启动后显示「未找到 pi」的问题（shell 配置文件放在 iCloud 云盘时）。首次读取 `PATH` 现在有足够时间等待 macOS 授权弹窗，shell 非零退出时也保留它的输出，失败结果不再被当作最终结果缓存。
