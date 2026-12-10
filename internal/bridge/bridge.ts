@@ -482,11 +482,10 @@ export default function (pi: ExtensionAPI) {
     for (const raw of command.match(/(?:^|\s)([^\s;|&()<>]+)/g) ?? []) {
       const token = raw.trim().replace(/^['"]|['"]$/g, "");
       if (!token || token.startsWith("-") || token.includes("://")) continue;
-      if (!token.includes("/") && !token.startsWith(".") && !token.startsWith("~")) continue;
-      if (!insideWorkspace(token)) return `command reaches outside the workspace: ${token}`;
-      if (SENSITIVE.test(resolve(WORKSPACE, expandPath(token)))) {
-        return `command touches a sensitive file: ${token}`;
+      const full = resolve(WORKSPACE, expandPath(token));
       const looksLikePath = token.includes("/") || token.startsWith(".") || token.startsWith("~");
+      if (looksLikePath && !insideWorkspace(token)) {
+        return `command reaches outside the workspace: ${token}`;
       }
       // A bare word is prose until it names a sensitive file: `cat id_rsa`
       // asks, while a commit message that says "secrets" does not.
