@@ -1231,10 +1231,21 @@ export function App() {
               <div className="flex items-start gap-2 border-b border-warning/25 bg-warning/5 px-4 py-2.5 text-label leading-5 text-warning">
                 <AlertCircle size={13} className="mt-0.5 shrink-0" />
                 <span className="min-w-0 flex-1">
-                  {boot.pi.found
-                    ? boot.pi.error || `pi ${boot.pi.version} is outside the supported range.`
-                    : boot.pi.error ||
-                      t("pi was not found. PiS runs the pi you install; it does not bundle it.")}
+                  {boot.pi.found ? (
+                    boot.pi.error ||
+                    t("pi {version} is outside the supported range.", {
+                      version: boot.pi.version ?? "",
+                    })
+                  ) : (
+                    <>
+                      {t("pi was not found. PiS runs the pi you install; it does not bundle it.")}
+                      {boot.pi.error ? (
+                        <span className="mt-0.5 block font-mono text-micro break-all opacity-75">
+                          {boot.pi.error}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"

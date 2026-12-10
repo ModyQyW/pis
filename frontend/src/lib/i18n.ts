@@ -134,6 +134,7 @@ const zh: Record<string, string> = {
   "pi was not found": "未找到 pi",
   "pi was not found. PiS runs the pi you install; it does not bundle it.":
     "未找到 pi。PiS 运行你安装的 pi，本身不捆绑它。",
+  "pi {version} is outside the supported range.": "pi {version} 不在支持的版本范围内。",
   Approvals: "审批",
   Smart: "智能",
   "Ask all": "全部询问",
