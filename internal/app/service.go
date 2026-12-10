@@ -44,6 +44,11 @@ type PiStatus struct {
 	Checking   bool   `json:"checking"`
 }
 
+// Usable reports whether this status can start a session.
+func (p PiStatus) Usable() bool {
+	return p.Found && p.Compatible && p.Error == ""
+}
+
 // Bootstrap is the initial state of the app.
 type Bootstrap struct {
 	AppName    string            `json:"appName"`
@@ -591,9 +596,10 @@ func (s *Service) Diagnostics() Diagnostics {
 
 // piRetry is the pause before each follow-up discovery after a failed one. The
 // first login shell can be blocked by a macOS permission prompt (iCloud-synced
-// rc files), so a failed probe is not treated as final. shellpath backs off on
-// its own too; these gaps are what decide when discovery looks again.
-var piRetry = []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second}
+// rc files), so a failed probe is not final until pi answers. The last gap
+// repeats: one probe a minute costs little, and it is how the app recovers
+// without a manual check.
+var piRetry = []time.Duration{5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second, time.Minute}
 
 func (s *Service) startPiDiscovery() {
 	s.mu.Lock()
@@ -610,7 +616,7 @@ func (s *Service) startPiDiscovery() {
 				time.Sleep(pause)
 			}
 			cfg := s.store.Snapshot()
-			shellpath.Apply()
+			shellpath.Refresh()
 			st := piinfo.Discover(context.Background(), cfg.PiPath)
 			// The path may have been pinned while this probe ran; a result
 			// computed without it must not win. Look again with the new setting.
@@ -619,12 +625,12 @@ func (s *Service) startPiDiscovery() {
 			}
 			// A manual check may have found pi while this probe ran; do not
 			// overwrite that result with a stale failure.
-			if !st.Usable() && s.piUsable() {
+			if !st.Usable() && s.piStatus().Usable() {
 				return
 			}
 			s.setPi(st)
 			PiStatusEvent.Broadcast(PiStatusChanged{Status: s.piStatus()})
-			if !retryPiDiscovery(st, attempt, cfg.PiPath) {
+			if !retryPiDiscovery(st, cfg.PiPath) {
 				return
 			}
 		}
@@ -642,19 +648,11 @@ func retryPause(attempt int) time.Duration {
 }
 
 // retryPiDiscovery reports whether another discovery could change the result. A
-// pinned path is deterministic. A missing pi, and a pi that was found but could
-// not run, are not: both can come from an incomplete login-shell PATH.
-func retryPiDiscovery(st piinfo.Status, attempt int, explicit string) bool {
-	if explicit != "" || st.Usable() {
-		return false
-	}
-	return attempt < len(piRetry)
-}
-
-func (s *Service) piUsable() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.pi.Found && s.pi.Compatible && s.pi.Error == ""
+// pinned path is deterministic, and so is a version the binary itself reported.
+// A missing pi, and a pi that was found but could not run, are not: both can come
+// from an incomplete login-shell PATH.
+func retryPiDiscovery(st piinfo.Status, explicit string) bool {
+	return explicit == "" && !st.Usable() && st.Version == ""
 }
 
 func (s *Service) setPi(st piinfo.Status) {

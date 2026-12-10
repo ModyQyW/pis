@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -32,133 +33,138 @@ func TestMergeDeduplicates(t *testing.T) {
 	}
 }
 
-func TestLoginReadsFakeShell(t *testing.T) {
+func TestRefreshReadsFakeShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	useUserShell(t, writeShell(t, "printf '\\n"+marker+"/fake/bin:/usr/bin\\n'\n"))
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/fake/bin:/usr/bin" {
+		t.Fatalf("Refresh = %q", got)
+	}
+}
+
+// TestApplyNeverRunsAShell covers session start and auth: they call Apply, which
+// must not wait for a slow profile.
+func TestApplyNeverRunsAShell(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
 	dir := t.TempDir()
-	shell := filepath.Join(dir, "shell")
-	script := "#!/bin/sh\nprintf '\\n" + marker + "/fake/bin:/usr/bin\\n'\n"
-	if err := os.WriteFile(shell, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SHELL", shell)
-	resetForTest()
-	t.Cleanup(resetForTest)
-	if got := Login(); got != "/fake/bin:/usr/bin" {
-		t.Fatalf("Login = %q", got)
-	}
-}
-
-func TestApplyPrependsLoginPath(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("login shell resolution is POSIX only")
-	}
-	dir := t.TempDir()
-	shell := filepath.Join(dir, "shell")
-	script := "#!/bin/sh\nprintf '\\n" + marker + "/login/bin\\n'\n"
-	if err := os.WriteFile(shell, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("SHELL", shell)
+	ran := filepath.Join(dir, "ran")
+	useUserShell(t, writeShell(t, "touch "+ran+"\nprintf '\\n"+marker+"/late/bin\\n'\n"))
 	t.Setenv("PATH", "/usr/bin:/bin")
-	resetForTest()
-	t.Cleanup(resetForTest)
-	if got := Apply(); got != "/login/bin:/usr/bin:/bin" {
-		t.Fatalf("Apply = %q", got)
+	if got := Apply(); got != "/usr/bin:/bin" {
+		t.Fatalf("Apply = %q, want the inherited PATH", got)
 	}
-	if got := os.Getenv("PATH"); got != "/login/bin:/usr/bin:/bin" {
-		t.Fatalf("process PATH = %q", got)
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("Apply ran the login shell")
 	}
 }
 
-// TestLoginKeepsPathWhenShellExitsNonZero covers a prompt or hook that exits
+// TestRefreshKeepsPathWhenShellExitsNonZero covers a prompt or hook that exits
 // non-zero after the PATH was printed; the output is still usable.
-func TestLoginKeepsPathWhenShellExitsNonZero(t *testing.T) {
+func TestRefreshKeepsPathWhenShellExitsNonZero(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
-	useShell(t, writeShell(t, "printf '\\n"+marker+"/kept/bin\\n'\nexit 1\n"))
-	if got := Login(); got != "/kept/bin" {
-		t.Fatalf("Login = %q", got)
+	useUserShell(t, writeShell(t, "printf '\\n"+marker+"/kept/bin\\n'\nexit 1\n"))
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/kept/bin" {
+		t.Fatalf("Refresh = %q", got)
 	}
 }
 
-// TestLoginMergesHalfShells covers a blocked interactive shell: the login-only
+// TestRefreshMergesHalfShells covers a blocked interactive shell: the login-only
 // and interactive halves are both kept instead of losing the whole PATH.
-func TestLoginMergesHalfShells(t *testing.T) {
+func TestRefreshMergesHalfShells(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
-	useShell(t, writeShell(t, `case "$1" in
+	useUserShell(t, writeShell(t, `case "$1" in
 -lic) exit 1 ;;
 -lc) printf '\n`+marker+`/login/bin\n' ;;
 -ic) printf '\n`+marker+`/interactive/bin\n' ;;
 esac
 `))
-	if got := Login(); got != "/login/bin:/interactive/bin" {
-		t.Fatalf("Login = %q", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/login/bin:/interactive/bin" {
+		t.Fatalf("Refresh = %q", got)
 	}
 }
 
-// TestLoginRejectsFallbackShellAnswer covers a plain shell that answers while
-// the user's own shell is blocked: /bin/sh exits 0 with a plausible PATH that
-// lacks the rc-file entries, so its answer must not be cached as complete.
-func TestLoginRejectsFallbackShellAnswer(t *testing.T) {
+// TestPlainShellIsNotTheLoginShell covers Linux without $SHELL, where the only
+// candidate is /bin/sh: it reads no user rc files, so it must not be asked as the
+// interactive login shell.
+func TestPlainShellIsNotTheLoginShell(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
-	userShell := writeShell(t, "case \"$1\" in\n-lic) exit 1 ;;\nesac\nexit 1\n")
-	plainShell := writeShell(t, "case \"$1\" in\n-lic) printf '\\n"+marker+"/sh/bin\\n' ;;\nesac\nexit 1\n")
-	useShells(t, userShell, plainShell)
-	withRetryAfter(t, 0)
-	if got := Login(); got != "" {
-		t.Fatalf("Login = %q, want empty", got)
-	}
-}
-
-// TestLoginRetriesAfterFailure covers a first start that could not resolve the
-// shell: the failure is not cached, so a later call recovers.
-func TestLoginRetriesAfterFailure(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script fixture")
-	}
-	useShell(t, writeShell(t, `flag="$(dirname "$0")/ready"
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	shell := writeShell(t, `printf '%s\n' "$1" >> "`+calls+`"
 case "$1" in
+-lic) printf '\n`+marker+`/login/bin\n' ;;
+-lc|-ic) printf '\n`+marker+`/plain/bin\n' ;;
+esac
+`)
+	t.Setenv("SHELL", "")
+	useShells(t, shell)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/plain/bin" {
+		t.Fatalf("Refresh = %q", got)
+	}
+	args, err := os.ReadFile(calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(args), "-lic") {
+		t.Fatalf("a plain shell was asked as the login shell: %q", args)
+	}
+}
+
+// TestRefreshRetriesAfterFailure covers a first start that could not resolve the
+// shell: the failure is not cached, so a later call recovers.
+func TestRefreshRetriesAfterFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	ready := filepath.Join(t.TempDir(), "ready")
+	useUserShell(t, writeShell(t, `case "$1" in
 -lic)
-	if [ -e "$flag" ]; then
+	if [ -e "`+ready+`" ]; then
 		printf '\n`+marker+`/late/bin\n'
 	else
-		: > "$flag"
+		: > "`+ready+`"
 		exit 1
 	fi
 	;;
 *) exit 1 ;;
 esac
 `))
-	withRetryAfter(t, 0)
-	if got := Login(); got != "" {
-		t.Fatalf("first Login = %q, want empty", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "" {
+		t.Fatalf("first Refresh = %q, want empty", got)
 	}
-	if got := Login(); got != "/late/bin" {
-		t.Fatalf("second Login = %q", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/late/bin" {
+		t.Fatalf("second Refresh = %q", got)
 	}
 }
 
-// TestLoginKeepsPartialThenComplete covers a half PATH that must not be cached
-// as final: once the interactive shell answers, its PATH replaces the partial
-// one.
-func TestLoginKeepsPartialThenComplete(t *testing.T) {
+// TestRefreshKeepsPartialThenComplete covers a half PATH that is not final: once
+// the interactive shell answers, its PATH replaces the partial one.
+func TestRefreshKeepsPartialThenComplete(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
-	useShell(t, writeShell(t, `flag="$(dirname "$0")/ready"
-case "$1" in
+	ready := filepath.Join(t.TempDir(), "ready")
+	useUserShell(t, writeShell(t, `case "$1" in
 -lic)
-	if [ -e "$flag" ]; then
+	if [ -e "`+ready+`" ]; then
 		printf '\n`+marker+`/complete/bin\n'
 	else
-		: > "$flag"
+		: > "`+ready+`"
 		exit 1
 	fi
 	;;
@@ -166,74 +172,50 @@ case "$1" in
 -ic) printf '\n`+marker+`/interactive/bin\n' ;;
 esac
 `))
-	withRetryAfter(t, 0)
-	if got := Login(); got != "/login/bin:/interactive/bin" {
-		t.Fatalf("partial Login = %q", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/login/bin:/interactive/bin" {
+		t.Fatalf("partial Refresh = %q", got)
 	}
-	if got := Login(); got != "/complete/bin" {
-		t.Fatalf("complete Login = %q", got)
-	}
-}
-
-// TestRefreshIgnoresRetryPause covers the Check button: an explicit check looks
-// again instead of returning the value of the paused retry.
-func TestRefreshIgnoresRetryPause(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script fixture")
-	}
-	useShell(t, writeShell(t, `flag="$(dirname "$0")/ready"
-case "$1" in
--lic)
-	if [ -e "$flag" ]; then
-		printf '\n`+marker+`/found/bin\n'
-	else
-		: > "$flag"
-		exit 1
-	fi
-	;;
-*) exit 1 ;;
-esac
-`))
-	t.Setenv("PATH", "/usr/bin:/bin")
-	withRetryAfter(t, time.Hour)
-	if got := Login(); got != "" {
-		t.Fatalf("first Login = %q", got)
-	}
-	if got := Refresh(); got != "/found/bin:/usr/bin:/bin" {
-		t.Fatalf("Refresh = %q", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/complete/bin" {
+		t.Fatalf("complete Refresh = %q", got)
 	}
 }
 
-// TestRefreshReloadsCachedPath covers the Check button after a complete lookup:
-// the rc files may have changed, so an explicit check reads them again.
+// TestRefreshReloadsCachedPath covers the Check action: the rc files may have
+// changed, so an explicit check reads them again.
 func TestRefreshReloadsCachedPath(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
-	useShell(t, writeShell(t, `flag="$(dirname "$0")/ready"
-case "$1" in
+	ready := filepath.Join(t.TempDir(), "ready")
+	useUserShell(t, writeShell(t, `case "$1" in
 -lic)
-	if [ -e "$flag" ]; then
+	if [ -e "`+ready+`" ]; then
 		printf '\n`+marker+`/second/bin\n'
 	else
 		printf '\n`+marker+`/first/bin\n'
-		: > "$flag"
+		: > "`+ready+`"
 	fi
 	;;
 esac
 `))
-	t.Setenv("PATH", "/usr/bin:/bin")
-	if got := Login(); got != "/first/bin" {
-		t.Fatalf("first Login = %q", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/first/bin" {
+		t.Fatalf("first Refresh = %q", got)
 	}
-	if got := Refresh(); got != "/second/bin:/usr/bin:/bin" {
-		t.Fatalf("Refresh = %q", got)
+	t.Setenv("PATH", "")
+	if got := Refresh(); got != "/second/bin" {
+		t.Fatalf("second Refresh = %q", got)
+	}
+	if got := Apply(); got != "/second/bin" {
+		t.Fatalf("Apply = %q, want the cached value", got)
 	}
 }
 
 // TestReadFromBoundsOrphanedChild covers a shell that leaves a child holding
 // stdout: killing it must end the read, or the timeout would not bound anything
-// and Login would hold its lock for as long as the child lives.
+// and Refresh would hold its lock for as long as the child lives.
 func TestReadFromBoundsOrphanedChild(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
@@ -243,7 +225,7 @@ func TestReadFromBoundsOrphanedChild(t *testing.T) {
 	if got := readFrom(shell, []string{"-lic"}, time.Second); got != "" {
 		t.Fatalf("readFrom = %q", got)
 	}
-	if d := time.Since(start); d > 3*time.Second {
+	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("readFrom blocked for %v; a killed child kept the pipe open", d)
 	}
 }
@@ -269,23 +251,15 @@ func useShells(t *testing.T, shells ...string) {
 	resetForTest()
 }
 
-func useShell(t *testing.T, shell string) {
+// useUserShell pins one fixture as both the only candidate and $SHELL.
+func useUserShell(t *testing.T, shell string) {
 	t.Helper()
 	useShells(t, shell)
-}
-
-// withRetryAfter pins the retry pause so a test does not have to wait.
-func withRetryAfter(t *testing.T, d time.Duration) {
-	t.Helper()
-	previous := retryAfter
-	retryAfter = d
-	t.Cleanup(func() { retryAfter = previous })
+	t.Setenv("SHELL", shell)
 }
 
 func resetForTest() {
 	mu.Lock()
 	defer mu.Unlock()
 	loginPath = ""
-	complete = false
-	nextTry = time.Time{}
 }

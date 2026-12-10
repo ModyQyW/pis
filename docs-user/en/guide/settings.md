@@ -149,7 +149,7 @@ Automatic search order:
    - npm, pnpm, and Volta global directories
 4. The login shell `PATH`.
 
-When you start PiS from Finder or a desktop launcher, PiS reads the login shell `PATH`. This lets a pi script installed by bun or npm find node. The first read can wait on a macOS permission prompt when your shell files live in iCloud or another cloud folder; PiS keeps checking for a minute or two and updates the status when the shell answers.
+When you start PiS from Finder or a desktop launcher, PiS reads the login shell `PATH`. This lets a pi script installed by bun or npm find node. The first read can wait on a macOS permission prompt when your shell files live in iCloud or another cloud folder; PiS keeps checking, at most once a minute, and updates the status when the shell answers.
 
 Actions:
 
