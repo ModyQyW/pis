@@ -29,6 +29,10 @@ History:
 
 - [Project history](history.md): a short timeline from research to delivery.
 
+Planning:
+
+- [Roadmap and requirements](roadmap.md): capability gaps against omp, sorted by priority.
+
 ## Quick start
 
 ```sh
