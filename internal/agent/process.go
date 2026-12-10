@@ -252,6 +252,16 @@ func (p *process) call(ctx context.Context, command map[string]any) (Response, e
 		cleanup()
 		return Response{}, err
 	}
+	// A process that exits right after it answers leaves both this channel and
+	// the done channel ready; take the answer, which is the real result.
+	select {
+	case resp := <-ch:
+		if !resp.Success {
+			return resp, &ErrCommand{Command: resp.Command, Message: resp.Error}
+		}
+		return resp, nil
+	default:
+	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
