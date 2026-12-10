@@ -12,6 +12,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"pis/internal/sessions"
 )
 
 // Min is the oldest supported pi version (inclusive).
@@ -128,6 +130,16 @@ func Discover(ctx context.Context, explicit string) Status {
 func commonPaths() []string {
 	home, _ := os.UserHomeDir()
 	var paths []string
+	// The official installer puts its launcher in <agent-dir>/bin.
+	// The launcher adds its own node to PATH. It runs without a shell profile.
+	// It comes first because the other scripts need node from PATH.
+	if agentDir := sessions.AgentDir(); agentDir != "" {
+		launcher := "pi"
+		if runtime.GOOS == "windows" {
+			launcher = "pi.cmd"
+		}
+		paths = append(paths, filepath.Join(agentDir, "bin", launcher))
+	}
 	// Bun installs global packages into $BUN_INSTALL/bin (default ~/.bun/bin).
 	bunInstalls := []string{os.Getenv("BUN_INSTALL")}
 	if home != "" {

@@ -127,7 +127,10 @@ PiS 会自动查找 pi。查找顺序是：
 
 1. 设置里的路径。
 2. `PATH`。
-3. 常见安装位置，例如 `~/.bun/bin/pi`、Homebrew、npm、pnpm 和 Volta 的目录。
+3. 常见安装位置：
+   - `~/.pi/agent/bin/pi`，官方 pi 安装器的启动器
+   - `~/.bun/bin/pi`
+   - Homebrew、npm、pnpm 和 Volta 的目录
 4. 登录 shell 的 `PATH`。
 
 如果找不到 pi，或者版本不兼容，设置页会显示原因。

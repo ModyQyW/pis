@@ -101,6 +101,27 @@ func TestDiscoverExplicitDoesNotFallBack(t *testing.T) {
 	}
 }
 
+func TestDiscoverFindsManagedInstall(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	agentDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(agentDir, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(agentDir, "bin", "pi")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho '1.7.0'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	t.Setenv("PIS_PI", "")
+	t.Setenv("PATH", t.TempDir())
+	st := Discover(context.Background(), "")
+	if !st.Found || !st.Compatible || st.Path != path || st.Source != "common" {
+		t.Fatalf("unexpected status: %+v", st)
+	}
+}
+
 func TestDiscoverFindsBunInstall(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
@@ -114,6 +135,7 @@ func TestDiscoverFindsBunInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("BUN_INSTALL", bun)
+	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
 	t.Setenv("PIS_PI", "")
 	t.Setenv("PATH", t.TempDir())
 	st := Discover(context.Background(), "")

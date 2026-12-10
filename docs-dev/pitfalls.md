@@ -151,7 +151,7 @@ without node. The first start can block on a macOS permission prompt for
 iCloud-synced rc files, so keep probing, a minute apart, until pi runs; a failed
 lookup cached for the process lifetime is how "pi was not found" comes back. Only
 discovery and the Check action may run a shell: session start reads the cached
-PATH, or a slow profile delays every session.
+PATH, or a slow profile delays every session. The official installer's launcher at `<agent-dir>/bin/pi` comes first among the common locations. It adds its own Node to PATH, so it runs without a shell profile.
 
 ### P-023 — Window flashes white
 **Rule.** Set `BackgroundColor` to the page background and show on

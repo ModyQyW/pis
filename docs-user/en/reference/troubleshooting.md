@@ -20,6 +20,7 @@ A GUI app can have a different `PATH` from a terminal. The safest fix is to ente
 Common paths:
 
 ```text
+~/.pi/agent/bin/pi
 ~/.bun/bin/pi
 /opt/homebrew/bin/pi
 /usr/local/bin/pi

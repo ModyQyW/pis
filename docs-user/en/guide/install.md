@@ -127,7 +127,10 @@ PiS finds pi automatically. The search order is:
 
 1. The path in Settings.
 2. `PATH`.
-3. Common install locations, for example `~/.bun/bin/pi`, Homebrew, npm, pnpm, and Volta.
+3. Common install locations:
+   - `~/.pi/agent/bin/pi`, the launcher of the official pi installer
+   - `~/.bun/bin/pi`
+   - Homebrew, npm, pnpm, and Volta directories
 4. The login shell `PATH`.
 
 If PiS cannot find pi, or the version is not compatible, the Settings page shows the reason.

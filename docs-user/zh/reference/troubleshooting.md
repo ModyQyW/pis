@@ -18,6 +18,7 @@ GUI 应用的 `PATH` 可能与终端不同。最稳妥的做法是填写 pi 的�
 常见路径：
 
 ```text
+~/.pi/agent/bin/pi
 ~/.bun/bin/pi
 /opt/homebrew/bin/pi
 /usr/local/bin/pi

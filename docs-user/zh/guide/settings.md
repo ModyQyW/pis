@@ -129,10 +129,13 @@ PiS 需要 pi 可执行文件。
 1. 设置中填写的路径。
 2. `PATH`。
 3. 常见安装位置：
+   - `<agent-dir>/bin/pi`，默认 `~/.pi/agent/bin/pi`
    - `$BUN_INSTALL/bin/pi`，默认 `~/.bun/bin/pi`
    - Homebrew 目录
    - npm、pnpm 和 Volta 的全局目录
 4. 登录 shell 的 `PATH`。
+
+官方 pi 安装器把启动器放在 `<agent-dir>/bin`。该启动器会把自己的 Node 加入 `PATH`。设置了 `PI_CODING_AGENT_DIR` 时，PiS 用它作为 `<agent-dir>`。
 
 从 Finder 或桌面启动时，PiS 会读取登录 shell 的 `PATH`。这样 bun 或 npm 安装的 pi 脚本可以找到 node。首次读取可能卡在 macOS 的授权弹窗上（比如 shell 配置文件放在 iCloud 或其他云盘）；PiS 会持续检查（最多每分钟一次），shell 给出结果后更新状态。
 

@@ -144,10 +144,13 @@ Automatic search order:
 1. The path in Settings.
 2. `PATH`.
 3. Common install locations:
+   - `<agent-dir>/bin/pi`, default `~/.pi/agent/bin/pi`
    - `$BUN_INSTALL/bin/pi`, default `~/.bun/bin/pi`
    - Homebrew directories
    - npm, pnpm, and Volta global directories
 4. The login shell `PATH`.
+
+The official pi installer puts its launcher in `<agent-dir>/bin`. That launcher adds its own Node to `PATH`. PiS uses `PI_CODING_AGENT_DIR` for `<agent-dir>` when that variable is set.
 
 When you start PiS from Finder or a desktop launcher, PiS reads the login shell `PATH`. This lets a pi script installed by bun or npm find node. The first read can wait on a macOS permission prompt when your shell files live in iCloud or another cloud folder; PiS keeps checking, at most once a minute, and updates the status when the shell answers.
 
