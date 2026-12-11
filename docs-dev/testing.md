@@ -211,7 +211,7 @@ Last full macOS arm64 validation: 2026-11-22 to 2026-11-24.
 | DMG for 0.0.9 arm64 | 7.3 MB |
 | DMG for 0.0.10 arm64 | 7.3 MB |
 
-These numbers are historical. They describe the machine and build above. Re-run the gate and the relevant manual checks before a release.
+These numbers are historical. They describe the machine and build above. A build that bundles pi is about 35–50 MB larger. Re-run the gate and the relevant manual checks before a release.
 
 Platform gaps:
 

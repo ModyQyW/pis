@@ -101,6 +101,8 @@ Search matches section labels and setting keywords in the current language and o
 
 The Skills section puts Add skill path above the list, filters skills as you type, and links to skills.sh. A skill row shows a Sparkles icon with a tooltip that explains a skill, and the section title has an info tip. The Extensions section puts the extension path and package forms above their lists. The MCP section links to pi's MCP documentation.
 
+Settings → pi executable shows the version and the source. `Bundled with PiS` means the copy in the app's resources. Use built-in clears a custom path and returns to that copy. Use path pins one absolute path; PiS then reports that path's error instead of switching.
+
 Native selects and checkboxes are not used. `Checkbox` wraps Base UI Checkbox and is disabled explicitly inside busy fieldsets.
 
 ## Composer

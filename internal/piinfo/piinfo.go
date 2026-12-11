@@ -1,5 +1,6 @@
-// Package piinfo finds the installed pi executable and checks its version.
-// It never installs, updates, or authenticates pi.
+// Package piinfo finds pi and checks its version. It prefers the pi that ships
+// with the app and falls back to an installed one. It never installs, updates,
+// or authenticates pi.
 package piinfo
 
 import (
@@ -12,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo"
 
 	"pis/internal/sessions"
 )
@@ -76,7 +79,8 @@ func Compatible(v Version) bool {
 //
 // An explicit path is authoritative: when it cannot run, Discover reports
 // that path's error instead of silently using another installation. Without
-// one, it checks PIS_PI, PATH, and common install locations.
+// one, it checks PIS_PI, the copy that ships with the app, PATH, and common
+// install locations.
 func Discover(ctx context.Context, explicit string) Status {
 	explicit = strings.TrimSpace(explicit)
 	if explicit != "" {
@@ -93,6 +97,9 @@ func Discover(ctx context.Context, explicit string) Status {
 	var candidates []candidate
 	if env := os.Getenv("PIS_PI"); env != "" {
 		candidates = append(candidates, candidate{env, "environment"})
+	}
+	if p := bundledPath(); p != "" {
+		candidates = append(candidates, candidate{p, "bundled"})
 	}
 	if p, err := exec.LookPath("pi"); err == nil {
 		candidates = append(candidates, candidate{p, "PATH"})
@@ -125,6 +132,25 @@ func Discover(ctx context.Context, explicit string) Status {
 		lastErr = "pi was not found"
 	}
 	return Status{Error: lastErr}
+}
+
+// bundledPath returns the pi executable among the app's resources, or "".
+// The build installs pi's standalone package as pi/pi; on Windows it is
+// pi/pi.exe. The package holds its own runtime.
+func bundledPath() string {
+	dir, err := mygo.App.Path(mygo.PathResources)
+	if err != nil {
+		return ""
+	}
+	name := "pi"
+	if runtime.GOOS == "windows" {
+		name = "pi.exe"
+	}
+	path := filepath.Join(dir, "pi", name)
+	if _, err := os.Stat(path); err != nil {
+		return ""
+	}
+	return path
 }
 
 func commonPaths() []string {

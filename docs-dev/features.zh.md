@@ -98,6 +98,8 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 
 「技能」把添加路径放在列表上方，输入时过滤技能，并链接 skills.sh。「扩展」把扩展路径和包的添加表单放在各自列表上方。「MCP 服务器」提供 pi 的 MCP 文档链接。
 
+设置 →「pi 可执行文件」显示版本和来源。「PiS 自带」表示应用资源中的副本。「使用内置 pi」清除自定义路径并回到该副本。「使用此路径」固定一个绝对路径；此后 PiS 报告该路径的错误，不换用其他安装。
+
 不使用原生 select 和 checkbox。`Checkbox` 包装 Base UI Checkbox；在忙碌的 fieldset 中显式禁用。
 
 ## 输入框

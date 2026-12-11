@@ -137,13 +137,13 @@ PiS does not write pi's `auth.json`, `trust.json`, or session files.
 
 ## pi executable
 
-PiS needs the pi executable.
+PiS includes pi and starts that copy by default. The copy needs no separate install.
 
-Automatic search order:
+Search order:
 
 1. The path in Settings.
-2. `PATH`.
-3. Common install locations:
+2. The bundled pi.
+3. `PATH` and common install locations:
    - `<agent-dir>/bin/pi`, default `~/.pi/agent/bin/pi`
    - `$BUN_INSTALL/bin/pi`, default `~/.bun/bin/pi`
    - Homebrew directories
@@ -158,11 +158,13 @@ Actions:
 
 - Enter an absolute path, then click Use path. The path becomes the only source.
 - Click Check to run detection again.
-- Clear the input, then click Use path to return to automatic detection.
+- Click Use built-in to return to the bundled pi.
 
-The status line shows the version and path. The version must be `pi >= 1.6 < 2`.
+The status line shows the version and the source. A copy outside `pi >= 1.6 < 2` shows a warning and starts no session.
 
-When the path does not run, PiS shows the error for that path and does not switch to another installation.
+When a chosen path does not run, PiS shows the error for that path and does not switch to another installation.
+
+The bundled pi updates with PiS. `pi update` does not change it.
 
 ## Approvals
 

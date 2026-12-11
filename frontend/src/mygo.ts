@@ -808,8 +808,9 @@ export const PiConfig = {
    */
   inspect: bind<[string], Snapshot>("PiConfig.Inspect", (workspace: string) => [workspace]),
   /**
-   * Models lists the models pi can use. It runs the installed pi, so the list
-   * includes built-in, configured, and signed-in providers.
+   * Models lists the models pi can use. It runs the configured pi, the bundled
+   * one by default, so the list includes built-in, configured, and signed-in
+   * providers.
    */
   models: bind<[], AvailableModel[]>("PiConfig.Models", () => []),
   /** RemovePackage removes a package source from pi's user settings. */

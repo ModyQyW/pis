@@ -7,9 +7,10 @@
 # and publish the release with that CHANGELOG section as the notes.
 # PIS_VERSION skips the prompt; without a terminal it is required.
 #
-# build: run `go tool mygo build` with the remaining flags. The release
-# workflow uses this mode; signing, notarization, and update archives stay
-# opt-in through environment variables, and secrets are never echoed.
+# build: download the bundled pi for the target platforms, then run
+# `go tool mygo build` with the remaining flags. The release workflow uses
+# this mode; signing, notarization, and update archives stay opt-in through
+# environment variables, and secrets are never echoed.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -107,13 +108,31 @@ build_release() {
   elif [ -z "${MACOS_NOTARY_PROFILE:-}" ]; then
     echo "release: signed but not notarized; set MACOS_NOTARY_PROFILE to notarize" >&2
   fi
+  if [ -n "${MACOS_SIGNING_IDENTITY:-}" ]; then
+    echo "release: the bundled pi uses a JavaScript JIT; confirm that a hardened-runtime build starts it" >&2
+  fi
 
   if [ -z "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
     echo "release: no updater private key; update archives will be skipped" >&2
   fi
 
   echo "release: building $PIS_VERSION"
+  scripts/fetch-pi.sh "$(build_platforms "$@")"
   exec go tool mygo build "$@"
+}
+
+# build_platforms returns the platforms of the -platform flag of mygo build,
+# which the bundled pi must match. Without the flag, use the host platform,
+# which is mygo's own default.
+build_platforms() {
+  platforms="$(go env GOHOSTOS)/$(go env GOHOSTARCH)"
+  previous=
+  for arg in "$@"; do
+    case "$previous" in -platform) platforms=$arg ;; esac
+    case "$arg" in -platform=*) platforms=${arg#-platform=} ;; esac
+    previous=$arg
+  done
+  printf '%s\n' "$platforms"
 }
 
 need() {

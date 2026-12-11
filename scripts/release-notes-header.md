@@ -29,6 +29,6 @@ irm https://github.com/__REPO__/releases/latest/download/install.ps1 | iex
 
 If PiS is already installed, use its update prompt; do not download the installer again.
 
-PiS needs `pi >= 1.6 < 2` and a signed-in provider. The macOS build is ad-hoc signed and the Windows installer is unsigned; the [install guide](https://pis.modyqyw.top/guide/install) covers the first-launch prompts.
+PiS includes pi. Sign in to a provider once. A pi you choose in Settings must be `>= 1.6 < 2`. The macOS build is ad-hoc signed and the Windows installer is unsigned; the [install guide](https://pis.modyqyw.top/guide/install) covers the first-launch prompts.
 
 ## What's changed

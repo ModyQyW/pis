@@ -87,7 +87,8 @@ frontend/
 internal/bridge/       bridge 扩展源码和测试
 docs-user/             用户指南，Rspress 站点，中英文
 docs-dev/              开发文档，中英文
-scripts/               检查和发布脚本
+resources/             应用资源；<platform>/pi/ 存放下载的 pi
+scripts/               检查、发布和 pi 下载脚本
 ```
 
 ## 文档规则
@@ -110,3 +111,4 @@ scripts/               检查和发布脚本
 - `package.json`：开发、检查、构建和文档命令。
 - `scripts/check.sh`：完整检查门禁。
 - `scripts/release.sh`：发布流程。
+- `scripts/fetch-pi.sh`：为指定平台下载内置 pi。

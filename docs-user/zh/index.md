@@ -3,7 +3,7 @@ pageType: home
 hero:
   name: PiS
   text: 桌面 Coding Agent 外壳
-  tagline: 用你已有的 pi，在原生窗口里处理项目、会话、工具和扩展。
+  tagline: 自带 pi，在原生窗口里处理项目、会话、工具和扩展。
   image:
     src: /images/empty.png
     alt: PiS 桌面窗口
@@ -15,8 +15,8 @@ hero:
       text: 了解界面
       link: /zh/guide/interface
 features:
-  - title: 使用你已有的 pi
-    details: PiS 运行你安装并登录的 pi，沿用现有模型、凭据、会话、技能、提示模板和扩展。
+  - title: 自带 pi
+    details: PiS 自带 pi，新安装无需单独配置即可开始会话。模型、凭据、会话、技能、提示模板和扩展仍保存在 pi 中。也可以使用已安装的 pi。
   - title: 长会话可用
     details: 流式 Markdown、虚拟化会话列表、快速首屏、工具卡片、变更面板和会话树。
   - title: 有边界的自动化
@@ -29,11 +29,11 @@ features:
 
 PiS 是一个桌面窗口，负责显示和操作 pi 的会话。
 
-PiS 不包含模型，不保存凭据，也不替换 pi 的数据：
+PiS 不包含模型，不保存凭据，也不替换 pi 的数据。PiS 自带 pi：
 
 ```text
 PiS 窗口
-  └─ 你安装的 pi
+  └─ pi（内置，或你选择的安装）
        ├─ 你的模型和凭据
        ├─ 你的会话、技能和扩展
        └─ 你的项目工具
@@ -41,7 +41,7 @@ PiS 窗口
 
 ## 开始使用
 
-1. 安装 pi，并完成一次登录。参考 [pi 文档](https://pi.dev/docs/latest/quickstart)。
+1. 完成一次提供商登录。PiS 自带 pi，不需要单独安装。参考 [pi 文档](https://pi.dev/docs/latest/quickstart)。
 2. 安装 PiS。参考[安装与第一次运行](/zh/guide/install)。
 3. 打开一个项目目录。
 4. 在输入框里写目标，按 Enter 发送。

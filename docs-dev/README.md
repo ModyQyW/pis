@@ -87,7 +87,8 @@ frontend/
 internal/bridge/       bridge extension source and tests
 docs-user/             user guide, Rspress site, English and Chinese
 docs-dev/              developer documentation, English and Chinese
-scripts/               checks and release scripts
+resources/             app resources; <platform>/pi/ holds the fetched pi
+scripts/               checks, release, and pi fetch scripts
 ```
 
 ## Documentation rules
@@ -110,3 +111,4 @@ scripts/               checks and release scripts
 - `package.json`: development, check, build, and docs commands.
 - `scripts/check.sh`: full check gate.
 - `scripts/release.sh`: release flow.
+- `scripts/fetch-pi.sh`: downloads the bundled pi for named platforms.

@@ -6,7 +6,7 @@
 
 - Go 1.27.3 or newer.
 - Bun 1.4.5.
-- A working pi for real session tests.
+- A working pi for real session tests. `./scripts/fetch-pi.sh` downloads the bundled pi for the host platform.
 - macOS is the main development and runtime validation platform.
 
 ```sh
@@ -44,6 +44,7 @@ The browser preview writes to no real file, so a `code-inspector` jump needs the
 | Command | Purpose |
 |---|---|
 | `bun run dev` | App window and hot reload |
+| `./scripts/fetch-pi.sh` | Download the bundled pi for the host or named platforms |
 | `bun run dev:web` | Vite only |
 | `bun run format` | `go fmt` and Vite+ formatting |
 | `bun run check` | Full check gate |

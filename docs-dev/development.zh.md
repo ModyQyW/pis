@@ -6,7 +6,7 @@
 
 - Go 1.27.3 或更新版本。
 - Bun 1.4.5。
-- 一个可用的 pi，用于真实会话测试。
+- 一个可用的 pi，用于真实会话测试。`./scripts/fetch-pi.sh` 下载适用于当前平台的内置 pi。
 - macOS 是主要开发和运行时验证平台。
 
 ```sh
@@ -44,6 +44,7 @@ bun run dev:web
 | 命令 | 作用 |
 |---|---|
 | `bun run dev` | 应用窗口和热更新 |
+| `./scripts/fetch-pi.sh` | 下载当前平台或指定平台的内置 pi |
 | `bun run dev:web` | 只启动 Vite |
 | `bun run format` | `go fmt` 和 Vite+ 格式化 |
 | `bun run check` | 运行完整检查门禁 |

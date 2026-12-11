@@ -120,6 +120,8 @@ Build matrix:
 - Windows: arm64 and amd64.
 - Linux: arm64 and amd64.
 
+`release.sh build` runs `scripts/fetch-pi.sh` for the platforms of `-platform`, so each build carries the matching pi standalone package. The macOS DMG is about 41 MB, from about 7 MB without pi; Windows and Linux packages grow by the size of pi's archive.
+
 The three platforms build in series. Every platform updates the same `SHA256SUMS`. Concurrent uploads overwrite each other and cause 404 responses.
 
 The workflow creates a draft only. It does not publish the release.
@@ -139,6 +141,8 @@ Or:
 go tool mygo build
 ```
 
+`go tool mygo build` alone does not download pi. Run `./scripts/fetch-pi.sh` first, or the app ships without a bundled pi and falls back to an installed one.
+
 Cross-platform build:
 
 ```sh
@@ -150,6 +154,8 @@ Limits:
 - macOS `.app` and DMG files must be built on macOS.
 - The Windows installer can be built on Ubuntu with NSIS.
 - Linux packages are built on Ubuntu.
+- A signed macOS build needs the fetched pi: `macos.helperEntitlements` names `pi/pi`, so the build fails when `resources/darwin-*/pi/pi` is missing. `release.sh build` fetches it.
+- The bundled pi is a Bun executable with a JavaScript JIT. Ad-hoc signing leaves its signature as it is. A Developer ID build re-signs it with the hardened runtime and the entitlements in `scripts/pi.entitlements`; that build is not tested. Confirm that pi starts before you publish one.
 
 Local build with update archives:
 

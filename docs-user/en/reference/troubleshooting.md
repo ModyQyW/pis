@@ -1,10 +1,16 @@
 # Troubleshooting
 
-Check pi first. Most problems come from a missing pi, an incompatible version, or a missing sign-in.
+Check pi first. Most problems come from a pi that does not run, an incompatible version, or a missing sign-in.
 
 ## pi not found
 
-In a terminal, run:
+PiS includes pi. This message means the bundled copy did not start.
+
+1. Open Settings, then find pi executable.
+2. Click Check.
+3. If the message stays, quit PiS, then open it again.
+
+To use another pi, check it in a terminal:
 
 ```sh
 which pi
@@ -13,9 +19,9 @@ pi --version
 
 On Windows, use `where pi` instead of `which pi`.
 
-Then check pi executable in PiS Settings.
+Then enter the absolute path of pi in Settings, then click Use path.
 
-A GUI app can have a different `PATH` from a terminal. The safest fix is to enter the absolute path of pi, then click Use path.
+A GUI app can have a different `PATH` from a terminal. Enter the absolute path when automatic detection fails.
 
 Common paths:
 
@@ -28,11 +34,11 @@ Common paths:
 
 ## Unsupported pi version
 
-PiS supports `pi >= 1.6 < 2`.
+PiS supports `pi >= 1.6 < 2`. The bundled copy is tested with this release.
 
-To upgrade, use the pi install method. For example, run the original install command again, or use a package manager.
+This warning is for a pi you chose in Settings. To upgrade it, run its install command again, or use a package manager.
 
-After the upgrade, click Check in Settings.
+After the upgrade, click Check in Settings. To use the bundled copy again, click Use built-in.
 
 ## macOS cannot open the app
 

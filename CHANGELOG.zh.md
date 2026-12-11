@@ -2,6 +2,11 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.28（2026-12-11）
+
+- PiS 自带 pi。新安装无需单独配置 pi 即可开始会话，默认使用内置副本。设置 →「pi 可执行文件」显示版本和来源；填写自定义路径后，点「使用内置 pi」可回到内置副本。
+- 安装包因包含 pi 变大：macOS DMG 约 41 MB。
+
 ## 0.0.27（2026-12-10）
 
 - 修复官方安装器安装的 pi 显示「未找到 pi」的问题。PiS 现在先检查 `~/.pi/agent/bin/pi`，再检查 bun、npm、pnpm 和 Volta 的位置。设置了 `PI_CODING_AGENT_DIR` 时，PiS 使用该目录。

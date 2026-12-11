@@ -20,7 +20,8 @@ stdin/stdout. Correlate commands by ID. Treat stderr as diagnostics only.
 
 **Consequences.** Existing pi extensions load exactly as in the CLI. A pi crash
 does not kill the app. RPC's UI subset is a hard limit; we surface it. We depend
-on an installed compatible pi.
+on a compatible pi. ADR-023 ships a tested copy with the app; an installed pi
+still works.
 
 **Alternatives.** SDK in a bundled Node process (pi-agent-desktop, ThinkRail);
 rejected for version coupling, process weight, and extension UI duplication.
@@ -535,3 +536,28 @@ large surface and its permissions); detect the packages and only show them
 (rejected: the tools would stay outside plan mode and smart approvals); block
 every surface call in plan mode (rejected: an agent must still observe the
 screen or the page to plan).
+
+---
+
+## ADR-023 — Ship pi with the app; an external pi is an option
+
+**Context.** A new user had to install pi and sign in before PiS could start a
+session. pi publishes a standalone package for each platform: one executable
+with its own Bun runtime, 46–62 MB compressed and about 100 MB unpacked.
+
+**Decision.** Download the standalone package for each build platform and ship
+it in the app's resource directory as `pi/`. Discovery uses it after `PIS_PI`
+and before `PATH`. An explicit path in Settings still wins. The package is
+unmodified. PiS starts it with the same RPC arguments as any other pi (ADR-001).
+
+**Consequences.** PiS starts a session without a separate pi install. Each
+installer grows by about 35 MB on macOS, and each update carries the same
+weight. The bundled version follows the PiS release; `pi update` does not change
+it. ADR-013 budgets exclude pi, so the app budget stays. ADR-001 still holds:
+the app talks to pi over RPC. `macos.helperEntitlements` gives the bundled
+executable the JIT entitlements it needs under the hardened runtime. A signed
+build that starts pi is not yet tested.
+
+**Alternatives.** Download pi on first run (rejected: the first launch needs
+network access and a long download); keep an external install only (rejected:
+the install step is the cost this decision removes).

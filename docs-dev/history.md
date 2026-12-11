@@ -8,7 +8,7 @@ This page is the short record of how PiS was built. The measured research is in 
 
 PiS started as a desktop shell around pi on mygo. The goal was a small native window with a rich transcript, real pi sessions, approvals, plan mode, extensions, and a release pipeline.
 
-The project is not a second agent runtime. It does not bundle pi, store credentials, or replace pi data.
+The project is not a second agent runtime. It does not store credentials or replace pi data. A later decision shipped the unmodified pi standalone package with the app (ADR-023).
 
 ## Research
 

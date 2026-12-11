@@ -12,12 +12,13 @@ A desktop coding agent built on [mygo](https://mygo.run) with
 
 ![PiS empty state](docs-user/public/images/empty.png)
 
-PiS is a small native shell around a rich web UI. It runs your installed
-pi over RPC, so your existing models, credentials, sessions, skills, prompt
-templates, packages, and extensions are the ones it uses. It does not bundle
-pi, keep a second configuration, or install a second agent runtime. It writes
-pi's `settings.json`, `models.json`, and `mcp.json` only after you save a change
-in the app.
+PiS is a small native shell around a rich web UI. It runs pi over RPC. PiS
+ships pi's standalone package, so a new install starts a session without a
+separate pi setup, and models, credentials, sessions, skills, prompt templates,
+packages, and extensions stay in pi. An installed pi also works. PiS keeps no
+second configuration and no second agent runtime. It writes pi's
+`settings.json`, `models.json`, and `mcp.json` only after you save a change in
+the app.
 
 ## Status (2026-11-27)
 
@@ -117,11 +118,13 @@ More screenshots: [chat](docs-user/public/images/chat.png),
 
 - macOS (arm64 verified; Windows/Linux builds are produced but runtime-untested).
 - Go 1.27.3+ and Bun for building.
-- pi **>= 1.6 < 2** installed and authenticated. PiS finds it in Settings,
-  `PIS_PI`, `PATH`, common install locations, then your login shell.
-  Use `pi auth login` (also available in the app) to connect a provider.
+- A provider signed in once for pi. The pi that ships with PiS needs no
+  separate install. To use another pi, set its path in Settings; it must be
+  **>= 1.6 < 2**. Use `pi auth login` (also available in the app) to connect a
+  provider.
 
-Pi is not bundled. The arm64 DMG is 7.2 MB; pi itself is a separate install.
+Pi is bundled. The arm64 DMG is about 41 MB and includes pi. The bundled copy
+updates with PiS; `pi update` does not change it.
 
 ## Run from source
 

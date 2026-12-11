@@ -490,18 +490,20 @@ export function SettingsDialog({
     };
   }, [open, section]);
 
-  const savePath = async () => {
+  const piSource = (status: { source?: string; path?: string }) =>
+    status.source === "bundled" ? tr("Bundled with PiS") : (status.path ?? "");
+
+  const savePath = async (next = path) => {
     setBusy(true);
     try {
-      const status = await api.setPiPath(path);
+      const status = await api.setPiPath(next);
+      setPath(next);
       onReload();
       toast(
         status.compatible
           ? tr("Using pi {version}", { version: status.version ?? "" })
           : status.error || tr("pi was not found"),
-        {
-          description: status.path,
-        },
+        { description: piSource(status) },
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -903,7 +905,7 @@ export function SettingsDialog({
                       <FormSection
                         title={tr("pi executable")}
                         description={tr(
-                          "PiS uses the pi you already have. It never installs or updates it.",
+                          "PiS ships with pi. You can also use another installation.",
                         )}
                       >
                         <div className="flex gap-2">
@@ -917,10 +919,21 @@ export function SettingsDialog({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={savePath}
+                            onClick={() => void savePath()}
                             className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             {tr("Use path")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setPath("");
+                              void savePath("");
+                            }}
+                            className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                          >
+                            {tr("Use built-in")}
                           </button>
                           <button
                             type="button"
@@ -946,7 +959,7 @@ export function SettingsDialog({
                           {boot.pi.checking
                             ? tr("Looking for pi…")
                             : boot.pi.found
-                              ? `pi ${boot.pi.version} · ${boot.pi.path}`
+                              ? `pi ${boot.pi.version} · ${piSource(boot.pi)}`
                               : tr("pi was not found")}
                         </div>
                         {boot.pi.error ? (

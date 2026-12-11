@@ -34,7 +34,7 @@ flowchart LR
 | `internal/piconf` | pi 设置、提供商、技能、扩展和包的读取与原子写入 |
 | `internal/trust` | 项目信任资源和 pi 信任记录读取 |
 | `internal/settings` | 应用设置和 schema 迁移 |
-| `internal/piinfo` | pi 路径发现和版本检查 |
+| `internal/piinfo` | pi 路径发现和版本检查；优先使用内置 pi |
 | `internal/shellpath` | 登录 shell 的 `PATH` |
 | `frontend/src` | React UI、状态、IPC 包装 |
 
@@ -186,6 +186,18 @@ PiS 拥有：
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。
 
 PiS 不写 pi 的 `trust.json`、`auth.json` 或会话内容。自定义提供商密钥写入 `models.json`；`PiConfig.Inspect` 只报告是否已保存密钥。
+
+## pi 可执行文件
+
+`internal/piinfo.Discover` 按以下顺序查找：
+
+1. 设置中填写的路径。该路径是唯一来源：不能运行时，PiS 显示该路径的错误，不换用其他安装。
+2. `PIS_PI`，用于开发和测试。
+3. 应用资源目录中的内置 pi：`pi/pi`，Windows 上是 `pi/pi.exe`。
+4. `PATH` 中的 `pi`。
+5. 常见安装位置，然后是登录 shell 的 `PATH`。
+
+`scripts/fetch-pi.sh` 把 pi 的独立包下载到 `resources/<goos>-<goarch>/pi/`，mygo 把该平台目录合并进应用的 `Contents/Resources`。该副本不修改。PiS 用与其他 pi 相同的参数运行它。
 
 ## 信任
 

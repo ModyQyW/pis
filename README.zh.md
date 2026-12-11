@@ -11,7 +11,7 @@ PiS 是基于 [mygo](https://mygo.run)、以 [pi](https://pi.dev) 为引擎的�
 
 ![PiS 空状态](docs-user/public/images/empty.png)
 
-PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 RPC 运行你安装的 pi，因此模型、凭据、会话、技能、提示模板、包和扩展都来自你已有的 pi。PiS 不捆绑 pi，不保留第二份配置，也不安装第二套 agent runtime。只有你在应用中保存更改后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。
+PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 RPC 运行 pi。PiS 自带 pi 的独立包，所以新安装无需单独配置 pi 即可开始会话；模型、凭据、会话、技能、提示模板、包和扩展仍由 pi 保存。也可以使用你已安装的 pi。PiS 不保留第二份配置，也不安装第二套 agent runtime。只有你在应用中保存更改后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。
 
 ## 状态（2026-11-27）
 
@@ -58,10 +58,10 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 
 - macOS（arm64 已验证；Windows/Linux 产物可构建，但运行时未完整测试）。
 - 构建需要 Go 1.27.3+ 和 Bun。
-- 安装并登录 **pi >= 1.6 < 2**。PiS 会依次检查设置、`PIS_PI`、`PATH`、常见安装位置和登录 shell。
+- 一个已登录的提供商。PiS 自带 pi，不需要单独安装。要改用其他 pi，在设置中填写路径；该 pi 必须满足 **>= 1.6 < 2**。
   使用 `pi auth login`（也可以在应用内运行）连接提供商。
 
-PiS 不捆绑 pi。arm64 DMG 为 7.2 MB；pi 是单独的安装。
+PiS 内置 pi。arm64 DMG 约 41 MB，其中包含 pi。内置副本随 PiS 更新；`pi update` 不修改它。
 
 ## 从源码运行
 
@@ -122,7 +122,7 @@ mygo 窗口（Go，系统 WebView）
 ## 已知限制
 
 - macOS arm64 已验证运行时；Windows/Linux 产物可构建，但运行时 QA 未完成。
-- 应用需要已安装的兼容 pi。没有捆绑版或自动安装器。
+- 内置 pi 随 PiS 更新；`pi update` 不更新内置副本。外置 pi 必须是兼容版本（`>= 1.6 < 2`）。
 - RPC 支持扩展对话框、状态和 widget，但不支持 `ctx.ui.custom()` TUI 组件或自定义编辑器/主题。部分扩展会降级或提供文本回退；PiS 不伪造。
 - 自动更新使用 GitHub Releases 和 Ed25519 密钥。`0.0.1 → 0.0.2` 签名更新已验证。公开的 `0.0.4` manifest 和 `0.0.2 → 0.0.4` delta 已验证。现在不再发布 delta 文件，更新下载完整 archive。已安装应用的更新流程未运行。macOS 构建是 ad-hoc 签名，未 notarize；Gatekeeper 需要一次“仍要打开”。
 - 扩展对话框和通用工具卡片仍是自定义扩展 UI 的回退；中文模式下原生菜单保持英文。

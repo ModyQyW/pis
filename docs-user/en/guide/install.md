@@ -1,28 +1,19 @@
 # Install and first run
 
-PiS is a desktop window, not a complete agent. You must install pi and sign in once before you use PiS.
+PiS is a desktop window, not a complete agent. PiS includes pi, so you do not install pi yourself. Sign in once before you use PiS.
 
 ## Requirements
 
 - A macOS, Windows 10/11, or common Linux desktop computer.
-- **pi >= 1.6 < 2** installed.
-- At least one provider signed in.
+- A provider to sign in once. PiS includes pi, so you do not install it.
 
-Check pi:
+PiS starts the bundled pi by default. The copy needs no separate install. Settings shows the version it starts.
 
-```sh
-pi --version
-```
+To use another pi, enter its absolute path in Settings, then click Use path. That pi must be `>= 1.6 < 2`. A pi outside the range shows a warning, and PiS does not start a session. Upgrade that pi in the terminal, then click Check.
 
-If the version is older than 1.6, or 2.0 or newer, PiS shows a warning and does not start a session. Upgrade pi in the terminal, then check again in PiS.
+Sign in once. Open PiS, then use the sign-in in step 5 below. PiS does not store credentials. See [Models and sign-in](/guide/models).
 
-Check sign-in:
-
-```sh
-pi auth login
-```
-
-`pi auth login` is pi's own sign-in command. PiS does not store credentials. You can sign in from a terminal or from PiS. See [Models and sign-in](/guide/models).
+If you chose another pi, run its own sign-in command, `pi auth login`, in a terminal.
 
 ## Download
 
@@ -123,19 +114,23 @@ Open Settings, then find pi executable.
 
 ![pi path in Settings](/images/settings-path.png)
 
-PiS finds pi automatically. The search order is:
+PiS starts the bundled pi. The status line shows `Bundled with PiS` and the version.
+
+The search order is:
 
 1. The path in Settings.
-2. `PATH`.
-3. Common install locations:
+2. The bundled pi.
+3. `PATH` and common install locations:
    - `~/.pi/agent/bin/pi`, the launcher of the official pi installer
    - `~/.bun/bin/pi`
    - Homebrew, npm, pnpm, and Volta directories
 4. The login shell `PATH`.
 
-If PiS cannot find pi, or the version is not compatible, the Settings page shows the reason.
+If pi does not run, or the version is not compatible, the Settings page shows the reason.
 
-You can also enter the absolute path of pi, then click Use path. PiS then uses only that path. If the path does not run, PiS does not switch to another installation.
+To use another pi, enter its absolute path, then click Use path. PiS uses only that path. If the path does not run, PiS does not switch to another installation.
+
+To return to the bundled copy, click Use built-in.
 
 ### 4. Review pi's configuration
 

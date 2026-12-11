@@ -1254,7 +1254,7 @@ export function App() {
                     })
                   ) : (
                     <>
-                      {t("pi was not found. PiS runs the pi you install; it does not bundle it.")}
+                      {t("pi was not found. Set the path of a pi installation in Settings.")}
                       {boot.pi.error ? (
                         <span className="mt-0.5 block font-mono text-micro break-all opacity-75">
                           {boot.pi.error}

@@ -120,6 +120,8 @@ Job：
 - Windows：arm64 和 amd64。
 - Linux：arm64 和 amd64。
 
+`release.sh build` 按 `-platform` 指定的平台运行 `scripts/fetch-pi.sh`，所以每个构建都带有对应的 pi 独立包。macOS DMG 约 41 MB，不含 pi 时约 7 MB；Windows 和 Linux 安装包按 pi 归档的体积增大。
+
 三个平台串行构建。每个平台都会更新同一个 `SHA256SUMS`。并发上传会互相覆盖，导致 404。
 
 workflow 只创建 draft，不发布 Release。发布由脚本完成。
@@ -139,6 +141,8 @@ workflow 只创建 draft，不发布 Release。发布由脚本完成。
 go tool mygo build
 ```
 
+单独运行 `go tool mygo build` 不会下载 pi。先运行 `./scripts/fetch-pi.sh`，否则应用不带内置 pi，只能用已安装的 pi。
+
 跨平台构建：
 
 ```sh
@@ -150,6 +154,8 @@ go tool mygo build -platform "linux/amd64,linux/arm64,windows/amd64,windows/arm6
 - macOS `.app` 和 DMG 必须在 macOS 上构建。
 - Windows 安装器可以在 Ubuntu 上用 NSIS 生成。
 - Linux 包在 Ubuntu 上生成。
+- 带签名的 macOS 构建需要已下载的 pi：`macos.helperEntitlements` 指向 `pi/pi`，缺少 `resources/darwin-*/pi/pi` 时构建失败。`release.sh build` 会下载它。
+- 内置 pi 是带 JavaScript JIT 的 Bun 可执行文件。ad-hoc 签名保留它原有的签名。Developer ID 构建会用 hardened runtime 和 `scripts/pi.entitlements` 中的权限重新签名它；该构建尚未测试。发布前确认 pi 能启动。
 
 带更新归档的本地构建：
 

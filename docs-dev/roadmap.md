@@ -84,7 +84,7 @@ Priority is not a schedule.
 | O-04 | P1 | Guard detection matches fixed package names. Two goal packages only warn. | Detect declared tools, not names. Offer to disable one conflicting package. | `internal/guard` |
 | O-05 | P1 | The sandbox is macOS-only and uses the deprecated `sandbox-exec`. | State the macOS limit in the UI. Add a Linux boundary or remove the claim. | `internal/sandbox` |
 | O-06 | P1 | A project lists up to 80 sessions. Search reads 2 MB per session. No cleanup exists. | Add collection, paging, and an index. | `frontend/src/app/App.tsx`, `internal/sessions` |
-| O-07 | P1 | pi must be installed and signed in before first use. A version mismatch only warns. | Add install and upgrade actions. Pin a tested pi range. | `internal/piinfo` |
+| O-07 | P2 | pi ships with the app, but a user must still sign in once. The bundled copy updates only with PiS. | Add an upgrade action and a sign-in checklist on first launch. | `internal/piinfo` |
 | O-08 | P2 | Context categories are estimates. | Label each estimate at its display. | `frontend/src/components/Composer.tsx` |
 | O-09 | P2 | A missing translation falls back to English without a signal. | Add a key coverage check to the gate. | `frontend/src/lib/i18n.ts` |
 | O-10 | P2 | Three doc sets exist in two languages. The gate builds the user docs but checks no links. | Add a link and anchor check to the gate. | `scripts/check.sh` |

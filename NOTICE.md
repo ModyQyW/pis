@@ -11,3 +11,11 @@ are distributed under the Apache License, Version 2.0; a copy is in
 
 The π geometry, palette, composition, and all other PiS brand assets are
 original to PiS.
+
+## pi
+
+PiS ships pi's standalone package
+(`@earendil-works/pi-coding-agent`), an unmodified build from
+https://github.com/earendil-works/pi. pi is Copyright (c) 2026 Earendil Inc.
+and distributed under the MIT License; the app ships a copy as
+`resources/licenses/pi.txt`.

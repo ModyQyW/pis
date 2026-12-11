@@ -84,7 +84,7 @@
 | O-04 | P1 | 守卫识别写死包名。两个目标包只警告。 | 按声明的工具识别，不按包名。提供禁用冲突包的入口。 | `internal/guard` |
 | O-05 | P1 | 沙箱只支持 macOS，且使用已弃用的 `sandbox-exec`。 | 界面写明仅 macOS。补 Linux 边界或删掉这项承诺。 | `internal/sandbox` |
 | O-06 | P1 | 每个项目最多 80 个会话。搜索每会话读 2 MB。没有清理。 | 加收集、分页和索引。 | `frontend/src/app/App.tsx`、`internal/sessions` |
-| O-07 | P1 | 首次使用前必须先装好并登录 pi。版本不匹配只警告。 | 加安装与升级入口。订一个测过的 pi 版本范围。 | `internal/piinfo` |
+| O-07 | P2 | pi 已随应用发布，但用户仍需登录一次。内置副本只随 PiS 更新。 | 加升级入口和首次启动的登录清单。 | `internal/piinfo` |
 | O-08 | P2 | 上下文各分类值都是估算。 | 在展示处逐项标注估算。 | `frontend/src/components/Composer.tsx` |
 | O-09 | P2 | 缺翻译时静默回退英文。 | 在门禁里加键覆盖率检查。 | `frontend/src/lib/i18n.ts` |
 | O-10 | P2 | 三套文档、各两种语言。门禁只构建用户文档，不检查链接。 | 在门禁里加链接和锚点检查。 | `scripts/check.sh` |

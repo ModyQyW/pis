@@ -2,6 +2,11 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.28 (2026-12-11)
+
+- PiS ships pi. A new install starts a session without a separate pi setup, and the bundled copy is the default. Settings → pi executable lists the version and source; Use built-in returns to the bundled copy after a custom path.
+- Installers are larger because they include pi: the macOS DMG is about 41 MB.
+
 ## 0.0.27 (2026-12-10)
 
 - Fix "pi was not found" for a pi installed by the official installer. PiS now checks `~/.pi/agent/bin/pi` before the bun, npm, pnpm, and Volta locations. PiS uses `PI_CODING_AGENT_DIR` when that variable is set.

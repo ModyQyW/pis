@@ -3,7 +3,7 @@ pageType: home
 hero:
   name: PiS
   text: A desktop shell for pi
-  tagline: Use the pi you installed to work with projects, sessions, tools, and extensions in a native window.
+  tagline: Work with projects, sessions, tools, and extensions in a native window, with pi included.
   image:
     src: /images/empty.png
     alt: PiS desktop window
@@ -15,8 +15,8 @@ hero:
       text: See the interface
       link: /guide/interface
 features:
-  - title: Use your existing pi
-    details: PiS runs the pi you installed and signed in to. It uses your models, credentials, sessions, skills, prompt templates, and extensions.
+  - title: pi is included
+    details: PiS ships pi, so a new install starts a session without a separate setup. Your models, credentials, sessions, skills, prompt templates, and extensions stay in pi. An installed pi also works.
   - title: Built for long sessions
     details: Streaming Markdown, a virtualized transcript, fast first paint, tool cards, a changes panel, and a session tree.
   - title: Bounded automation
@@ -29,11 +29,12 @@ features:
 
 PiS is a desktop window that displays and operates pi sessions.
 
-PiS does not include a model, store credentials, or replace pi data:
+PiS does not include a model, store credentials, or replace pi data. PiS
+includes pi:
 
 ```text
 PiS window
-  └─ your installed pi
+  └─ pi (bundled, or an installation you choose)
        ├─ your models and credentials
        ├─ your sessions, skills, and extensions
        └─ your project tools
@@ -41,7 +42,7 @@ PiS window
 
 ## Start
 
-1. Install pi, then sign in once. See the [pi documentation](https://pi.dev/docs/latest/quickstart).
+1. Sign in to a provider once. PiS includes pi; no separate install is needed. See the [pi documentation](https://pi.dev/docs/latest/quickstart).
 2. Install PiS. See [Install and first run](/guide/install).
 3. Open a project directory.
 4. Write your goal in the composer and press Enter.

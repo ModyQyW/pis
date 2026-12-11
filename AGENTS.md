@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PiS is a desktop shell for [pi](https://pi.dev): a Go app built on [mygo](https://mygo.run) hosts a React UI and runs the user's installed `pi` over JSONL RPC. PiS does not bundle pi, store credentials, or keep a second session or configuration store.
+PiS is a desktop shell for [pi](https://pi.dev): a Go app built on [mygo](https://mygo.run) hosts a React UI and runs `pi` over JSONL RPC. PiS ships pi's standalone package and starts it by default; an installed pi also works. It stores no credentials and keeps no second session or configuration store.
 
 This file is the agent entry point. The engineering record is in [`docs-dev/`](docs-dev/): [architecture](docs-dev/architecture.md), [development](docs-dev/development.md), [testing](docs-dev/testing.md), [UX](docs-dev/ux.md), [design system](docs-dev/design-system.md), and [release](docs-dev/release.md). The user guide is [`docs-user/`](docs-user/). Format: <https://agents.md/>.
 
@@ -19,6 +19,7 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 ## Setup and checks
 
 - Install: `bun install`. Use bun, not npm; do not hand-edit `bun.lock`.
+- Bundled pi: `./scripts/fetch-pi.sh [platform...]` downloads pi's standalone package into `resources/<platform>/pi/`. `release.sh build` runs it for the build platforms. Without the download, the app uses an installed pi.
 - Full app: `bun run dev` (mygo window and hot reload).
 - Web only: `bun run dev:web` (mock data; not a real pi test).
 - User docs: `bun run docs:dev`.
@@ -39,6 +40,7 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 ## Architecture and data boundaries
 
 - `main.go` binds services with `mygo.BindAs`; `frontend/src/mygo.ts` mirrors that surface. Every exported Go method is callable by the renderer, so keep the IPC surface small and validate inputs at the boundary.
+- The bundled pi is unmodified. It lives in the app's resource directory as `pi/`, and `internal/piinfo` starts it before any installed pi. An explicit path in Settings still wins.
 - `internal/agent` starts one `pi --mode rpc` child per open session. `internal/bridge` is a bundled pi extension for session tree, plan mode, goals, and approvals.
 - PiS reads pi session JSONL. It writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app, atomically and while preserving unknown fields. It never writes pi `trust.json`, `auth.json`, or session content. Do not add credential storage or logging; a custom provider key goes to pi's `models.json` and is never returned to the page or logs.
 - pi must be `>= 1.6 < 2`; the app checks this and shows a warning otherwise.
@@ -76,7 +78,7 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 ## Release
 
 - `CHANGELOG.md` and `CHANGELOG.zh.md` are the release record. Add the same version section to both; `scripts/release.sh` refuses to publish without the Chinese section.
-- `scripts/release.sh` runs the full check, commits `chore(release): prepare <version>`, pushes `main` and the tag, waits for the Release workflow, verifies the draft, and publishes with generated notes.
+- `scripts/release.sh` runs the full check, commits `chore(release): prepare <version>`, pushes `main` and the tag, waits for the Release workflow, verifies the draft, and publishes with generated notes. Its `build` mode downloads the bundled pi for the target platforms before `mygo build`.
 - Release notes are `scripts/release-notes-header.md` followed by the CHANGELOG section. The header links each download row to its release asset. Use `PISVERSION` in link text and `__VERSION__` in URLs; `release.sh` replaces both. Keep the header's asset names, links, install commands, and first-launch notes in sync with the build.
 - Delta updates are off (`updates.deltas: 0`) and the draft check rejects `.delta` assets. Do not add them back without an explicit decision; updates download the full archive.
 - Never commit, print, or log update private keys or credentials. Signing and notarization are optional and read from environment variables.

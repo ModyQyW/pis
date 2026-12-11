@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/egoist/mygo"
 )
 
 func TestParseVersion(t *testing.T) {
@@ -98,6 +100,28 @@ func TestDiscoverExplicitDoesNotFallBack(t *testing.T) {
 	}
 	if !strings.Contains(st.Error, missing) {
 		t.Fatalf("error %q does not name the configured path", st.Error)
+	}
+}
+
+func TestDiscoverFindsBundled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	resources := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(resources, "pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(resources, "pi", "pi")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho '1.9.1'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mygo.App.SetPath(mygo.PathResources, resources)
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathResources, "") })
+	t.Setenv("PIS_PI", "")
+	t.Setenv("PATH", t.TempDir())
+	st := Discover(context.Background(), "")
+	if !st.Found || !st.Compatible || st.Path != path || st.Source != "bundled" {
+		t.Fatalf("unexpected status: %+v", st)
 	}
 }
 

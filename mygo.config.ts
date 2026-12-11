@@ -24,6 +24,9 @@ export default defineConfig({
     ? {
         macos: {
           signingIdentity,
+          // pi is a Bun executable. The hardened runtime needs its JIT
+          // entitlements, or a signed app cannot start the bundled copy.
+          helperEntitlements: { "pi/pi": "scripts/pi.entitlements" },
           ...(notaryProfile ? { notarize: { keychainProfile: notaryProfile } } : {}),
         },
       }
