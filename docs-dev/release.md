@@ -4,8 +4,9 @@
 
 ## Current state
 
-- The current tag is `v0.0.22`.
-- `0.0.22` is the public release and the latest release.
+- The current tag is `v0.0.29`.
+- `0.0.29` is the public release and the latest release.
+- The arm64 DMG is 40,483,840 bytes; the amd64 DMG is 45,871,616 bytes. The release has 23 assets and no delta files.
 - macOS uses an ad-hoc signature. The Windows installer is unsigned. Linux uses tar, deb, rpm, and `install.sh`.
 
 Before a release, confirm the state with `git tag` and `gh release list`.

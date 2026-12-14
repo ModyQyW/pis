@@ -4,8 +4,9 @@
 
 ## 当前状态
 
-- 当前 tag 为 `v0.0.22`。
-- `0.0.22` 是公开 Release，也是 latest。
+- 当前 tag 为 `v0.0.29`。
+- `0.0.29` 是公开 Release，也是 latest。
+- arm64 DMG 为 40,483,840 字节；amd64 DMG 为 45,871,616 字节。Release 有 23 个资产，没有 delta 文件。
 - macOS 使用 ad-hoc 签名。Windows 安装器未签名。Linux 使用 tar、deb、rpm 和 `install.sh`。
 
 发布前用 `git tag` 和 `gh release list` 确认当前状态。

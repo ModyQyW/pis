@@ -253,6 +253,8 @@ bun run dev:web
 - `internal/app`：`TestClearPermissionGrants` 删除文件，`TestSetPreferencesValidatesRules` 拒绝错误行。
 - ego-browser 中的「设置 > 审批」：策略行、规则字段和已保存的授权列表正常显示。清除授权后列表消失并显示提示。
 - 桌面应用：「设置 > 审批」在选择 PiS 后显示规则字段。开发版报告 0.0.28；发布构建报告 0.0.29。
+- Release workflow `49239610588` 通过。`v0.0.29` 有 23 个资产，没有 delta 文件。`SHA256SUMS` 覆盖每个 archive。arm64 DMG 为 40,483,840 字节。
+- Release `v0.0.29` 已发布为 latest。发布时间为 2026-12-14T08:14:55Z。
 
 ## 0.0.20 检查
 

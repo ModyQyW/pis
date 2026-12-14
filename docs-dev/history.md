@@ -73,8 +73,17 @@ Every risky path has a test or a manual check: session parsing, streaming, appro
 | `0.0.18` | Plan-mode allowlist shell, single plan file, completion approval, planning-extension choice |
 | `0.0.19` | Approval/sandbox guard classes, plan-mode bypass fixes, dead kit code removed |
 | `0.0.20` | Rename revert, stderr drain, transcript truncation notice |
+| `0.0.21` | Focus rings, dialog height |
+| `0.0.22` | macOS write sandbox, approvals and plan settings redesign |
+| `0.0.23` | Approval, plan, and sandbox source lists with documentation links |
+| `0.0.24` | Computer and browser control settings and Smart checks |
+| `0.0.25` | Resilient pi discovery from Finder and iCloud shell files |
+| `0.0.26` | More Smart shell checks: short package forms, recursive remove, Git deletes |
+| `0.0.27` | Official-installer pi discovery |
+| `0.0.28` | Ship pi with the app |
+| `0.0.29` | Permission rules, saved grants, read and shell checks, writable plan file |
 
-The `0.0.3` tag was never published as a GitHub release. `0.0.20` is the current public release and latest.
+The `0.0.3` tag was never published as a GitHub release. `0.0.29` is the current public release and latest.
 
 ## Current state
 

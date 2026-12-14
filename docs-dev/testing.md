@@ -254,6 +254,8 @@ The budget is not an automated test. When you measure, record:
 - `internal/app`: `TestClearPermissionGrants` removes the file, and `TestSetPreferencesValidatesRules` rejects a bad line.
 - Settings → Approvals in ego-browser: the policy rows, rules field, and saved grants list render. Clear saved grants removes the list and shows the toast.
 - Desktop app: Settings → Approvals renders the rules field after selecting PiS. The dev app reported 0.0.28; the release build reports 0.0.29.
+- Release workflow `49239610588` passed. `v0.0.29` has 23 assets and no delta files. `SHA256SUMS` covers every archive. The arm64 DMG is 40,483,840 bytes.
+- Release `v0.0.29` is published as latest. The publication time is 2026-12-14T08:14:55Z.
 
 ## 0.0.20 checks
 
