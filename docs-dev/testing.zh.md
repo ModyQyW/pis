@@ -245,6 +245,19 @@ bun run dev:web
 - 测量命令。
 - 结果。
 
+## 0.0.30 检查
+
+- `bun run check`：通过。Go 格式化、构建、vet 和测试；111 个前端文件通过 lint 和类型检查；bridge 测试 42 个通过；Vitest 10 个文件共 39 个测试通过；前端和文档构建通过。文档构建生成 38 页。
+- `PIS_INTEGRATION=1 go test ./internal/agent -run TestStartWithBundledBridge`：通过。它用隔离的 pi 配置目录把内置 bridge 加载到已装 pi，并在命令列表中找到 `pis-plan` 和 `pis-review`。
+- `internal/gitx`：暂存、hunk 补丁、审查差异和临时索引提交测试使用真实 Git 仓库，包括越界补丁和两段 hunk 的部分暂存。
+- `internal/forge`：假 `gh` 和 `glab` 可执行文件覆盖检测、列表、查看、检查、差异、检出、新建、更新、错误和参数边界。
+- `internal/agents`：定义校验、运行生命周期、嵌套深度、环回 token 拒绝，以及引导和停止测试。
+- `internal/memory`：追加、更新、忘记、置顶、搜索、损坏行和并发追加。
+- Vite 预览中的 ego-browser：「更改」显示文件和 hunk 控件，「暂存选中」显示提示；「提交」显示暂存和临时索引模式；「审查」显示目标选择；「源代码管理」显示详情、检查和新的「编辑」表单；「代理」显示运行和定义；设置显示「模型和角色」「用量与花费」「记忆」。
+- 真实 bridge 加载只验证命令列表。审查、代理、记忆、LSP 和 DAP 没有发起模型调用。
+- Release workflow `49264832503`：第一次 macOS 作业在排队时被取消；`gh run rerun --failed` 完成 macOS、Linux 和 verify。23 个资产已上传，`SHA256SUMS` 覆盖 archive，没有 delta 文件。arm64 DMG 为 40,736,256 字节；amd64 DMG 为 46,287,360 字节。
+- Release `v0.0.30` 已发布为 latest，发布时间为 2026-12-14T10:53:06Z。
+
 ## 0.0.29 检查
 
 - `bun run check`：通过（Go 格式化、构建、vet、测试、前端检查、bridge 测试、Vitest 34、前端和文档构建）。

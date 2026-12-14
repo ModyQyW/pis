@@ -246,6 +246,19 @@ The budget is not an automated test. When you measure, record:
 - Command.
 - Result.
 
+## 0.0.30 checks
+
+- `bun run check`: pass. Go format, build, vet, and tests; 111 frontend files lint and typecheck; bridge tests 42 pass; Vitest 39 tests in 10 files; frontend and docs builds. The docs build renders 38 pages.
+- `PIS_INTEGRATION=1 go test ./internal/agent -run TestStartWithBundledBridge`: pass. It loads the bundled bridge into the installed pi with an isolated pi agent directory and finds `pis-plan` and `pis-review` in the command list.
+- `internal/gitx`: staging, hunk patch, review diff, and temp-index commit tests use real Git repositories, including an escaping patch and a two-hunk partial stage.
+- `internal/forge`: fake `gh` and `glab` executables cover detection, list, view, checks, diff, checkout, create, update, errors, and argument boundaries.
+- `internal/agents`: definition validation, run lifecycle, nested depth, loopback token rejection, and steer/stop tests.
+- `internal/memory`: append, update, forget, pin, search, malformed lines, and concurrent appends.
+- ego-browser on the Vite preview: Changes shows file and hunk controls; Stage selected shows its toast; Commit shows staged and temporary-index modes; Review shows the target picker; Source control shows details, checks, and the new Edit form; Agents shows Runs and Definitions; Settings shows Models and roles, Usage and spend, and Memory.
+- Real bridge load covers only the command list. No model call was made for review, agents, memory, LSP, or DAP.
+- Release workflow `49264832503`: the first macOS job was cancelled while queued; `gh run rerun --failed` completed macOS, Linux, and verify. 23 assets are uploaded, `SHA256SUMS` covers the archives, and no delta files exist. The arm64 DMG is 40,736,256 bytes; the amd64 DMG is 46,287,360 bytes.
+- Release `v0.0.30` is published as latest at 2026-12-14T10:53:06Z.
+
 ## 0.0.29 checks
 
 - `bun run check`: pass (Go format, build, vet, tests, frontend checks, bridge tests, Vitest 34, frontend and docs builds).
