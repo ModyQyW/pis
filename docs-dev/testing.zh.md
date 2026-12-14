@@ -245,6 +245,15 @@ bun run dev:web
 - 测量命令。
 - 结果。
 
+## 0.0.29 检查
+
+- `bun run check`：通过（Go 格式化、构建、vet、测试、前端检查、bridge 测试、Vitest 34、前端和文档构建）。
+- `internal/bridge`：37 个测试。覆盖规则优先级、路径和命令通配符、已保存的授权、读取检查、解释器代码、脚本文件、重定向和可写的计划文件。
+- `internal/permissions`：7 个测试。覆盖有效和无效规则、重复规则、限制，以及从 JSONL 文件读取授权。
+- `internal/app`：`TestClearPermissionGrants` 删除文件，`TestSetPreferencesValidatesRules` 拒绝错误行。
+- ego-browser 中的「设置 > 审批」：策略行、规则字段和已保存的授权列表正常显示。清除授权后列表消失并显示提示。
+- 桌面应用：「设置 > 审批」在选择 PiS 后显示规则字段。开发版报告 0.0.28；发布构建报告 0.0.29。
+
 ## 0.0.20 检查
 
 - `bun run check`：通过（Go 格式、构建、vet、测试、前端检查、bridge 测试、Vitest 32、前端和文档构建）。

@@ -246,6 +246,15 @@ The budget is not an automated test. When you measure, record:
 - Command.
 - Result.
 
+## 0.0.29 checks
+
+- `bun run check`: pass (Go format, build, vet, tests, frontend checks, bridge tests, Vitest 34, frontend and docs builds).
+- `internal/bridge`: 37 tests. Cases cover rule precedence, path and command globs, saved grants, read checks, interpreter code, script files, redirects, and the writable plan file.
+- `internal/permissions`: 7 tests. Cases cover valid and invalid rules, duplicate rules, limits, and grants from a JSONL file.
+- `internal/app`: `TestClearPermissionGrants` removes the file, and `TestSetPreferencesValidatesRules` rejects a bad line.
+- Settings → Approvals in ego-browser: the policy rows, rules field, and saved grants list render. Clear saved grants removes the list and shows the toast.
+- Desktop app: Settings → Approvals renders the rules field after selecting PiS. The dev app reported 0.0.28; the release build reports 0.0.29.
+
 ## 0.0.20 checks
 
 - `bun run check`: pass (Go format, build, vet, tests, frontend checks, bridge tests, Vitest 32, frontend and docs builds).
