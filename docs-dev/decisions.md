@@ -636,3 +636,21 @@ Managed policy (Claude Code, Codex): PiS has no administrator channel.
 **Alternatives.** Fix only the two bugs (smaller, still not configurable); add a
 full policy language with a form editor (more UI and more ways to misconfigure);
 rely on another guard extension (not available to every user).
+
+---
+
+## ADR-026 — Workflow services stay in Go or the bridge, not a second runtime
+
+**Context.** 0.0.30 adds review, staging and commit, forge access, roles, spend tracking, named agents, memory, and LSP/DAP. These features cross the app, pi, and installed CLIs. A separate local service would add a runtime, a second configuration store, and another failure surface.
+
+**Decision.** Keep each capability at the smallest existing layer:
+
+- Git writes and forge calls are Go services in `internal/gitx` and `internal/forge`. Forge uses the user's `gh` or `glab` sign-in and stores no token.
+- Review, memory tools, LSP, and DAP are bundled bridge tools. Review runs inside the current pi turn and blocks edits; LSP and DAP start child processes only when used.
+- Roles, presets, spend caps, memory settings, and agent definitions live in the PiS settings or data folder. They do not write pi configuration.
+- Named agents are ordinary pi processes started by the app. A loopback HTTP endpoint with a per-process token lets the bridge start, steer, and stop them. Child sessions run with approvals off because they have no approval UI.
+- Staging supports a file or selected hunks through `git apply --cached`. Commit can use a temporary index so unselected work stays staged or unstaged. PiS does not record which lines the agent wrote.
+
+**Consequences.** No new runtime or credential store. The features work offline except forge calls and model requests. The bridge grows, so its tests and tool names stay namespaced. Roles are not shared with the pi TUI. Spend tracking depends on pi's reported cost and starts from a local ledger. Named agents are powerful and bypass per-call approval; the UI and docs state this.
+
+**Alternatives.** A local daemon (new runtime and port); pi extensions for every feature (more install steps, and Git/forge need app state); hunk-level staging through a custom patch engine (rejected: `git apply` already provides it); storing roles in pi settings (not a documented pi schema).

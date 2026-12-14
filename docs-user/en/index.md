@@ -50,7 +50,7 @@ PiS window
 ## How to read this guide
 
 - First run: read [Install and first run](/guide/install) and [Window and interface](/guide/interface).
-- Daily use: read [Projects](/guide/projects), [Sessions](/guide/sessions), [Composer](/guide/composer), and [Changes and files](/guide/changes).
+- Daily use: read [Projects](/guide/projects), [Sessions](/guide/sessions), [Composer](/guide/composer), [Changes and files](/guide/changes), and [Agents](/guide/agents).
 - Control automation: read [Trust, approvals, and plan mode](/guide/approvals).
 - Sign-in and models: read [Models and sign-in](/guide/models).
 - Problems: read [Troubleshooting](/reference/troubleshooting).

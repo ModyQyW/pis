@@ -451,6 +451,16 @@ type Preferences struct {
 	ShowUpdateButton  *bool `json:"showUpdateButton,omitempty"`
 	ResumeAfterUpdate *bool `json:"resumeAfterUpdate,omitempty"`
 	BlockWhileRunning *bool `json:"blockWhileRunning,omitempty"`
+
+	// Roles replaces the whole role map when non-nil. Send an empty object to
+	// clear every role.
+	Roles map[string]settings.Role `json:"roles,omitempty"`
+	// Presets replaces the whole preset list when non-nil.
+	Presets []settings.Preset `json:"presets,omitempty"`
+	// SpendCap sets the per-run cost limit in USD. Zero disables it.
+	SpendCap *float64 `json:"spendCap,omitempty"`
+	// MemoryEnabled turns the local memory store on or off.
+	MemoryEnabled *bool `json:"memoryEnabled,omitempty"`
 }
 
 // SetPreferences applies non-nil preference fields.
@@ -542,13 +552,47 @@ func (s *Service) SetPreferences(p Preferences) error {
 		if p.BlockWhileRunning != nil {
 			c.BlockUpdateWhileRunning = *p.BlockWhileRunning
 		}
+		if p.Roles != nil {
+			if err := settings.ValidateRoles(p.Roles); err != nil {
+				return err
+			}
+			c.Roles = settings.CleanRoles(p.Roles)
+		}
+		if p.Presets != nil {
+			if err := settings.ValidatePresets(p.Presets); err != nil {
+				return err
+			}
+			c.Presets = settings.CleanPresets(p.Presets)
+		}
+		if p.SpendCap != nil {
+			if *p.SpendCap < 0 || *p.SpendCap > 10000 {
+				return fmt.Errorf("spend cap %v is out of range", *p.SpendCap)
+			}
+			c.SpendCap = *p.SpendCap
+		}
+		if p.MemoryEnabled != nil {
+			c.Memory.Enabled = *p.MemoryEnabled
+		}
 		return nil
 	})
 	if err == nil {
 		s.refreshAgentPolicy()
+		s.SyncAgentSettings()
 		ApplyLanguage(s.store.Snapshot().Language)
 	}
 	return err
+}
+
+// SyncAgentSettings passes settings the manager reads at session start. Call
+// it after changing roles, the spend cap, or memory, and once at launch.
+func (s *Service) SyncAgentSettings() {
+	if s.agent == nil {
+		return
+	}
+	cfg := s.store.Snapshot()
+	s.agent.SetRoles(cfg.Roles)
+	s.agent.SetSpendCap(cfg.SpendCap)
+	s.agent.SetMemory(filepath.Join(s.dir, "memory.jsonl"), cfg.Memory.Enabled)
 }
 
 // ApplyLanguage sets the native shell language and the updater window.

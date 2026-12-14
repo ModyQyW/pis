@@ -6,7 +6,7 @@
 
 ## 范围与方法
 
-比较日期：2026-12-14（PiS 0.0.29）。来源：
+比较日期：2026-12-14（PiS 0.0.30）。来源：
 
 - omp 文档：<https://omp.sh/docs>，全文见 <https://omp.sh/llms-full.txt>。
 - pi 文档：<https://docs.pi.dev/latest>。
@@ -35,14 +35,14 @@
 
 | ID | 功能与描述 | 参照 | 层级 | PiS 现状 |
 |---|---|---|---|---|
-| R-01 | **审查模式。** 审查工作区 diff、某次提交或 PR/MR。只列出这次改动引入的缺陷，逐条对应到行，给出结论。不修改文件。 | `omp.sh/docs/review` | PiS | 无。 |
-| R-02 | **提交与暂存。** 只提交代理写过的行，保留用户已暂存和未暂存的工作。在 Git 视图里按块暂存或丢弃。 | `omp.sh/docs/commit` | PiS | 改动面板显示状态和 diff，可把单个已跟踪文件还原到 HEAD；可添加和移除 worktree。不能暂存、按块丢弃或提交。`internal/gitx` |
-| R-03 | **GitHub 与 GitLab。** 读 issue 和 PR，检出 PR，创建和更新 PR，盯 CI。复用用户的 `gh` 或 `glab` 登录。 | `omp.sh/docs/github` | PiS | 无。 |
-| R-04 | **模型角色与预设。** 给 default、smol、slow、vision、plan、commit、task、advisor、judge 等角色分配模型。保存预设。模型失败时按链回退。 | `omp.sh/docs/roles` | PiS | 一个模型选择器加思考等级。`frontend/src/components/ModelPickerDialog.tsx` |
-| R-05 | **成本与套餐用量。** 显示套餐限额和重置时间，设置单次花费上限，切换服务商速度等级，轮换账号。 | `omp.sh/docs/usage` | PiS | 只有单条消息的用量和费用。`frontend/src/components/AssistantMessage.tsx` |
-| R-06 | **子代理控制。** 定义带指令、工具集和模型的命名代理。并行启动，查看，接管，停止。允许代理再开代理。 | `omp.sh/docs/subagents` | both | 一个 Agents 标签页和工具卡片。不能定义、选模型、接管。 |
-| R-07 | **记忆。** 跨会话保留决策、约定和偏好，可选后端。能查看、修正、遗忘条目。 | `omp.sh/docs/memory` | both | 无。 |
-| R-08 | **语言服务器与调试适配器。** 用项目的 LSP 回答定义、引用、重命名和诊断。连接调试器读运行时状态。 | `omp.sh/docs/code-intelligence` | pi | 无。 |
+| R-01 | **审查模式。** 审查工作区 diff、某次提交或 PR/MR。只列出这次改动引入的缺陷，逐条对应到行，给出结论。不修改文件。 | `omp.sh/docs/review` | PiS | 0.0.30 增加审查模式，支持工作区、某次提交、分支范围和 PR/MR 差异。审查期间阻止改文件，问题带文件和行号，记录结论，结束后自动关闭。不会把问题发到代码托管平台。`internal/bridge/bridge.ts`、`frontend/src/components/ReviewDialog.tsx` |
+| R-02 | **提交与暂存。** 只提交代理写过的行，保留用户已暂存和未暂存的工作。在 Git 视图里按块暂存或丢弃。 | `omp.sh/docs/commit` | PiS | 0.0.30 增加文件和 hunk 暂存、hunk 丢弃，以及提交对话框。可以提交暂存区，或用临时索引只提交选中文件，其他工作留在原处。单个已跟踪文件仍可还原到 HEAD。它不自动识别哪些行由代理写入；需要手动选择 hunk。`internal/gitx`、`frontend/src/components/DiffDialog.tsx`、`frontend/src/components/CommitDialog.tsx` |
+| R-03 | **GitHub 与 GitLab。** 读 issue 和 PR，检出 PR，创建和更新 PR，盯 CI。复用用户的 `gh` 或 `glab` 登录。 | `omp.sh/docs/github` | PiS | 0.0.30 增加源代码管理对话框。它列出 issue 和 PR/MR，显示详情和检查，检出 PR，新建和编辑 PR，并对 PR 差异启动审查。不能新建 issue，也不能启动 CI。`internal/forge`、`frontend/src/components/ForgeDialog.tsx` |
+| R-04 | **模型角色与预设。** 给 default、smol、slow、vision、plan、commit、task、advisor、judge 等角色分配模型。保存预设。模型失败时按链回退。 | `omp.sh/docs/roles` | PiS | 0.0.30 增加十个角色、后备列表和选择器预设。设置负责保存。default、plan、task、review 已接入；其他角色已保存但尚未路由。`internal/settings`、`internal/agent`、`frontend/src/components/SettingsDialog.tsx` |
+| R-05 | **成本与套餐用量。** 显示套餐限额和重置时间，设置单次花费上限，切换服务商速度等级，轮换账号。 | `omp.sh/docs/usage` | PiS | 0.0.30 增加单次运行费用上限和本地账本，显示今天的费用、token 和运行次数。费用由 pi 报告；pi 不提供套餐限制、重置时间、速度等级或账号。`internal/agent`、`frontend/src/components/SettingsDialog.tsx` |
+| R-06 | **子代理控制。** 定义带指令、工具集和模型的命名代理。并行启动，查看，接管，停止。允许代理再开代理。 | `omp.sh/docs/subagents` | both | 0.0.30 增加定义、并行运行、输出、引导、停止，以及通过 `pis_agent` 再开代理。子会话没有审批界面，因此启动时关闭审批。`internal/agents`、`internal/app/agents_api.go`、`frontend/src/components/AgentsDialog.tsx` |
+| R-07 | **记忆。** 跨会话保留决策、约定和偏好，可选后端。能查看、修正、遗忘条目。 | `omp.sh/docs/memory` | both | 0.0.30 增加一种本地 JSONL 后端、会话开始时注入、`pis_memory_*` 工具，以及设置中的添加、搜索、置顶、编辑和忘记。没有其他后端，也没有语义索引。`internal/memory`、`internal/bridge/bridge.ts` |
+| R-08 | **语言服务器与调试适配器。** 用项目的 LSP 回答定义、引用、重命名和诊断。连接调试器读运行时状态。 | `omp.sh/docs/code-intelligence` | pi | 0.0.30 增加 LSP 定义、引用、重命名、诊断，以及 DAP 启动、断点、继续、调用栈、变量和停止的 bridge 工具。工具需要已安装的语言服务器或调试适配器；PiS 不内置。没有代码智能界面。`internal/bridge/lsp.ts`、`internal/bridge/dap.ts` |
 | R-10 | **密钥脱敏与离线模式。** 密钥进入模型或共享会话前脱敏，加载 `.env`，加密保存的凭据，并提供把辅助调用限制在当前服务商的离线模式。 | `omp.sh/docs/secrets`、`omp.sh/docs/privacy` | both | 没有自己的凭据存储；保存的服务商密钥写入 pi 的 `models.json`，Pi 配置界面只报告是否已设置密钥。无脱敏，无离线模式。`internal/piconf` |
 
 ## P1 需求
@@ -98,11 +98,11 @@
 
 ## 待定问题
 
-1. 哪些缺口能作为 PiS bridge 工具发布，哪些要先改 pi？LSP、DAP、子代理和记忆不在 pi 的文档核心内。
-2. 模型角色和预设放在 pi 的配置文件（TUI 共用），还是 PiS 设置里？
-3. 密钥脱敏和离线模式要靠 pi，还是由 bridge 过滤事件？
-4. GitHub 和 GitLab 是否就走 `gh` 和 `glab`？这样不保存 token。
-5. 第一个实施阶段从哪条 P0 需求开始？
+1. 模型角色应该移到 pi 设置让 TUI 共享，还是留在 PiS 设置？
+2. PiS 应检测哪些 LSP 和 DAP 服务器扩展？只检测还是也负责安装？
+3. 密钥脱敏和离线模式需要 pi 支持，还是 bridge 可以过滤事件？
+4. `gh` 和 `glab` 是否是可接受的 GitHub 和 GitLab 路径？它避免保存 token。
+5. 下一个实施阶段从哪个未完成的 P0 开始？剩下的 P0 是 R-10 密钥脱敏和离线模式。
 
 ## 相关
 

@@ -2,6 +2,17 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.30 (2026-12-14)
+
+- Add Review mode. Start it from Changes or from a pull or merge request. It reviews a working tree, one commit, changes since a branch, or a PR/MR diff, reports only bugs the change introduces, ties each finding to a path and line, and asks for a verdict. The session cannot edit files while review mode is on; it turns off after the verdict.
+- Add file and hunk staging in the Changes panel. Stage or discard selected hunks, unstage a file, commit staged files, or commit only selected files through a temporary index. Other staged and unstaged work stays where it is. Revert still restores one tracked file to HEAD.
+- Add Source control. It reads pull and merge requests and issues, shows checks, checks out a PR branch, creates and edits a PR, and starts a review of a PR diff through the signed-in `gh` or `glab` CLI.
+- Add model roles and presets. Settings → Models and roles assigns a model and thinking level to default, smol, slow, vision, plan, commit, task, advisor, judge, and review, with fallback models. Presets appear in the model picker. Default, plan, task, and review roles are active.
+- Add Usage and spend. Set a per-run cost cap; PiS stops the run when pi reports that cost. The page shows today's cost, tokens, and runs from a local ledger.
+- Add named agents. Define instructions, tools, and a model; start runs in parallel; watch output, steer, and stop. A run can start its own agents through the `pis_agent` bridge tool.
+- Add local memory. Optional notes are stored as JSONL in the app data folder and injected at session start. The `pis_memory_*` tools and Settings can add, search, pin, and forget notes.
+- Add code-intelligence tools. The bridge registers LSP definition, references, rename, and diagnostics tools, plus a DAP debugger tool, when the matching language server or debug adapter is installed.
+
 ## 0.0.29 (2026-12-14)
 
 - Prefer a compatible installed pi. Discovery tries Settings, `PIS_PI`, `PATH`, common locations, then the bundled copy. `Use built-in` still forces the bundled copy.

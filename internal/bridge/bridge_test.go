@@ -13,8 +13,13 @@ func TestEnsureWritesVersionedExtension(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(path, "pis-bridge-"+Version+".ts") {
+	if !strings.HasSuffix(path, filepath.Join("pis-bridge-"+Version, "index.ts")) {
 		t.Fatalf("path = %s", path)
+	}
+	for _, name := range []string{"index.ts", "lsp.ts", "dap.ts"} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(path), name)); err != nil {
+			t.Fatalf("%s missing: %v", name, err)
+		}
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -30,6 +35,13 @@ func TestEnsureWritesVersionedExtension(t *testing.T) {
 	if err := os.WriteFile(old, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	oldDir := filepath.Join(dir, "extensions", "pis-bridge-1")
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "index.ts"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	legacy := filepath.Join(dir, "extensions", "mygo-bridge-0.ts")
 	if err := os.WriteFile(legacy, []byte("old"), 0o600); err != nil {
 		t.Fatal(err)
@@ -43,6 +55,9 @@ func TestEnsureWritesVersionedExtension(t *testing.T) {
 	}
 	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
 		t.Fatal("legacy bridge was not removed")
+	}
+	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
+		t.Fatal("old bridge directory was not removed")
 	}
 }
 

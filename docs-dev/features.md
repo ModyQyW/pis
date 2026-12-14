@@ -101,6 +101,8 @@ Search matches section labels and setting keywords in the current language and o
 
 The Skills section puts Add skill path above the list, filters skills as you type, and links to skills.sh. A skill row shows a Sparkles icon with a tooltip that explains a skill, and the section title has an info tip. The Extensions section puts the extension path and package forms above their lists. The MCP section links to pi's MCP documentation.
 
+Settings adds Models and roles, Usage and spend, and Memory sections. The role editor uses the same model list as the picker, and presets use the picker's thinking levels.
+
 Settings → pi executable shows the version and the source. Automatic discovery uses a compatible installed pi, then the bundled copy. `Bundled with PiS` means the copy in the app's resources. Use built-in clears a custom path, stores the bundled choice, and forces that copy. Use path pins one absolute path; PiS then reports that path's error instead of switching. To return to automatic discovery, clear the path and click Use path.
 
 Native selects and checkboxes are not used. `Checkbox` wraps Base UI Checkbox and is disabled explicitly inside busy fieldsets.
@@ -187,10 +189,66 @@ Tests: `internal/sandbox/sandbox_test.go` runs a real `/bin/sh` write inside and
 - `Revert` reads the full status before restoring, because a pathspec hides the rename pairing. A rename restores both the old and new path; restoring only the new one deletes it, since HEAD has no such file.
 - `readStderr` uses `readRecords`, so an oversized line is skipped instead of ending the reader and leaving the child blocked on a full pipe.
 - Worktree list, add, and remove wrap `git worktree`.
+- `Stage` runs `git add -- <path>`; `Unstage` restores the index entry from `HEAD`; `Discard` restores tracked files.
+- `StagePatch` applies selected hunks from the unstaged diff to the index with `git apply --cached --unidiff-zero`. `DiscardPatch` reverses the patch in the index and worktree. `DiffDialog` splits the unstaged diff, selects hunks, and calls these methods.
+- `Commit` either commits the real index or builds a temporary index from `HEAD` plus the selected paths, so unselected staged and unstaged work stays put.
+- Review targets run `git diff HEAD` for the working tree, `git show` for one commit, or `git diff base...HEAD` for a branch range. A PR/MR diff comes from `internal/forge`.
+- No code records which lines the agent wrote; hunk selection is manual.
 
 `internal/files` lists Git files or walks the workspace, caches the list for 20 seconds, and previews files with a size limit. Preview and untracked diff resolve symlinks and check the workspace boundary.
 
-Tests: `internal/gitx/integration_test.go`, `internal/files/files_test.go`.
+Tests: `internal/gitx/integration_test.go`, `internal/gitx/gitx_test.go`, `internal/files/files_test.go`.
+
+## Review and source control
+
+`ReviewDialog` starts a review in the current session. `startReview` turns on review mode through a slash command, sends the diff as the prompt, and the bridge injects the review instructions. The bridge exposes only read tools and read-only surface tools while the mode is on. `review_complete` validates the verdict and findings, appends a `review` result entry, turns the mode off, and returns the structured result to the transcript.
+
+`ForgeDialog` calls `internal/forge`, which wraps the signed-in `gh` or `glab` CLI with fixed timeouts:
+
+- `Detect` runs `--version` and `auth status`.
+- `List` and `View` read PRs, MRs, or issues as JSON.
+- `Checks` reads status checks or pipeline jobs.
+- `Diff` reads the PR/MR diff for a review.
+- `Checkout` runs `pr checkout` or `mr checkout`.
+- `Create` and `Update` create or edit a PR/MR; PiS stores no token.
+
+Tests: `internal/forge/forge_test.go`, `internal/bridge/bridge.test.ts`.
+
+## Roles, presets, and spend
+
+`settings.SchemaVersion` 6 stores `roles`, `presets`, `spendCap`, and `memoryEnabled`. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. `Settings → Models and roles` edits them; the model picker applies a preset in one click.
+
+`Agent.ApplyRole` tries each model in order. The manager applies `default` at start, `plan` when plan mode turns on, `task` to named agents, and `review` when a review starts. Other roles are stored but not routed.
+
+The manager writes each settled run to `usage.jsonl` in the app data folder. `TodayUsage` sums only today's entries. The spend cap is checked after each assistant message; when the reported cost reaches the cap, the manager aborts the run and emits `spend-cap`. pi does not expose plan limits, speed tiers, or accounts.
+
+Tests: `internal/settings/settings_test.go`, `internal/settings/settings_v6_test.go`, `internal/agent/usage_test.go`, `internal/agent/role_test.go`.
+
+## Named agents
+
+`internal/agents` stores definitions and runs in the app data folder. Definitions hold a name, instructions, a tool list, and an optional model. `internal/app/agents_api.go` starts a child `Agent.Start` with approvals off, streams events into a run record, and exposes start, list, get, steer, stop, and delete over a loopback HTTP server with a per-process token in the environment.
+
+The bridge's `pis_agent` tool calls the same endpoint, so a child can start its own child. A run records status, output, error, and timestamps. `AgentsDialog` defines agents and watches or steers runs.
+
+Tests: `internal/agents/agents_test.go`, `internal/app/agents_api_test.go`, `internal/bridge/bridge.test.ts`.
+
+## Memory
+
+`internal/memory` is an append-only JSONL log at `<data>/memory.jsonl`. One line is one add, update, or forget operation; reads replay the log. A malformed line is skipped. `Add`, `Update`, `Forget`, `Pin`, `Search`, and `List` run under a mutex, and a single `O_APPEND` write keeps lines whole across processes.
+
+The bridge reads and writes the same file through `PIS_MEMORY_FILE`. At session start it injects pinned and recent notes into the system prompt when `memoryEnabled` is on. `pis_memory_save`, `pis_memory_search`, and `pis_memory_forget` are the agent-facing tools. Settings shows, adds, pins, edits, and forgets notes.
+
+Tests: `internal/memory/memory_test.go`, `internal/bridge/bridge.test.ts`.
+
+## Code intelligence
+
+`internal/bridge/lsp.ts` starts a language server on demand over stdio, initializes it for the workspace, and registers `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, and `pis_lsp_diagnostics`. It maps common file extensions and project markers to `gopls`, `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, and `clangd` for C and C++. `PIS_LSP_SERVERS` overrides the map.
+
+`internal/bridge/dap.ts` registers one `pis_debug` tool. It starts a DAP adapter over stdio or TCP, sets breakpoints, continues, reads stack frames and variables, and stops. `PIS_DAP` or `<workspace>/.pis/dap.json` supplies a custom adapter command. Without either, PiS uses `dlv dap` when `dlv` is installed; `debugpy`, `lldb-dap`, and `node` work through an explicit configuration.
+
+Both tools require the server or adapter to be installed. PiS bundles neither and shows no code-intelligence UI. Child processes are stopped on workspace close.
+
+Tests: `internal/bridge/bridge.test.ts`.
 
 ## Pi configuration
 
@@ -295,6 +353,9 @@ Add a test when a change touches:
 - File or path boundaries.
 - MCP merge or write behavior.
 - Store state that can lose user input or leak a process.
-- Settings migration or validation.
+- Settings migration, roles, presets, or spend caps.
+- Agent run limits, steering, or approval state.
+- Memory replay, validation, or prompt injection.
+- LSP/DAP process lifecycle or tool output.
 
 See [Testing](testing.md) for commands and layers.

@@ -13,11 +13,11 @@ PiS 是基于 [mygo](https://mygo.run)、以 [pi](https://pi.dev) 为引擎的�
 
 PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 RPC 运行 pi。PiS 自带 pi 的独立包，所以新安装无需单独配置 pi 即可开始会话；模型、凭据、会话、技能、提示模板、包和扩展仍由 pi 保存。已装的兼容 pi 优先启动；内置副本作为后备。PiS 不保留第二份配置，也不安装第二套 agent runtime。只有你在应用中保存更改后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。
 
-## 状态（2026-11-27）
+## 状态（2026-12-14）
 
-V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。核心会话、流式 Markdown、扩展、审批、计划模式、更改、MCP 配置、工作树、会话搜索和桌面外壳均可用。
+V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索和桌面外壳均可用。
 
-当前公开版本是 **[0.0.25](https://github.com/ModyQyW/pis/releases/tag/v0.0.25)**。更新 feed 指向 `0.0.25`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.30](https://github.com/ModyQyW/pis/releases/tag/v0.0.30)**。更新 feed 指向 `0.0.30`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 
@@ -27,16 +27,22 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 - **流式聊天**：Streamdown Markdown、GFM 表格、Shiki 代码、KaTeX 数学、Mermaid 图、CJK 换行、思考块（近似时长）、图片、工具卡片、实时 shell 输出、diff、压缩、重试、用量和费用。
 - **工具卡片**：`bash`、`read`、`edit`、`write`、`grep`、`find`、`ls`、`todo`、`ask_user_question`、子代理，以及任意扩展工具（通用卡片）。长输出默认限制高度，并提供「展开全部」和「收起」。
 - **输入框**：`@file` 搜索、pi 斜杠命令、图片粘贴和拖放、文本附件、按会话保存草稿、模型和思考级别选择器，以及设置中的代码字号、界面大小和发送键。
-- **扩展**：现有 pi 扩展原样加载。RPC 对话框显示在内联坞中，状态和 widget 安静显示，扩展错误可见。内置 bridge 只以 `pis-*` 名称提供会话树、计划模式、目标和可选 Smart 审批。
+- **扩展**：现有 pi 扩展原样加载。RPC 对话框显示在内联坞中，状态和 widget 安静显示，扩展错误可见。内置 bridge 只以 `pis-*` 名称提供会话树、计划模式、目标、审查、具名代理、记忆、LSP 和 DAP 工具，以及可选 Smart 审批。
 - **项目信任**：加载项目级 pi 资源前显示明确对话框。pi 自己的信任存储只读，不写入。
 - **审批**：可选 Smart / Ask all / Allow all 策略，支持一次、会话内和已保存的授权，以及按工具的 allow/ask/deny 规则，不自动拒绝。检测到 `cc-safety-net`、`pi-permission-system` 等审批 guard 时，PiS 的内置 guard 默认关闭，除非在设置中启用。`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox` 这类沙箱单独识别：它们限制访问范围，但不做审批，因此内置审批保持开启。
 - **计划模式**：只读探索和计划。常见修改类工具和 shell 命令会被阻止。它是工作流保护，不是沙箱。
 - **目标**：每个会话一个持续目标，保留在系统上下文中并显示在输入区上方。设置可选择内置目标、检测到的 `pi-goal-x` 或 `pi-codex-goal` 包，或关闭。两个包不能同时运行。
-- **更改与文件**：Git 分支和状态、逐文件统一 diff、复制 patch、逐文件还原到 HEAD 并确认、显示文件、文件列表和只读预览。
+- **更改与文件**：Git 分支和状态、逐文件统一 diff、复制 patch、文件和 hunk 暂存、hunk 丢弃、逐文件还原到 HEAD 并确认、提交暂存文件或用临时索引只提交选中文件、显示文件、文件列表和只读预览。
+- **审查**：审查工作区、某次提交、某个分支以来的更改或 PR/MR 差异，审查时不改文件。问题带文件和行号，结束时给出结论。
+- **源代码管理**：通过已登录的 `gh` 或 `glab` CLI 读取拉取/合并请求和议题，显示检查，检出 PR 分支，新建和编辑 PR，并启动审查。PiS 不保存 token。
+- **模型角色、预设和用量**：为 default、plan、task、review 等角色指定模型和后备模型；保存模型选择器预设；限制单次运行费用；从本地账本读取今天的费用、token 和运行次数。
+- **具名代理**：定义指令、工具和模型；并行运行代理；查看输出、引导和停止；运行可以启动自己的代理。
+- **记忆**：可选本地笔记在会话开始时注入；可以在设置或提示中添加、搜索、置顶和忘记。
+- **代码智能**：安装对应服务器或适配器后，提供 LSP 定义、引用、重命名、诊断，以及一个 DAP 调试工具。
 - **电脑和浏览器控制**：检测 `@amaster.ai/pi-computer-use`、`@nredd/pi-computer-use`、`@amaster.ai/pi-browser-use`、`pi-browser-use` 和 `pi-browser-use-lite`。设置列出每个包并提供文档链接。Smart 审批在改变屏幕或浏览器的调用前询问；计划模式阻止这类调用，保持只读调用可用。
 - **pi 配置**：查看 pi 加载的默认值、自定义提供商和模型、技能、扩展、包和 MCP 服务器，并在配置变化时确认。可以修改启动默认值、兼容提供商及其模型、技能和扩展路径、包来源。设置提供分区列表和搜索；提供商和模型字段可搜索，模型弹窗按提供商过滤。只有你保存时，写入才进入 pi 自己的文件；已保存的 API 密钥不会读回。
 - **MCP 与工作树**：管理用户级和项目级 MCP 条目（添加、启用、删除；高级字段留在 `mcp.json`），以及列出、创建、打开和移除 Git 工作树。移除有未提交文件的工作树会被拒绝；强制移除需要第二次确认。
-- **会话搜索和计划**：命令面板全文搜索会话分支；Plan 和 Agents 标签读取 pi 的 todo 状态和子代理活动；`ask_user_question` 显示为内联卡片，并标出已选答案。
+- **会话搜索和计划**：命令面板全文搜索会话分支；Plan 标签读取 pi 的 todo 状态，具名代理运行显示在 Agents 对话框中；`ask_user_question` 显示为内联卡片，并标出已选答案。
 - **通知和语言**：后台运行结束时发送原生通知，设置中有测试按钮，界面支持英文和中文。
 - **发布流程**：GitHub CI 覆盖 Go、前端、交叉构建和打包；版本化 Release workflow；可选签名和 notarization；mygo 更新窗口。设置可检查、下载并打开发布页面，还可设置检查间隔、自动下载和顶部重启按钮。更新来自公开 GitHub Releases。
 - **提供商**：应用内 pty 终端运行 `pi auth login`。应用不保存或记录凭据。自定义提供商密钥通过「pi 配置」对话框写入 pi 的 `models.json`，不会返回界面。
@@ -128,6 +134,12 @@ mygo 窗口（Go，系统 WebView）
 - 扩展对话框和通用工具卡片仍是自定义扩展 UI 的回退；中文模式下原生菜单保持英文。
 - Markdown 中的远程图片会自动加载。模型输出或导入的会话可能发起网络请求。链接仍然只有点击后才会打开。见 [`docs-dev/decisions.zh.md`](docs-dev/decisions.zh.md) 的 ADR-019。
 - Smart 审批和计划模式是启发式规则，不是沙箱。需要真实边界时使用 OS、容器或 pi 自己的隔离。
+- PiS 不记录哪些行由代理写入。部分提交前需要手动选择 hunk。
+- 模型角色保存在 PiS 设置，不在 pi 设置中，因此 pi TUI 不共享这些角色。default、plan、task、review 已接入；其他角色已保存，供以后接入。
+- 费用上限使用 pi 报告的费用。它不读取提供商套餐限制、重置时间或账号；账本从本次发布开始记录。
+- 具名代理启动的 pi 会话关闭审批，因为子会话没有审批界面。它们可能运行父会话会询问的命令。只对可信工作启动代理。
+- 记忆是 PiS 数据目录中的明文 JSONL 文件。它在会话开始时进入提示，不加密。
+- LSP 和 DAP 不内置。只有在安装了对应语言服务器或调试适配器时，工具才可用。DAP 支持启动、断点、继续、调用栈、变量和停止，不是完整 IDE 调试器。
 
 ## 文档
 

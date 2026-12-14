@@ -98,6 +98,7 @@ Open a session, then click the model name below the composer.
 
 The model picker shows:
 
+- Any saved presets at the top.
 - The current model.
 - The available models.
 - The provider and context window for each model.
@@ -138,6 +139,48 @@ When usage is high, you can:
 - Create a new session.
 - Switch to a model with a larger context window.
 
+## Roles and presets
+
+Settings → Models and roles assigns a model to a job. The roles are `default`, `smol`, `slow`, `vision`, `plan`, `commit`, `task`, `advisor`, `judge`, and `review`.
+
+Each role has a model, a thinking level, and any number of fallback models. PiS tries the first model; when pi reports that it failed, PiS switches to the next model in the list.
+
+Active roles:
+
+| Role | When PiS applies it |
+|---|---|
+| `default` | A new session starts without an explicit model |
+| `plan` | Plan mode turns on |
+| `task` | A named agent runs |
+| `review` | A review starts |
+| `smol`, `slow`, `vision`, `commit`, `advisor`, `judge` | Stored for later routing; no feature uses them yet |
+
+Roles are stored in PiS settings, not pi settings. The pi TUI does not see them.
+
+### Presets
+
+A preset is a saved name, model, and thinking level. Add one in Settings → Models and roles. Presets appear in the model picker, above the model list. Select one to set the session model and thinking level in one click.
+
+A preset does not change the pi default. New sessions still use the pi default or the `default` role.
+
+## Usage and spend
+
+Settings → Usage and spend shows today's cost, tokens, and runs. The values come from a local ledger that PiS writes when a run settles.
+
+The spend cap limits one run:
+
+1. Enter an amount in USD. `0` turns the cap off.
+2. Click Save cap.
+3. Run a prompt.
+
+After each assistant message, PiS compares the run's reported cost with the cap. When the cost reaches the cap, the run stops and the transcript shows a spend-cap notice. The cap applies to the current and future runs, not to the whole day.
+
+Limits:
+
+- pi reports cost per model and token count. A provider that does not report cost shows no cap effect.
+- The ledger starts at the first run after this feature. It does not import old sessions.
+- PiS does not read provider plan limits, reset times, speed tiers, or accounts. Use the provider dashboard for those.
+
 ## No models available
 
 If sign-in or model configuration is missing, the chat area shows "No models are available".
@@ -162,6 +205,7 @@ If models are still missing, check pi model configuration and sign-in state. See
 
 ## Next
 
+- [Agents](/guide/agents): run named child agents.
 - [MCP servers](/guide/mcp): connect external tools.
 - [Settings](/guide/settings): change settings other than models.
 - [Troubleshooting](/reference/troubleshooting): solve sign-in and model problems.

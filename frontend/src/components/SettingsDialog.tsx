@@ -25,7 +25,10 @@ import { DialogHeader, DialogOverlay, DialogSurface } from "./ui/dialog-shell";
 import { CheckboxField } from "./ui/checkbox";
 import { FormSection } from "./ui/form-section";
 import { Textarea } from "./ui/field";
+import { MemorySettings } from "./MemorySettings";
 import { PiConfigPanel, type PiConfigSection } from "./PiConfigDialog";
+import { RolesSettings } from "./RolesSettings";
+import { UsageSettings } from "./UsageSettings";
 import { SectionLabel } from "./ui/section-label";
 import { Select } from "./ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -114,6 +117,34 @@ const SECTIONS: SettingsSection[] = [
     group: "general",
     label: "Goal",
     keywords: ["Goal", "pi-goal-x", "pi-codex-goal", "objective"],
+  },
+  {
+    id: "roles",
+    group: "general",
+    label: "Models and roles",
+    keywords: [
+      "default",
+      "smol",
+      "slow",
+      "vision",
+      "plan",
+      "review",
+      "fallback",
+      "preset",
+      "model role",
+    ],
+  },
+  {
+    id: "usage",
+    group: "general",
+    label: "Usage and spend",
+    keywords: ["cost", "spend cap", "usage", "tokens", "today", "budget"],
+  },
+  {
+    id: "memory",
+    group: "general",
+    label: "Memory",
+    keywords: ["memory", "remember", "notes", "pinned", "forget", "backend"],
   },
   {
     id: "sandbox",
@@ -1707,6 +1738,37 @@ export function SettingsDialog({
                             </span>
                           </CheckboxField>
                         </div>
+                      </FormSection>
+                    ) : null}
+
+                    {section === "roles" ? (
+                      <FormSection
+                        title={tr("Models and roles")}
+                        description={tr(
+                          "Assign a model to a job. A role uses its fallbacks when the first model fails.",
+                        )}
+                      >
+                        <RolesSettings settings={boot.settings} onReload={onReload} />
+                      </FormSection>
+                    ) : null}
+
+                    {section === "usage" ? (
+                      <FormSection
+                        title={tr("Usage and spend")}
+                        description={tr("Costs come from pi's own usage reports.")}
+                      >
+                        <UsageSettings settings={boot.settings} onReload={onReload} />
+                      </FormSection>
+                    ) : null}
+
+                    {section === "memory" ? (
+                      <FormSection
+                        title={tr("Memory")}
+                        description={tr(
+                          "Notes live in this app's data folder. They are never written to the project.",
+                        )}
+                      >
+                        <MemorySettings settings={boot.settings} onReload={onReload} />
                       </FormSection>
                     ) : null}
 

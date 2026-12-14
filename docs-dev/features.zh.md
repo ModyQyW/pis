@@ -98,6 +98,8 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 
 「技能」把添加路径放在列表上方，输入时过滤技能，并链接 skills.sh。「扩展」把扩展路径和包的添加表单放在各自列表上方。「MCP 服务器」提供 pi 的 MCP 文档链接。
 
+设置新增「模型和角色」「用量与花费」「记忆」分区。角色编辑器使用和选择器相同的模型列表，预设使用选择器的思考等级。
+
 设置 →「pi 可执行文件」显示版本和来源。自动查找先使用兼容的已装 pi，再使用内置副本。「PiS 自带」表示应用资源中的副本。「使用内置 pi」清除自定义路径，保存内置选择，并强制使用该副本。「使用此路径」固定一个绝对路径；此后 PiS 报告该路径的错误，不换用其他安装。要回到自动查找，清空路径，再点击「使用此路径」。
 
 不使用原生 select 和 checkbox。`Checkbox` 包装 Base UI Checkbox；在忙碌的 fieldset 中显式禁用。
@@ -184,10 +186,66 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 - `Revert` 先读取完整状态再还原，因为带 pathspec 会隐藏重命名配对。重命名同时还原新旧两个路径；只还原新路径会把它删掉，因为 HEAD 中没有这个文件。
 - `readStderr` 走 `readRecords`，超长行被跳过，不再让读取器停止并导致子进程阻塞在写满的管道上。
 - 工作树列表、创建和移除封装 `git worktree`。
+- `Stage` 运行 `git add -- <path>`；`Unstage` 从 `HEAD` 恢复索引条目；`Discard` 还原已跟踪文件。
+- `StagePatch` 用 `git apply --cached --unidiff-zero` 把未暂存差异中的选中 hunk 应用到索引。`DiscardPatch` 在索引和工作区反向应用补丁。`DiffDialog` 拆分未暂存差异、选择 hunk，并调用这两个方法。
+- `Commit` 可以提交真实暂存区，也可以从 `HEAD` 加选中路径建立临时索引再提交，未选中的暂存和未暂存工作留在原处。
+- 审查目标分别运行 `git diff HEAD`（工作区）、`git show`（某次提交）或 `git diff base...HEAD`（分支范围）。PR/MR 差异来自 `internal/forge`。
+- 没有代码记录哪些行由代理写入；hunk 需要手动选择。
 
 `internal/files` 列出 Git 文件或遍历工作区，缓存列表 20 秒，并按大小限制预览。预览和未跟踪 diff 解析符号链接，并检查工作区边界。
 
-测试：`internal/gitx/integration_test.go`、`internal/files/files_test.go`。
+测试：`internal/gitx/integration_test.go`、`internal/gitx/gitx_test.go`、`internal/files/files_test.go`。
+
+## 审查与源代码管理
+
+`ReviewDialog` 在当前会话启动审查。`startReview` 通过斜杠命令打开审查模式，把差异作为提示发送，bridge 注入审查指令。审查模式开启时只暴露读取工具和只读 surface 工具。`review_complete` 校验结论和问题，追加 `review` 结果条目，关闭审查模式，并把结构化结果返回会话记录。
+
+`ForgeDialog` 调用 `internal/forge`，用固定超时封装已登录的 `gh` 或 `glab` CLI：
+
+- `Detect` 运行 `--version` 和 `auth status`。
+- `List` 和 `View` 以 JSON 读取 PR、MR 或 issue。
+- `Checks` 读取状态检查或流水线作业。
+- `Diff` 读取 PR/MR 差异，供审查使用。
+- `Checkout` 运行 `pr checkout` 或 `mr checkout`。
+- `Create` 和 `Update` 新建或编辑 PR/MR；PiS 不保存 token。
+
+测试：`internal/forge/forge_test.go`、`internal/bridge/bridge.test.ts`。
+
+## 角色、预设与花费
+
+`settings.SchemaVersion` 6 保存 `roles`、`presets`、`spendCap` 和 `memoryEnabled`。角色是有序模型链：提供商、模型和思考级别，可带后备。`设置 > 模型和角色` 负责编辑；模型选择器一键应用预设。
+
+`Agent.ApplyRole` 按顺序尝试每个模型。管理器在启动时应用 `default`，开启计划模式时应用 `plan`，具名代理应用 `task`，审查开始时应用 `review`。其他角色只保存，尚未路由。
+
+管理器把每次结算的运行写入应用数据目录的 `usage.jsonl`。`TodayUsage` 只汇总今天的条目。每条助手消息后检查费用上限；报告费用达到上限时，管理器中止运行并发出 `spend-cap`。pi 不提供套餐限制、速度等级或账号。
+
+测试：`internal/settings/settings_test.go`、`internal/settings/settings_v6_test.go`、`internal/agent/usage_test.go`、`internal/agent/role_test.go`。
+
+## 具名代理
+
+`internal/agents` 在应用数据目录保存定义和运行。定义包含名称、指令、工具列表和可选模型。`internal/app/agents_api.go` 用关闭审批的 `Agent.Start` 启动子会话，把事件写入运行记录，并通过带每进程 token 的本地 HTTP 服务提供启动、列表、读取、引导、停止和删除。
+
+bridge 的 `pis_agent` 工具调用同一个端点，因此子代理可以再启动子代理。运行记录状态、输出、错误和时间戳。`AgentsDialog` 定义代理，查看或引导运行。
+
+测试：`internal/agents/agents_test.go`、`internal/app/agents_api_test.go`、`internal/bridge/bridge.test.ts`。
+
+## 记忆
+
+`internal/memory` 是 `<data>/memory.jsonl` 的追加式 JSONL 日志。一行是一次添加、更新或忘记操作；读取时按顺序重放。格式错误的行会跳过。`Add`、`Update`、`Forget`、`Pin`、`Search` 和 `List` 在互斥锁下运行，单次 `O_APPEND` 写入保证跨进程行不交错。
+
+bridge 通过 `PIS_MEMORY_FILE` 读写同一个文件。会话开始时，如果 `memoryEnabled` 开启，它把置顶和最近笔记注入系统提示。`pis_memory_save`、`pis_memory_search` 和 `pis_memory_forget` 是代理工具。设置可以查看、添加、置顶、编辑和忘记笔记。
+
+测试：`internal/memory/memory_test.go`、`internal/bridge/bridge.test.ts`。
+
+## 代码智能
+
+`internal/bridge/lsp.ts` 按需通过 stdio 启动语言服务器，为工作区初始化，并注册 `pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename` 和 `pis_lsp_diagnostics`。它从常见扩展名和项目标记映射到 `gopls`、`typescript-language-server`、`pyright-langserver`、`rust-analyzer`，以及 C/C++ 的 `clangd`。`PIS_LSP_SERVERS` 可以覆盖映射。
+
+`internal/bridge/dap.ts` 注册一个 `pis_debug` 工具。它通过 stdio 或 TCP 启动 DAP 适配器，设置断点、继续、读取调用栈和变量，并停止。`PIS_DAP` 或 `<workspace>/.pis/dap.json` 提供自定义适配器命令。两者都没有时，PiS 在装有 `dlv` 时使用 `dlv dap`；`debugpy`、`lldb-dap` 和 `node` 需要通过显式配置使用。
+
+两个工具都要求已安装服务器或适配器。PiS 不内置，也没有代码智能界面。工作区关闭时停止子进程。
+
+测试：`internal/bridge/bridge.test.ts`。
 
 ## pi 配置
 
@@ -292,6 +350,9 @@ Release notes 就是对应的 CHANGELOG 小节。脚本把它提取到临时文�
 - 文件或路径边界。
 - MCP 合并或写入。
 - 可能丢失用户输入或泄漏进程的 store 状态。
-- 设置迁移或校验。
+- 设置迁移、角色、预设或费用上限。
+- 代理运行限制、引导或审批状态。
+- 记忆重放、校验或提示注入。
+- LSP/DAP 进程生命周期或工具输出。
 
 命令和测试层见[测试](testing.zh.md)。

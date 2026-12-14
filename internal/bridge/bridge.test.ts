@@ -16,7 +16,7 @@ interface Tool {
 
 interface ToolResult {
   content: { type: string; text: string }[];
-  details?: { plan: string };
+  details?: unknown;
   terminate?: boolean;
 }
 
@@ -26,12 +26,21 @@ async function loadBridge(
   policy = "smart",
   initialTools = ["bash", "read", "plan_mode_complete"],
   onAppend: (type: string) => void = () => {},
-  options: { rules?: string; grants?: string } = {},
+  options: {
+    rules?: string;
+    grants?: string;
+    memory?: { enabled: boolean; file: string };
+    agents?: { url: string; token: string };
+  } = {},
 ) {
   process.env.PIS_GUARD = policy;
   process.env.PIS_WORKSPACE = "/tmp";
   process.env.PIS_RULES = options.rules ?? "";
   process.env.PIS_GRANTS_FILE = options.grants ?? "";
+  process.env.PIS_MEMORY = options.memory?.enabled ? "1" : "0";
+  process.env.PIS_MEMORY_FILE = options.memory?.file ?? "";
+  process.env.PIS_AGENTS_URL = options.agents?.url ?? "";
+  process.env.PIS_AGENTS_TOKEN = options.agents?.token ?? "";
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, Handler>();
   const tools = new Map<string, Tool>();
@@ -462,7 +471,8 @@ describe("bridge plan and path rules", () => {
     if (!tool) throw new Error("plan_mode_complete was not registered");
     const result = await tool.execute({ plan: "# Plan\n\n- step" });
     expect(result.terminate).toBe(true);
-    expect(result.details?.plan).toContain("# Plan");
+    const details = result.details as { plan: string } | undefined;
+    expect(details?.plan).toContain("# Plan");
     const empty = await tool.execute({ plan: "   " });
     expect(empty.terminate).toBeUndefined();
     expect(empty.content[0].text).toContain("Write the complete plan");
@@ -801,5 +811,168 @@ describe("bridge desktop and browser surfaces", () => {
     );
     expect(read?.block).toBeUndefined();
     expect(prompt).toBe("");
+  });
+});
+
+describe("review mode", () => {
+  it("blocks writes, records the verdict, and restores tools", async () => {
+    const appended: string[] = [];
+    const { commands, handlers, tools, activeTools } = await loadBridge(
+      "smart",
+      ["read", "write", "review_complete", "bash"],
+      (type) => appended.push(type),
+    );
+    const statuses = new Map<string, string | undefined>();
+    await commands.get("pis-review")!(
+      "on",
+      context(() => {}, statuses),
+    );
+    expect(statuses.get("pis:review")).toBe("review");
+    expect(activeTools).toEqual(["read", "review_complete", "bash"]);
+
+    const blocked = await handlers.get("tool_call")!(
+      { toolName: "write", input: { path: "/tmp/out.ts" } },
+      context(() => {}),
+    );
+    expect(blocked.block).toBe(true);
+    expect(blocked.reason).toContain("Review mode");
+
+    const allowed = await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "git diff --stat" } },
+      context(() => {}),
+    );
+    expect(allowed).toBeUndefined();
+
+    const result = await tools.get("review_complete")!.execute({
+      verdict: "request_changes",
+      summary: "The retry loop never resets.",
+      findings: [
+        {
+          path: "src/cache.ts",
+          line: 42,
+          severity: "error",
+          title: "No reset",
+          body: "The counter grows.",
+        },
+      ],
+    });
+    expect(result.terminate).toBe(true);
+    expect(appended).toContain("pis-review-result");
+    const details = result.details as {
+      review: {
+        verdict: string;
+        findings: { path: string; line: number; severity: string; title: string; body: string }[];
+      };
+    };
+    expect(details.review.verdict).toBe("request_changes");
+    expect(details.review.findings[0]).toEqual({
+      path: "src/cache.ts",
+      line: 42,
+      severity: "error",
+      title: "No reset",
+      body: "The counter grows.",
+    });
+
+    await commands.get("pis-review")!(
+      "off",
+      context(() => {}),
+    );
+    expect(activeTools).toEqual(["read", "write", "review_complete", "bash"]);
+  });
+
+  it("rejects a verdict outside review mode", async () => {
+    const { tools } = await loadBridge("smart", ["read", "review_complete"]);
+    const result = await tools.get("review_complete")!.execute({
+      verdict: "approve",
+      summary: "ok",
+      findings: [],
+    });
+    expect(result.content[0]?.text).toContain("Review mode is not active");
+  });
+});
+
+describe("memory tools", () => {
+  it("saves, searches, forgets, and injects entries", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pis-memory-"));
+    const file = join(dir, "memory.jsonl");
+    const { handlers, tools } = await loadBridge("smart", ["read"], () => {}, {
+      memory: { enabled: true, file },
+    });
+    const saved = await tools.get("pis_memory_save")!.execute({
+      text: "Use bun, not npm.",
+      tags: ["Tooling", "tooling"],
+      pinned: true,
+    });
+    expect(saved.content[0]?.text).toContain("Saved memory");
+    const journal = readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const id = journal[0].entry.id as string;
+    expect(journal[0].op).toBe("add");
+    expect(journal[0].entry.tags).toEqual(["tooling"]);
+
+    const found = await tools.get("pis_memory_search")!.execute({ query: "bun" });
+    expect(found.content[0]?.text).toContain("Use bun, not npm.");
+
+    const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
+    handlers.get("before_agent_start")!(
+      event,
+      context(() => {}),
+    );
+    expect(event.systemPromptOptions.sections["pis-memory"]).toContain("Use bun, not npm.");
+
+    await tools.get("pis_memory_forget")!.execute({ id });
+    const gone = await tools.get("pis_memory_search")!.execute({ query: "bun" });
+    expect(gone.content[0]?.text).toBe("No matching memory.");
+  });
+
+  it("is absent when memory is disabled", async () => {
+    const { tools } = await loadBridge("smart", ["read"], () => {}, {
+      memory: { enabled: false, file: join(tmpdir(), "unused-memory.jsonl") },
+    });
+    expect(tools.has("pis_memory_save")).toBe(false);
+  });
+});
+
+describe("agent tool", () => {
+  it("starts a named agent through the loopback endpoint", async () => {
+    const calls: { path: string; token: string; body: Record<string, unknown> }[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const body = req.method === "POST" ? ((await req.json()) as Record<string, unknown>) : {};
+        calls.push({
+          path: new URL(req.url).pathname,
+          token: req.headers.get("x-pis-token") ?? "",
+          body,
+        });
+        if (new URL(req.url).pathname === "/spawn") {
+          return Response.json({ id: "run-1", name: "Scout", status: "running" });
+        }
+        return Response.json({ error: "not found" }, { status: 404 });
+      },
+    });
+    try {
+      const { tools } = await loadBridge("smart", ["read"], () => {}, {
+        agents: { url: `http://127.0.0.1:${server.port}`, token: "t0ken" },
+      });
+      const result = await tools.get("pis_agent")!.execute({
+        action: "spawn",
+        agent: "Scout",
+        task: "Map the cache.",
+        wait: false,
+      });
+      expect(result.content[0]?.text).toContain("run-1");
+      expect(calls[0]?.path).toBe("/spawn");
+      expect(calls[0]?.token).toBe("t0ken");
+      expect(calls[0]?.body).toMatchObject({
+        agent: "Scout",
+        task: "Map the cache.",
+        workspace: "/tmp",
+      });
+    } finally {
+      await server.stop(true);
+    }
   });
 });

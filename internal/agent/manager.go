@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -16,12 +17,20 @@ import (
 
 	"pis/internal/sandbox"
 	"pis/internal/sessions"
+	"pis/internal/settings"
 	"pis/internal/shellpath"
 )
 
 type session struct {
 	info SessionInfo
 	proc *process
+	// runCost and runTokens accumulate the current run's reported usage.
+	// They reset on agent_start and are written to the usage ledger on
+	// agent_settled.
+	runCost   float64
+	runTokens int
+	// capHit stops one abort per run when the spend cap is crossed.
+	capHit bool
 }
 
 // Manager owns one pi RPC process per open session.
@@ -35,6 +44,13 @@ type Manager struct {
 	permissionRules string
 	grantsPath      string
 	sandbox         bool
+	roles           map[string]settings.Role
+	spendCap        float64
+	usagePath       string
+	memoryPath      string
+	memoryEnabled   bool
+	agentsURL       string
+	agentsToken     string
 	emit            func(Event)
 	coalesce        *coalescer
 }
@@ -97,6 +113,51 @@ func (m *Manager) SetGrantsPath(path string) {
 func (m *Manager) SetSandbox(on bool) {
 	m.mu.Lock()
 	m.sandbox = on
+	m.mu.Unlock()
+}
+
+// SetRoles replaces the model roles used for new sessions and ApplyRole.
+func (m *Manager) SetRoles(roles map[string]settings.Role) {
+	copied := make(map[string]settings.Role, len(roles))
+	for id, role := range roles {
+		role.Fallbacks = append([]settings.ModelChoice(nil), role.Fallbacks...)
+		copied[id] = role
+	}
+	m.mu.Lock()
+	m.roles = copied
+	m.mu.Unlock()
+}
+
+// SetSpendCap sets the per-run cost limit in USD. Zero disables it.
+func (m *Manager) SetSpendCap(cap float64) {
+	if cap < 0 {
+		cap = 0
+	}
+	m.mu.Lock()
+	m.spendCap = cap
+	m.mu.Unlock()
+}
+
+// SetUsagePath sets the JSONL ledger that records settled run costs.
+func (m *Manager) SetUsagePath(path string) {
+	m.mu.Lock()
+	m.usagePath = path
+	m.mu.Unlock()
+}
+
+// SetMemory configures the bridge's local memory store for new sessions.
+func (m *Manager) SetMemory(path string, enabled bool) {
+	m.mu.Lock()
+	m.memoryPath = path
+	m.memoryEnabled = enabled
+	m.mu.Unlock()
+}
+
+// SetAgentsBridge gives the bridge the loopback endpoint for subagents.
+func (m *Manager) SetAgentsBridge(url, token string) {
+	m.mu.Lock()
+	m.agentsURL = url
+	m.agentsToken = token
 	m.mu.Unlock()
 }
 
@@ -219,6 +280,18 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if req.Trusted {
 		args = append(args, "--approve")
 	}
+	if req.SystemPrompt != "" {
+		args = append(args, "--append-system-prompt", req.SystemPrompt)
+	}
+	if len(req.Tools) > 0 {
+		args = append(args, "--tools", strings.Join(req.Tools, ","))
+	}
+	if req.Model != nil && req.Model.Provider != "" && req.Model.Model != "" {
+		args = append(args, "--model", req.Model.Provider+"/"+req.Model.Model)
+		if req.Model.Thinking != "" {
+			args = append(args, "--thinking", req.Model.Thinking)
+		}
+	}
 	bridgePath := req.BridgePath
 	m.mu.Lock()
 	if bridgePath == "" {
@@ -234,7 +307,14 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	grantsPath := m.grantsPath
 	planDir := m.planDir
 	confined := m.sandbox
+	memoryPath := m.memoryPath
+	memoryEnabled := m.memoryEnabled
+	agentsURL := m.agentsURL
+	agentsToken := m.agentsToken
 	m.mu.Unlock()
+	if req.GuardPolicy == "off" || req.GuardPolicy == "smart" || req.GuardPolicy == "ask" || req.GuardPolicy == "allow" {
+		guardPolicy = req.GuardPolicy
+	}
 	planFile := filepath.Join(os.TempDir(), "pis-plan-"+id+".md")
 	if planDir != "" {
 		if err := os.MkdirAll(planDir, 0o700); err == nil {
@@ -244,6 +324,10 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if guardPolicy == "" {
 		guardPolicy = "off"
 	}
+	memoryFlag := "0"
+	if memoryEnabled {
+		memoryFlag = "1"
+	}
 	env := append(os.Environ(),
 		"PIS=1",
 		"PIS_SESSION_ID="+id,
@@ -252,6 +336,12 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_GRANTS_FILE="+grantsPath,
 		"PIS_WORKSPACE="+cwd,
 		"PIS_PLAN_FILE="+planFile,
+		"PIS_MEMORY="+memoryFlag,
+		"PIS_MEMORY_FILE="+memoryPath,
+		"PIS_AGENTS_URL="+agentsURL,
+		"PIS_AGENTS_TOKEN="+agentsToken,
+		"PIS_PARENT_SESSION="+req.Parent,
+		"PIS_AGENT="+req.Agent,
 	)
 
 	s := &session{info: SessionInfo{
@@ -261,6 +351,9 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		Cwd:         cwd,
 		Name:        req.Name,
 		StartedAt:   time.Now(),
+		Internal:    req.Internal,
+		Parent:      req.Parent,
+		Agent:       req.Agent,
 	}}
 	m.mu.Lock()
 	m.sessions[id] = s
@@ -335,8 +428,45 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if infoOut.ID == "" {
 		return SessionInfo{}, ErrNoSession
 	}
+	// A new session starts on pi's default model. Apply the requested model
+	// or role; a resume keeps the model stored in the session.
+	if path == "" {
+		if err := m.applyStartModel(ctx, id, req); err != nil {
+			m.emit(Event{SessionID: id, Kind: "status", Status: "role-error", Error: err.Error()})
+		}
+		infoOut = m.Info(id)
+	}
 	m.emit(Event{SessionID: id, Kind: "status", Status: "ready"})
 	return infoOut, nil
+}
+
+// applyStartModel applies an explicit model, a requested role, or the
+// default role to a new session. A missing role leaves pi's model alone.
+func (m *Manager) applyStartModel(ctx context.Context, id string, req StartRequest) error {
+	if req.Model != nil && req.Model.Provider != "" && req.Model.Model != "" {
+		model, err := m.SetModel(ctx, id, req.Model.Provider, req.Model.Model)
+		if err != nil {
+			return err
+		}
+		if req.Model.Thinking != "" {
+			if err := m.SetThinking(ctx, id, req.Model.Thinking); err != nil {
+				return fmt.Errorf("%s %s, thinking %s: %w", model.Provider, model.ID, req.Model.Thinking, err)
+			}
+		}
+		return nil
+	}
+	role := req.Role
+	m.mu.Lock()
+	if role == "" {
+		role = "default"
+	}
+	_, configured := m.roles[role]
+	m.mu.Unlock()
+	if !configured {
+		return nil
+	}
+	_, err := m.ApplyRole(ctx, id, role)
+	return err
 }
 
 func readSessionCwd(path string) string {
@@ -400,6 +530,39 @@ func (m *Manager) applyState(id string, state SessionState) {
 	}
 }
 
+// ErrRoleUnset reports a role that the user did not assign a model to.
+var ErrRoleUnset = errors.New("no model is assigned to this role")
+
+// ApplyRole switches the session to a role's model and thinking level. It
+// tries the role's fallbacks when set_model fails and returns the last error.
+func (m *Manager) ApplyRole(ctx context.Context, id, role string) (Model, error) {
+	m.mu.Lock()
+	configured, ok := m.roles[role]
+	m.mu.Unlock()
+	if !ok || configured.Model.Empty() {
+		return Model{}, fmt.Errorf("%w: %s", ErrRoleUnset, role)
+	}
+	chain := append([]settings.ModelChoice{configured.Model}, configured.Fallbacks...)
+	var last error
+	for _, choice := range chain {
+		model, err := m.SetModel(ctx, id, choice.Provider, choice.Model)
+		if err != nil {
+			last = err
+			continue
+		}
+		if choice.Thinking != "" {
+			if err := m.SetThinking(ctx, id, choice.Thinking); err != nil {
+				return model, fmt.Errorf("%s %s: thinking %s: %w", model.Provider, model.ID, choice.Thinking, err)
+			}
+		}
+		return model, nil
+	}
+	if last == nil {
+		last = ErrRoleUnset
+	}
+	return Model{}, last
+}
+
 // observe updates session bookkeeping from pi's event stream. It never logs
 // event contents.
 func (m *Manager) observe(id string, raw []byte) {
@@ -410,17 +573,40 @@ func (m *Manager) observe(id string, raw []byte) {
 	if json.Unmarshal(raw, &head) != nil {
 		return
 	}
+	var abort *process
+	var capCost float64
+	var settled *usageRecord
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	s := m.sessions[id]
 	if s == nil {
+		m.mu.Unlock()
 		return
 	}
 	switch head.Type {
-	case "agent_start", "turn_start":
+	case "agent_start":
+		// A steer can start another agent turn before the run settles. Keep
+		// the usage that the earlier turns already reported.
+		if !s.info.Streaming {
+			s.runCost = 0
+			s.runTokens = 0
+			s.capHit = false
+		}
+		s.info.Streaming = true
+	case "turn_start":
 		s.info.Streaming = true
 	case "agent_settled":
 		s.info.Streaming = false
+		if s.runCost > 0 || s.runTokens > 0 {
+			settled = &usageRecord{
+				At:        time.Now(),
+				SessionID: id,
+				File:      s.info.File,
+				Cost:      s.runCost,
+				Tokens:    s.runTokens,
+			}
+		}
+		s.runCost = 0
+		s.runTokens = 0
 	case "compaction_start":
 		s.info.Compacting = true
 	case "compaction_end":
@@ -437,7 +623,153 @@ func (m *Manager) observe(id string, raw []byte) {
 			model := *ev.Model
 			s.info.Model = &model
 		}
+	case "message_end":
+		cost, tokens := assistantUsage(raw)
+		if cost > 0 || tokens > 0 {
+			s.runCost += cost
+			s.runTokens += tokens
+		}
+		if m.spendCap > 0 && !s.capHit && s.runCost >= m.spendCap {
+			s.capHit = true
+			abort = s.proc
+			capCost = s.runCost
+		}
 	}
+	usagePath := m.usagePath
+	m.mu.Unlock()
+	if abort != nil {
+		go func() {
+			_ = abort.write(map[string]any{"type": "abort"})
+			m.emit(Event{
+				SessionID: id,
+				Kind:      "status",
+				Status:    "spend-cap",
+				Error:     fmt.Sprintf("Spend cap reached at $%.4f. The run was stopped.", capCost),
+			})
+		}()
+	}
+	if settled != nil && usagePath != "" {
+		_ = appendUsage(usagePath, *settled)
+	}
+}
+
+// usageRecord is one settled run in the local usage ledger.
+type usageRecord struct {
+	At        time.Time `json:"at"`
+	SessionID string    `json:"sessionId"`
+	File      string    `json:"file,omitempty"`
+	Cost      float64   `json:"cost"`
+	Tokens    int       `json:"tokens"`
+}
+
+// UsageToday is the local spend summary for the current day.
+type UsageToday struct {
+	Date   string  `json:"date"`
+	Cost   float64 `json:"cost"`
+	Tokens int     `json:"tokens"`
+	Runs   int     `json:"runs"`
+}
+
+// TodayUsage sums the ledger entries recorded since local midnight.
+func (m *Manager) TodayUsage() UsageToday {
+	m.mu.Lock()
+	path := m.usagePath
+	m.mu.Unlock()
+	now := time.Now()
+	out := UsageToday{Date: now.Format("2006-01-02")}
+	if path == "" {
+		return out
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		var rec usageRecord
+		if json.Unmarshal(scanner.Bytes(), &rec) != nil {
+			continue
+		}
+		if rec.At.Local().Format("2006-01-02") != out.Date {
+			continue
+		}
+		out.Cost += rec.Cost
+		out.Tokens += rec.Tokens
+		out.Runs++
+	}
+	return out
+}
+
+// assistantUsage reads the cost and total tokens from a message_end record.
+// A non-assistant message or a missing usage block returns zeros.
+func assistantUsage(raw []byte) (float64, int) {
+	var ev struct {
+		Message struct {
+			Role  string `json:"role"`
+			Usage struct {
+				TotalTokens int `json:"totalTokens"`
+				Cost        struct {
+					Total float64 `json:"total"`
+				} `json:"cost"`
+			} `json:"usage"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(raw, &ev) != nil || ev.Message.Role != "assistant" {
+		return 0, 0
+	}
+	return ev.Message.Usage.Cost.Total, ev.Message.Usage.TotalTokens
+}
+
+// appendUsage adds one record to the ledger and keeps the file bounded.
+func appendUsage(path string, rec usageRecord) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return trimUsage(path)
+}
+
+// trimUsage keeps the ledger small. Usage is a local summary, not an
+// accounting record.
+func trimUsage(path string) error {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() < 2<<20 {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	if len(lines) > 2000 {
+		lines = lines[len(lines)-2000:]
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // Info returns one session.

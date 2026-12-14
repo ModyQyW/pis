@@ -2,12 +2,13 @@ import * as Dialog from "@/components/ui/dialog-compat";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Check, RefreshCw, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { api } from "../lib/api";
 import { cn } from "../lib/cn";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
-import type { Model } from "../mygo";
+import type { Model, Preset } from "../mygo";
 import type { ChatSession } from "../store/chat";
 
 export function ModelPickerDialog({
@@ -30,6 +31,73 @@ export function ModelPickerDialog({
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [presetName, setPresetName] = useState("");
+  const [savingPreset, setSavingPreset] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    api
+      .bootstrap()
+      .then((boot) => alive && setPresets(boot.settings.presets ?? []))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [open]);
+
+  const applyPreset = async (preset: Preset) => {
+    setBusy(preset.name);
+    try {
+      const known = (session?.models ?? []).find(
+        (model) => model.provider === preset.model.provider && model.id === preset.model.model,
+      );
+      const model: Model = known ?? {
+        id: preset.model.model,
+        name: preset.model.model,
+        provider: preset.model.provider,
+        api: "",
+        contextWindow: 0,
+        maxTokens: 0,
+        reasoning: true,
+        input: ["text"],
+      };
+      await onChooseModel(model);
+      if (preset.model.thinking) await onChooseThinking(preset.model.thinking);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const savePreset = async () => {
+    if (!session?.model || !presetName.trim()) return;
+    setSavingPreset(true);
+    try {
+      const boot = await api.bootstrap();
+      const next = [
+        ...(boot.settings.presets ?? []).filter((item) => item.name !== presetName.trim()),
+        {
+          name: presetName.trim(),
+          model: {
+            provider: session.model.provider,
+            model: session.model.id,
+            thinking: session.thinking ?? "",
+          },
+        },
+      ];
+      await api.setPreferences({ presets: next });
+      setPresets(next);
+      setPresetName("");
+      toast.success(t("Preset saved"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingPreset(false);
+    }
+  };
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -98,6 +166,48 @@ export function ModelPickerDialog({
             >
               <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
             </button>
+          </div>
+
+          <div className="shrink-0 border-b border-border/70 px-3 py-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-micro font-medium uppercase tracking-label text-faint">
+                {t("Presets")}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+                {presets.length === 0 ? (
+                  <span className="text-micro text-faint">{t("None saved.")}</span>
+                ) : (
+                  presets.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => void applyPreset(preset)}
+                      className="h-5 rounded border border-control px-1.5 text-micro text-subtle transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                    >
+                      {preset.name}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+            <div className="mt-1.5 flex items-center gap-1.5">
+              <input
+                value={presetName}
+                onChange={(event) => setPresetName(event.target.value)}
+                placeholder={t("Save the current model as…")}
+                aria-label={t("Preset name")}
+                className="h-6 min-w-0 flex-1 rounded border border-control bg-canvas px-1.5 text-micro placeholder:text-faint"
+              />
+              <button
+                type="button"
+                disabled={savingPreset || !presetName.trim() || !session?.model}
+                onClick={() => void savePreset()}
+                className="h-6 rounded border border-control px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+              >
+                {savingPreset ? <RefreshCw size={10} className="animate-spin" /> : t("Save")}
+              </button>
+            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-2 py-1.5">

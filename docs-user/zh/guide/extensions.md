@@ -61,7 +61,7 @@ PiS 为以下扩展 API 提供专门显示。其他扩展使用通用工具卡�
 
 两个目标包声明了相同的工具。同时启用时 pi 无法启动。设置会显示警告。用 `pi remove` 删除其中一个。
 
-内置 `pis-bridge` 只添加 `pis-*` 命令：会话树、计划模式、目标和审批，不占用通用命令名。
+内置 `pis-bridge` 只添加 `pis-*` 命令和带命名空间的工具：会话树、计划模式、目标、审查、具名代理、记忆、LSP、DAP 和审批，不占用通用命令名。
 
 此表列出 PiS 按名称处理的集成，不是对每个扩展版本的兼容保证。扩展修改 RPC 接口时，请阅读其发布说明。
 
@@ -107,18 +107,39 @@ PiS 自带一个小的 bridge 扩展，用来补齐 RPC 缺口。
 文件位置：
 
 ```text
-~/Library/Application Support/PiS/extensions/pis-bridge-<版本>.ts
+~/Library/Application Support/PiS/extensions/pis-bridge-<版本>/index.ts
 ```
 
-它只注册 `pis-*` 名称：
+它只注册 `pis-*` 名称和两个 bridge 工具名：
 
 - `/pis-navigate`：会话树导航。
 - `/pis-plan`：计划模式。
-- `pis:plan` 和 `pis:guard`：状态键。
+- `/pis-review`：审查模式。
+- `/pis-goal`：目标模式。
+- `review_complete`、`pis_agent`、`pis_memory_save`、`pis_memory_search`、`pis_memory_forget`、`pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename`、`pis_lsp_diagnostics` 和 `pis_debug`。
+- `pis:plan`、`pis:guard` 和 `pis:review`：状态键。
 
-它只注册 `pis-*` 名称，不注册其他扩展常用的通用名称。你安装的扩展不会被它遮蔽。
+它不注册其他扩展常用的通用名称。你安装的扩展不会被它遮蔽。
 
-PiS 升级时会删除旧的 bridge 文件。不得手动加载未知的 bridge。
+PiS 升级时会删除旧的 bridge 文件和文件夹。不得手动加载未知的 bridge。
+
+## 记忆
+
+「设置 > 记忆」打开本地记忆并列出笔记。记忆开启时，置顶和最近笔记在会话开始时进入系统提示。
+
+模型可以用 `pis_memory_save`、`pis_memory_search` 和 `pis_memory_forget` 添加、搜索和忘记笔记。在设置中可以：
+
+- 添加带标签的笔记，并选择是否置顶。
+- 搜索笔记。
+- 置顶或取消置顶。
+- 编辑正文和标签。
+- 忘记笔记。
+
+记忆是 PiS 数据目录中的明文 `memory.jsonl` 文件，不加密，也不写入项目。笔记可能包含密钥；不要在那里保存凭据。
+
+## 代码智能
+
+bridge 还提供语言服务器和调试器工具。只有安装了对应服务器或适配器时才可用。见[代码智能](/zh/guide/code)。
 
 ## 扩展冲突
 

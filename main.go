@@ -4,6 +4,8 @@ package main
 import (
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,13 +17,16 @@ import (
 	"github.com/egoist/mygo/plugins/updater"
 
 	"pis/internal/agent"
+	"pis/internal/agents"
 	"pis/internal/app"
 	"pis/internal/auth"
 	"pis/internal/bridge"
 	"pis/internal/files"
+	"pis/internal/forge"
 	"pis/internal/gitx"
 	"pis/internal/guard"
 	"pis/internal/mcp"
+	"pis/internal/memory"
 	"pis/internal/piconf"
 	"pis/internal/sandbox"
 	"pis/internal/sessions"
@@ -48,7 +53,13 @@ func main() {
 
 	app.ApplyTheme(cfg.Theme)
 	app.ApplyLanguage(cfg.Language)
-	mgr := agent.NewManager(func(ev agent.Event) { AgentEvent.Broadcast(ev) })
+	var agentRuns *agents.Service
+	mgr := agent.NewManager(func(ev agent.Event) {
+		if agentRuns != nil {
+			agentRuns.Observe(ev)
+		}
+		AgentEvent.Broadcast(ev)
+	})
 	if bridgePath, err := bridge.Ensure(dataDir); err == nil {
 		mgr.SetBridgePath(bridgePath)
 	} else {
@@ -68,6 +79,23 @@ func main() {
 	mgr.SetSandbox(store.Snapshot().Sandbox)
 	sandbox.Sweep()
 	svc := app.New(store, dataDir, mgr)
+	mgr.SetUsagePath(filepath.Join(dataDir, "usage.jsonl"))
+	svc.SyncAgentSettings()
+	memoryStore := memory.Open(filepath.Join(dataDir, "memory.jsonl"))
+	agentStore := agents.OpenStore(filepath.Join(dataDir, "agents.json"))
+	agentRuns = agents.New(mgr, agentStore)
+	agentToken := agents.NewToken()
+	agentServer := &http.Server{Handler: agentRuns.Handler(agentToken), ReadHeaderTimeout: 5 * time.Second}
+	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+		mgr.SetAgentsBridge("http://"+ln.Addr().String(), agentToken)
+		go func() {
+			if err := agentServer.Serve(ln); err != nil && err != http.ErrServerClosed {
+				log.Printf("pis: agent endpoint: %v", err)
+			}
+		}()
+	} else {
+		log.Printf("pis: agent endpoint: %v", err)
+	}
 	// A background download reports through the same top-bar button.
 	updater.OnInstalled(svc.MarkUpdateInstalled)
 	if mygo.IsDev() {
@@ -85,6 +113,9 @@ func main() {
 	}))
 	mygo.BindAs("Files", files.New())
 	mygo.BindAs("Git", gitx.New())
+	mygo.BindAs("Forge", forge.New())
+	mygo.BindAs("Memory", memoryStore)
+	mygo.BindAs("Agents", app.NewAgentsAPI(agentRuns))
 	mygo.BindAs("MCP", mcp.New())
 	mygo.BindAs("PiConfig", piconf.New(store))
 	authMgr := auth.New(mgr.Executable, func(o auth.Output) { AuthOutput.Broadcast(o) }, func(e auth.Exit) { AuthExit.Broadcast(e) })
@@ -132,6 +163,7 @@ func main() {
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		authMgr.Shutdown()
+		_ = agentServer.Close()
 		mgr.Shutdown()
 	})
 	if err := mygo.App.Run(); err != nil {

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"pis/internal/jsonx"
+	"pis/internal/settings"
 )
 
 // RawJSON is a JSON value passed through without decoding.
@@ -79,7 +80,17 @@ type SessionInfo struct {
 	AutoCompaction bool      `json:"autoCompaction"`
 	MessageCount   int       `json:"messageCount"`
 	StartedAt      time.Time `json:"startedAt"`
+	// Internal marks a session that PiS started for a subagent. The chat
+	// list never opens one directly; the Agents view owns it.
+	Internal bool `json:"internal,omitempty"`
+	// Parent is the app session that started this one.
+	Parent string `json:"parent,omitempty"`
+	// Agent is the definition id of the subagent that owns this session.
+	Agent string `json:"agent,omitempty"`
 }
+
+// ModelChoice is a model and thinking level used for a role or an agent.
+type ModelChoice = settings.ModelChoice
 
 // StartRequest opens a new session or resumes an existing one.
 type StartRequest struct {
@@ -97,6 +108,24 @@ type StartRequest struct {
 	Trusted bool `json:"trusted"`
 	// BridgePath is the bundled extension loaded with -e.
 	BridgePath string `json:"bridgePath,omitempty"`
+	// Role applies a configured model role after the session starts.
+	Role string `json:"role,omitempty"`
+	// Model overrides both the role and pi's default. An empty value keeps
+	// pi's model.
+	Model *ModelChoice `json:"model,omitempty"`
+	// SystemPrompt appends instructions for a PiS-owned subagent.
+	SystemPrompt string `json:"systemPrompt,omitempty"`
+	// Tools is an allowlist of pi tool names. Empty keeps pi's defaults.
+	Tools []string `json:"tools,omitempty"`
+	// GuardPolicy overrides the manager's approval policy for this session.
+	// Subagents use "off" because no person watches every child call.
+	GuardPolicy string `json:"guardPolicy,omitempty"`
+	// Parent is the app session that started this one.
+	Parent string `json:"parent,omitempty"`
+	// Internal marks a subagent session.
+	Internal bool `json:"internal,omitempty"`
+	// Agent is the definition id for a subagent session.
+	Agent string `json:"agent,omitempty"`
 }
 
 // Image is an image attached to a prompt.

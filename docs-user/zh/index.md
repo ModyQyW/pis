@@ -49,7 +49,7 @@ PiS 窗口
 ## 文档怎么读
 
 - 第一次使用：读[安装与第一次运行](/zh/guide/install)和[窗口与界面](/zh/guide/interface)。
-- 日常使用：读[项目](/zh/guide/projects)、[会话](/zh/guide/sessions)、[输入框](/zh/guide/composer)和[更改与文件](/zh/guide/changes)。
+- 日常使用：读[项目](/zh/guide/projects)、[会话](/zh/guide/sessions)、[输入框](/zh/guide/composer)、[更改与文件](/zh/guide/changes)和[代理](/zh/guide/agents)。
 - 控制自动化：读[信任、审批与计划模式](/zh/guide/approvals)。
 - 登录和模型：读[模型与登录](/zh/guide/models)。
 - 遇到问题：读[故障排查](/zh/reference/troubleshooting)。

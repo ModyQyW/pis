@@ -1,13 +1,19 @@
 import {
+  Bot,
   Circle,
   CircleAlert,
   CircleCheck,
   FileText,
   GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
   ListTodo,
   Loader2,
+  Minus,
   PanelRightClose,
+  Plus,
   RefreshCw,
+  ScanSearch,
   Search,
   Undo2,
   Users,
@@ -23,9 +29,13 @@ import { toast } from "../lib/toast";
 import type { Hit, Status } from "../mygo";
 import type { ChatSession } from "../store/chat";
 import type { Workspace } from "../lib/types";
+import { AgentsDialog } from "./AgentsDialog";
+import { CommitDialog } from "./CommitDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DiffDialog } from "./DiffDialog";
 import { FilePreviewDialog } from "./FilePreviewDialog";
+import { ForgeDialog } from "./ForgeDialog";
+import { ReviewDialog } from "./ReviewDialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 type Tab = "changes" | "files" | "plan" | "agents";
@@ -49,6 +59,10 @@ export function RightPanel({
   const [diffPath, setDiffPath] = useState<string | null>(null);
   const [filePath, setFilePath] = useState<string | null>(null);
   const [revertPath, setRevertPath] = useState<string | null>(null);
+  const [commitOpen, setCommitOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [forgeOpen, setForgeOpen] = useState(false);
+  const [agentsOpen, setAgentsOpen] = useState(false);
 
   // A workspace switch must not leave the previous project's rows clickable.
   useEffect(() => {
@@ -59,6 +73,9 @@ export function RightPanel({
     setDiffPath(null);
     setFilePath(null);
     setRevertPath(null);
+    setCommitOpen(false);
+    setReviewOpen(false);
+    setForgeOpen(false);
   }, [workspace?.path]);
 
   useEffect(() => {
@@ -102,6 +119,8 @@ export function RightPanel({
   );
 
   const changed = status?.files.length ?? 0;
+  const staged = status?.files.filter((file) => file.staged).length ?? 0;
+  const canReview = Boolean(session?.appId);
   const doneTodos = todos.filter((todo) => todo.done).length;
 
   return (
@@ -178,6 +197,46 @@ export function RightPanel({
         </div>
       ) : null}
 
+      {tab === "changes" && workspace ? (
+        <div className="flex items-center gap-1 border-b border-border/60 px-2 py-1.5">
+          <button
+            type="button"
+            disabled={changed === 0}
+            onClick={() => setCommitOpen(true)}
+            className="flex h-6 items-center gap-1 rounded-md border border-control px-2 text-micro text-subtle transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+          >
+            <GitCommitHorizontal size={11} />
+            {t("Commit")}
+            {staged > 0 ? <span className="text-faint">· {staged}</span> : null}
+          </button>
+          <button
+            type="button"
+            disabled={!canReview}
+            onClick={() => setReviewOpen(true)}
+            className="flex h-6 items-center gap-1 rounded-md border border-control px-2 text-micro text-subtle transition-colors hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+          >
+            <ScanSearch size={11} />
+            {t("Review")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setForgeOpen(true)}
+            className="flex h-6 items-center gap-1 rounded-md border border-control px-2 text-micro text-subtle transition-colors hover:bg-surface-2 hover:text-fg"
+          >
+            <GitPullRequest size={11} />
+            {t("Pull requests")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAgentsOpen(true)}
+            className="ml-auto flex h-6 items-center gap-1 rounded-md px-1.5 text-micro text-faint transition-colors hover:bg-surface-2 hover:text-fg"
+          >
+            <Bot size={11} />
+            {t("Agents")}
+          </button>
+        </div>
+      ) : null}
+
       {tab === "files" ? (
         <div className="flex items-center gap-2 border-b border-border/60 px-3">
           <Search size={12} className="text-faint" />
@@ -199,7 +258,29 @@ export function RightPanel({
             detail={t("Open a project to see changes.")}
           />
         ) : tab === "changes" ? (
-          tabChanges(status, error, loading, setDiffPath, setRevertPath)
+          tabChanges(
+            status,
+            error,
+            loading,
+            setDiffPath,
+            setRevertPath,
+            async (paths) => {
+              try {
+                await api.gitStage(workspace.path, paths);
+                setRefresh((value) => value + 1);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : String(err));
+              }
+            },
+            async (paths) => {
+              try {
+                await api.gitUnstage(workspace.path, paths);
+                setRefresh((value) => value + 1);
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : String(err));
+              }
+            },
+          )
         ) : tab === "files" ? (
           <FileList files={filteredFiles} onOpen={setFilePath} />
         ) : tab === "plan" ? (
@@ -215,6 +296,7 @@ export function RightPanel({
           onOpenChange={(open) => !open && setDiffPath(null)}
           workspace={status?.root || workspace.path}
           path={diffPath}
+          onChanged={() => setRefresh((value) => value + 1)}
         />
       ) : null}
       {workspace && filePath ? (
@@ -224,6 +306,34 @@ export function RightPanel({
           workspace={workspace.path}
           path={filePath}
         />
+      ) : null}
+      {workspace ? (
+        <CommitDialog
+          open={commitOpen}
+          onOpenChange={setCommitOpen}
+          workspace={status?.root || workspace.path}
+          status={status}
+          onCommitted={() => setRefresh((value) => value + 1)}
+        />
+      ) : null}
+      {workspace ? (
+        <ReviewDialog
+          open={reviewOpen}
+          onOpenChange={setReviewOpen}
+          workspace={status?.root || workspace.path}
+          sessionId={session?.appId ?? null}
+        />
+      ) : null}
+      {workspace ? (
+        <ForgeDialog
+          open={forgeOpen}
+          onOpenChange={setForgeOpen}
+          workspace={status?.root || workspace.path}
+          sessionId={session?.appId ?? null}
+        />
+      ) : null}
+      {workspace ? (
+        <AgentsDialog open={agentsOpen} onOpenChange={setAgentsOpen} workspace={workspace.path} />
       ) : null}
       <ConfirmDialog
         open={Boolean(revertPath)}
@@ -256,6 +366,8 @@ function tabChanges(
   loading: boolean,
   onOpenDiff: (path: string) => void,
   onRevert: (path: string) => void,
+  onStage: (paths: string[]) => Promise<void>,
+  onUnstage: (paths: string[]) => Promise<void>,
 ) {
   if (loading && !status) {
     return <Loading />;
@@ -321,6 +433,20 @@ function tabChanges(
             </span>
             {file.staged ? <span className="size-1 rounded-full bg-brand" /> : null}
           </button>
+          <Tooltip>
+            <TooltipTrigger
+              onClick={() => void (file.staged ? onUnstage([file.path]) : onStage([file.path]))}
+              className="flex size-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-surface-2 hover:text-fg group-hover:opacity-100"
+              aria-label={
+                file.staged
+                  ? t("Unstage {path}", { path: file.path })
+                  : t("Stage {path}", { path: file.path })
+              }
+            >
+              {file.staged ? <Minus size={11} /> : <Plus size={11} />}
+            </TooltipTrigger>
+            <TooltipContent>{file.staged ? t("Unstage file") : t("Stage file")}</TooltipContent>
+          </Tooltip>
           {file.status !== "??" ? (
             <Tooltip>
               <TooltipTrigger

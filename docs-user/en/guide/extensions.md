@@ -69,8 +69,9 @@ the generic tool card and RPC dialog path.
 
 The two goal packages declare the same tools. pi does not start when both are enabled. Settings shows a warning. Remove one with `pi remove`.
 
-The bundled `pis-bridge` adds only `pis-*` commands: session tree, plan mode,
-goals, and approvals. It does not take a common command name.
+The bundled `pis-bridge` adds only `pis-*` commands and namespaced tools:
+session tree, plan mode, goals, review, named agents, memory, LSP, DAP, and
+approvals. It does not take a common command name.
 
 This table lists the integrations that PiS handles by name. It is not a
 compatibility guarantee for every extension version. Read the release notes
@@ -118,18 +119,39 @@ PiS includes a small bridge extension that fills RPC gaps.
 File location:
 
 ```text
-~/Library/Application Support/PiS/extensions/pis-bridge-<version>.ts
+~/Library/Application Support/PiS/extensions/pis-bridge-<version>/index.ts
 ```
 
-It registers only `pis-*` names:
+It registers only `pis-*` names and two bridge tool names:
 
 - `/pis-navigate`: session tree navigation.
 - `/pis-plan`: plan mode.
-- `pis:plan` and `pis:guard`: status keys.
+- `/pis-review`: review mode.
+- `/pis-goal`: goal mode.
+- `review_complete`, `pis_agent`, `pis_memory_save`, `pis_memory_search`, `pis_memory_forget`, `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, `pis_lsp_diagnostics`, and `pis_debug`.
+- `pis:plan`, `pis:guard`, and `pis:review`: status keys.
 
-It registers only `pis-*` names and does not take common names from other extensions. It will not hide an extension you installed.
+It does not take common names from other extensions. It will not hide an extension you installed.
 
-PiS removes old bridge files during an upgrade. Do not load an unknown bridge by hand.
+PiS removes old bridge files and folders during an upgrade. Do not load an unknown bridge by hand.
+
+## Memory
+
+Settings → Memory turns on local memory and lists the notes. When memory is on, pinned and recent notes enter the system prompt at the start of a session.
+
+The model can add, search, and forget notes with `pis_memory_save`, `pis_memory_search`, and `pis_memory_forget`. In Settings you can:
+
+- Add a note with tags and an optional pin.
+- Search notes.
+- Pin or unpin a note.
+- Edit the text and tags.
+- Forget a note.
+
+Memory is a plaintext `memory.jsonl` file in the PiS data folder. It is not encrypted and is not written to the project. Notes can contain secrets; do not save credentials there.
+
+## Code intelligence
+
+The bridge also provides language-server and debugger tools. They work only when the matching server or adapter is installed. See [Code intelligence](/guide/code).
 
 ## Extension conflicts
 
@@ -151,6 +173,8 @@ Built-in tools have dedicated cards:
 - todo
 - ask_user_question
 - subagent
+- `review_complete`
+- agent, memory, LSP, and DAP bridge tools
 
 Other extension tools use a generic card. The generic card shows the tool name, arguments, result, and error state.
 

@@ -58,6 +58,29 @@ export interface Bootstrap {
   locale: string;
 }
 
+/** Check is one CI check on a pull or merge request. */
+export interface Check {
+  name: string;
+  state: string;
+  link?: string;
+  description?: string;
+}
+
+/**
+ * CommitRequest describes one commit. Paths select what to commit; when it
+ * is empty, the real index is committed as it stands.
+ */
+export interface CommitRequest {
+  message: string;
+  paths?: string[];
+}
+
+/** CommitResult identifies the created commit. */
+export interface CommitResult {
+  hash: string;
+  summary: string;
+}
+
 export interface ContextBreakdown {
   system: number;
   tools: number;
@@ -65,11 +88,29 @@ export interface ContextBreakdown {
   project: number;
 }
 
+/** CreateRequest is the input for creating a pull or merge request. */
+export interface CreateRequest {
+  title: string;
+  body: string;
+  base?: string;
+  head?: string;
+  draft?: boolean;
+}
+
 /** Defaults are pi's startup model choices. */
 export interface Defaults {
   provider?: string;
   model?: string;
   thinking?: string;
+}
+
+export interface Definition {
+  id: string;
+  name: string;
+  instructions: string;
+  tools: string[];
+  model: ModelChoice;
+  enabled: boolean;
 }
 
 /**
@@ -210,6 +251,39 @@ export interface Info {
   defaultTrust?: string;
 }
 
+/** Item is one pull request, merge request, or issue. */
+export interface Item {
+  /** "pr" or "issue" */
+  kind: string;
+  number: number;
+  title: string;
+  state: string;
+  author?: string;
+  branch?: string;
+  base?: string;
+  url?: string;
+  body?: string;
+  draft?: boolean;
+  updatedAt?: string;
+  checks?: Check[];
+}
+
+/** Entry is one stored note. Source is "agent" or "user". */
+export interface MemoryEntry {
+  id: string;
+  text: string;
+  tags?: string[];
+  pinned?: boolean;
+  /** "agent" or "user" */
+  source?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MemorySettings {
+  enabled: boolean;
+}
+
 /**
  * MenuCommand is sent when a native menu item that the frontend owns is
  * chosen. The frontend decides what the command means.
@@ -228,6 +302,12 @@ export interface Model {
   maxTokens: number;
   reasoning: boolean;
   input: string[];
+}
+
+export interface ModelChoice {
+  provider: string;
+  model: string;
+  thinking?: string;
 }
 
 /** Output is a chunk of terminal output. */
@@ -308,6 +388,22 @@ export interface Preferences {
   showUpdateButton?: boolean;
   resumeAfterUpdate?: boolean;
   blockWhileRunning?: boolean;
+  /**
+   * Roles replaces the whole role map when non-nil. Send an empty object to
+   * clear every role.
+   */
+  roles?: Record<string, Role>;
+  /** Presets replaces the whole preset list when non-nil. */
+  presets?: Preset[];
+  /** SpendCap sets the per-run cost limit in USD. Zero disables it. */
+  spendCap?: number;
+  /** MemoryEnabled turns the local memory store on or off. */
+  memoryEnabled?: boolean;
+}
+
+export interface Preset {
+  name: string;
+  model: ModelChoice;
 }
 
 /** PromptRequest sends a message. */
@@ -384,6 +480,37 @@ export interface Resource {
   ref?: string;
 }
 
+/** ReviewDiff is one change prepared for review mode. */
+export interface ReviewDiff {
+  label: string;
+  diff: string;
+  truncated: boolean;
+  files: number;
+}
+
+export interface Role {
+  model: ModelChoice;
+  fallbacks?: ModelChoice[];
+}
+
+export interface Run {
+  id: string;
+  definitionId: string;
+  name: string;
+  task: string;
+  workspace: string;
+  sessionId: string;
+  file?: string;
+  status: string;
+  startedAt: string;
+  endedAt?: string;
+  cost: number;
+  tokens: number;
+  error?: string;
+  output?: string;
+  depth: number;
+}
+
 export interface SearchHit {
   path: string;
   id: string;
@@ -423,6 +550,15 @@ export interface SessionInfo {
   autoCompaction: boolean;
   messageCount: number;
   startedAt: string;
+  /**
+   * Internal marks a session that PiS started for a subagent. The chat
+   * list never opens one directly; the Agents view owns it.
+   */
+  internal?: boolean;
+  /** Parent is the app session that started this one. */
+  parent?: string;
+  /** Agent is the definition id of the subagent that owns this session. */
+  agent?: string;
 }
 
 export interface Settings {
@@ -449,6 +585,10 @@ export interface Settings {
   showUpdateButton: boolean;
   resumeAfterUpdate: boolean;
   blockUpdateWhileRunning: boolean;
+  roles?: Record<string, Role>;
+  presets?: Preset[];
+  spendCap?: number;
+  memory: MemorySettings;
 }
 
 /** Snapshot is the configuration shown in the page. */
@@ -490,6 +630,28 @@ export interface StartRequest {
   trusted: boolean;
   /** BridgePath is the bundled extension loaded with -e. */
   bridgePath?: string;
+  /** Role applies a configured model role after the session starts. */
+  role?: string;
+  /**
+   * Model overrides both the role and pi's default. An empty value keeps
+   * pi's model.
+   */
+  model?: ModelChoice;
+  /** SystemPrompt appends instructions for a PiS-owned subagent. */
+  systemPrompt?: string;
+  /** Tools is an allowlist of pi tool names. Empty keeps pi's defaults. */
+  tools?: string[];
+  /**
+   * GuardPolicy overrides the manager's approval policy for this session.
+   * Subagents use "off" because no person watches every child call.
+   */
+  guardPolicy?: string;
+  /** Parent is the app session that started this one. */
+  parent?: string;
+  /** Internal marks a subagent session. */
+  internal?: boolean;
+  /** Agent is the definition id for a subagent session. */
+  agent?: string;
 }
 
 /** Status is the workspace's Git summary. */
@@ -521,6 +683,16 @@ export interface SurfacePackage {
 }
 
 export type Theme = string;
+
+/** Tool describes an installed forge CLI and its authentication state. */
+export interface Tool {
+  /** gh or glab */
+  name: string;
+  path?: string;
+  version?: string;
+  authenticated: boolean;
+  error?: string;
+}
 
 export interface Transcript {
   path: string;
@@ -568,6 +740,14 @@ export interface UpdateStatus {
  */
 export interface UpdateStatusChanged {
   status: UpdateStatus;
+}
+
+/** UsageToday is the local spend summary for the current day. */
+export interface UsageToday {
+  date: string;
+  cost: number;
+  tokens: number;
+  runs: number;
 }
 
 /** Workspace is a project the user can chat in. */
@@ -680,6 +860,11 @@ export const Desktop = {
    */
   setUpdatePreferences: bind<[UpdatePreferences], UpdateStatus>("Desktop.SetUpdatePreferences", (p: UpdatePreferences) => [p]),
   /**
+   * SyncAgentSettings passes settings the manager reads at session start. Call
+   * it after changing roles, the spend cap, or memory, and once at launch.
+   */
+  syncAgentSettings: bind<[], void>("Desktop.SyncAgentSettings", () => []),
+  /**
    * UpdateStatus reads the updater state and the app settings. It is safe to
    * call repeatedly; the page calls it when Settings opens and after a change.
    */
@@ -692,6 +877,11 @@ export const Desktop = {
 export const Agent = {
   /** Abort stops the current operation. */
   abort: bind<[string], void>("Agent.Abort", (id: string) => [id]),
+  /**
+   * ApplyRole switches the session to a role's model and thinking level. It
+   * tries the role's fallbacks when set_model fails and returns the last error.
+   */
+  applyRole: bind<[string, string], Model>("Agent.ApplyRole", (id: string, role: string) => [id, role]),
   /** Clone duplicates the active branch into a new session. */
   clone: bind<[string], SessionInfo>("Agent.Clone", (id: string) => [id]),
   /** Close stops one session. */
@@ -731,6 +921,8 @@ export const Agent = {
   respondUI: bind<[string, UIResponse], void>("Agent.RespondUI", (sessionID: string, resp: UIResponse) => [sessionID, resp]),
   /** RunningCount reports sessions with active model or tool work. */
   runningCount: bind<[], number>("Agent.RunningCount", () => []),
+  /** SetAgentsBridge gives the bridge the loopback endpoint for subagents. */
+  setAgentsBridge: bind<[string, string], void>("Agent.SetAgentsBridge", (url: string, token: string) => [url, token]),
   /** SetAutoCompaction turns automatic context compaction on or off. */
   setAutoCompaction: bind<[string, boolean], void>("Agent.SetAutoCompaction", (id: string, enabled: boolean) => [id, enabled]),
   /** SetBridgePath sets the bundled extension loaded into every new session. */
@@ -744,6 +936,8 @@ export const Agent = {
   setGrantsPath: bind<[string], void>("Agent.SetGrantsPath", (path: string) => [path]),
   /** SetGuardPolicy sets the bridge approval policy for new sessions. */
   setGuardPolicy: bind<[string], void>("Agent.SetGuardPolicy", (policy: string) => [policy]),
+  /** SetMemory configures the bridge's local memory store for new sessions. */
+  setMemory: bind<[string, boolean], void>("Agent.SetMemory", (path: string, enabled: boolean) => [path, enabled]),
   /** SetModel switches the session model. */
   setModel: bind<[string, string, string], Model>("Agent.SetModel", (id: string, provider: string, model: string) => [id, provider, model]),
   /** SetName renames the current pi session. */
@@ -758,14 +952,22 @@ export const Agent = {
    * It stays outside the project so a plan never becomes a project file.
    */
   setPlanDir: bind<[string], void>("Agent.SetPlanDir", (dir: string) => [dir]),
+  /** SetRoles replaces the model roles used for new sessions and ApplyRole. */
+  setRoles: bind<[Record<string, Role>], void>("Agent.SetRoles", (roles: Record<string, Role>) => [roles]),
   /** SetSandbox confines new pi processes to their project folder. */
   setSandbox: bind<[boolean], void>("Agent.SetSandbox", (on: boolean) => [on]),
+  /** SetSpendCap sets the per-run cost limit in USD. Zero disables it. */
+  setSpendCap: bind<[number], void>("Agent.SetSpendCap", (cap: number) => [cap]),
   /** SetThinking switches the reasoning level. */
   setThinking: bind<[string, string], void>("Agent.SetThinking", (id: string, level: string) => [id, level]),
+  /** SetUsagePath sets the JSONL ledger that records settled run costs. */
+  setUsagePath: bind<[string], void>("Agent.SetUsagePath", (path: string) => [path]),
   /** Shutdown closes every session. */
   shutdown: bind<[], void>("Agent.Shutdown", () => []),
   /** Start opens a pi session and waits until its state is readable. */
   start: bind<[StartRequest], SessionInfo>("Agent.Start", (req: StartRequest) => [req]),
+  /** TodayUsage sums the ledger entries recorded since local midnight. */
+  todayUsage: bind<[], UsageToday>("Agent.TodayUsage", () => []),
 } as const;
 
 /**
@@ -808,8 +1010,21 @@ export const Git = {
    * created from HEAD; otherwise it is checked out.
    */
   addWorktree: bind<[string, string, string, boolean], void>("Git.AddWorktree", (workspace: string, path: string, branch: string, createBranch: boolean) => [workspace, path, branch, createBranch]),
+  /**
+   * Commit creates a commit from the given message and selection. With no Paths
+   * it commits the real index. Otherwise it builds a temporary index from HEAD so
+   * the real index and worktree stay untouched. Hooks run normally.
+   */
+  commit: bind<[string, CommitRequest], CommitResult>("Git.Commit", (workspace: string, req: CommitRequest) => [workspace, req]),
   /** Diff returns a unified diff for one path. */
   diff: bind<[string, string], string>("Git.Diff", (workspace: string, path: string) => [workspace, path]),
+  /**
+   * DiscardPatch reverses a patch in the index and then in the worktree. A staged
+   * hunk is removed from the index; a worktree hunk is reverted on disk. Either
+   * side may already lack the hunk, so one failed reverse is tolerated; an error
+   * is returned only when both fail and nothing was discarded.
+   */
+  discardPatch: bind<[string, string], void>("Git.DiscardPatch", (workspace: string, patch: string) => [workspace, patch]),
   /**
    * RemoveWorktree removes a linked worktree. The main worktree cannot be
    * removed by git and is reported as an error.
@@ -820,10 +1035,134 @@ export const Git = {
    * Untracked paths have no HEAD version and are rejected.
    */
   revert: bind<[string, string], void>("Git.Revert", (workspace: string, path: string) => [workspace, path]),
+  /**
+   * ReviewDiff builds a patch for review. kind is "working", "commit", or
+   * "range". A commit uses value as the revision; a range uses value as the
+   * base and head (default HEAD). Untracked files are appended to a working
+   * diff so a new file is reviewed too.
+   */
+  reviewDiff: bind<[string, string, string, string], ReviewDiff>("Git.ReviewDiff", (workspace: string, kind: string, value: string, head: string) => [workspace, kind, value, head]),
+  /**
+   * Stage adds the given repository-relative paths to the index, including
+   * deletions and new files.
+   */
+  stage: bind<[string, string[]], void>("Git.Stage", (workspace: string, paths: string[]) => [workspace, paths]),
+  /**
+   * StagePatch applies a git-format patch to the index only, leaving the
+   * worktree untouched. The patch must start with "diff --git " and must name
+   * only paths inside the repository.
+   */
+  stagePatch: bind<[string, string], void>("Git.StagePatch", (workspace: string, patch: string) => [workspace, patch]),
   /** Status returns the working tree summary for workspace. */
   status: bind<[string], Status>("Git.Status", (workspace: string) => [workspace]),
+  /**
+   * Unstage removes the given paths from the index while keeping their worktree
+   * content. On a branch without commits it drops the index entries instead.
+   */
+  unstage: bind<[string, string[]], void>("Git.Unstage", (workspace: string, paths: string[]) => [workspace, paths]),
+  /**
+   * UnstagedDiff returns the worktree diff against the index for one path. It
+   * is the patch that StagePatch and DiscardPatch consume; an untracked file
+   * has no diff and returns "".
+   */
+  unstagedDiff: bind<[string, string], string>("Git.UnstagedDiff", (workspace: string, path: string) => [workspace, path]),
   /** Worktrees lists the repository's worktrees. */
   worktrees: bind<[string], Worktree[]>("Git.Worktrees", (workspace: string) => [workspace]),
+} as const;
+
+/** Service drives the gh and glab CLIs. */
+export const Forge = {
+  /** Checkout checks out a pull or merge request branch in the workspace. */
+  checkout: bind<[string, string, number], void>("Forge.Checkout", (workspace: string, tool: string, number: number) => [workspace, tool, number]),
+  /**
+   * Checks returns the CI checks of a pull or merge request. For glab it reads
+   * the head pipeline reported by "mr view" and is best-effort: a project that
+   * does not report jobs yields an empty slice.
+   */
+  checks: bind<[string, string, number], Check[]>("Forge.Checks", (workspace: string, tool: string, number: number) => [workspace, tool, number]),
+  /**
+   * Create opens a pull or merge request and returns it. Title is required. The
+   * item is read back from the URL printed by the CLI; when that fails, the
+   * newest matching title is used, and otherwise a minimal item with state OPEN
+   * is returned.
+   */
+  create: bind<[string, string, CreateRequest], Item>("Forge.Create", (workspace: string, tool: string, req: CreateRequest) => [workspace, tool, req]),
+  /**
+   * Detect reports whether gh and glab are installed, their versions, and their
+   * authentication state. It does not require workspace to exist.
+   */
+  detect: bind<[string], Tool[]>("Forge.Detect", (workspace: string) => [workspace]),
+  /** Diff returns the unified diff of a pull or merge request. */
+  diff: bind<[string, string, number], string>("Forge.Diff", (workspace: string, tool: string, number: number) => [workspace, tool, number]),
+  /**
+   * List returns pull requests or issues for the workspace. kind is "pr" or
+   * "issue"; state is "open", "closed", or "all", and any other value means
+   * "open". Limit defaults to 20 and is capped at 100.
+   */
+  list: bind<[string, string, string, string, number], Item[]>("Forge.List", (workspace: string, tool: string, kind: string, state: string, limit: number) => [workspace, tool, kind, state, limit]),
+  /**
+   * Update edits the title or body of a pull or merge request. At least one of
+   * title and body must be non-nil.
+   */
+  update: bind<[string, string, number, string | null, string | null], void>("Forge.Update", (workspace: string, tool: string, number: number, title: string | null, body: string | null) => [workspace, tool, number, title, body]),
+  /** View returns one pull request or issue. */
+  view: bind<[string, string, string, number], Item>("Forge.View", (workspace: string, tool: string, kind: string, number: number) => [workspace, tool, kind, number]),
+} as const;
+
+/**
+ * Store reads and appends to one memory log. A mutex serializes operations
+ * within a process; separate Store values pointed at the same file see each
+ * other's appends. Across processes an append is a single write of one
+ * complete line with O_APPEND, so lines are not interleaved.
+ */
+export const Memory = {
+  /**
+   * Add validates and appends a new entry. Source defaults to "agent" and is
+   * set to "agent" for any value other than "user".
+   */
+  add: bind<[string, string[], boolean, string], MemoryEntry>("Memory.Add", (text: string, tags: string[], pinned: boolean, source: string) => [text, tags, pinned, source]),
+  /**
+   * Forget appends a forget operation. Forgetting an unknown ID is not an
+   * error, so repeating a forget is safe.
+   */
+  forget: bind<[string], void>("Memory.Forget", (id: string) => [id]),
+  /** List returns the live entries, newest first. */
+  list: bind<[], MemoryEntry[]>("Memory.List", () => []),
+  /**
+   * Prompt renders the entries as bullets, pinned first and newest first inside
+   * each group. maxChars bounds the result, defaulting to 4000 and capped at
+   * 20000. A cut occurs between bullets and ends with an ellipsis line.
+   */
+  prompt: bind<[number], string>("Memory.Prompt", (maxChars: number) => [maxChars]),
+  /**
+   * Update replaces the text and tags of an entry. A nil pinned keeps the old
+   * value. To change only the pin or tags, pass the existing text.
+   */
+  update: bind<[string, string, string[], boolean | null], MemoryEntry>("Memory.Update", (id: string, text: string, tags: string[], pinned: boolean | null) => [id, text, tags, pinned]),
+} as const;
+
+/**
+ * AgentsAPI is the page-facing part of the agent service. The loopback
+ * handler and the event observer stay on agents.Service so they never appear
+ * on the renderer's IPC surface.
+ */
+export const Agents = {
+  /** Definitions returns the saved agent definitions. */
+  definitions: bind<[], Definition[]>("Agents.Definitions", () => []),
+  /** Output returns the last assistant text of a run. */
+  output: bind<[string], string>("Agents.Output", (runID: string) => [runID]),
+  /** RemoveDefinition deletes one definition. */
+  removeDefinition: bind<[string], void>("Agents.RemoveDefinition", (id: string) => [id]),
+  /** Runs returns runs newest first. */
+  runs: bind<[], Run[]>("Agents.Runs", () => []),
+  /** SaveDefinition validates and stores one definition. */
+  saveDefinition: bind<[Definition], Definition>("Agents.SaveDefinition", (def: Definition) => [def]),
+  /** StartRun starts a named agent on a task. */
+  startRun: bind<[string, string, string, string], Run>("Agents.StartRun", (defID: string, task: string, workspace: string, parent: string) => [defID, task, workspace, parent]),
+  /** Steer sends a message to a running agent. */
+  steer: bind<[string, string], void>("Agents.Steer", (runID: string, message: string) => [runID, message]),
+  /** Stop aborts and closes a run. */
+  stop: bind<[string], void>("Agents.Stop", (runID: string) => [runID]),
 } as const;
 
 /** Service is the bound MCP configuration API. */

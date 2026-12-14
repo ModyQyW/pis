@@ -1,5 +1,6 @@
 // Package bridge writes the bundled pi extension to app data so pi can load
-// it with -e. The extension only provides namespaced commands.
+// it with -e. The extension provides namespaced tools and commands, and its
+// helper modules for language servers and debug adapters.
 package bridge
 
 import (
@@ -11,18 +12,32 @@ import (
 )
 
 // Version changes whenever the extension source changes.
-const Version = "9"
+const Version = "10"
 
 const (
 	extensionPrefix = "pis-bridge-"
 	// Older releases wrote the same extension under the product's former name.
 	legacyExtensionPrefix = "mygo-bridge-"
+	entryFile             = "index.ts"
 )
 
-//go:embed bridge.ts
-var source string
+var (
+	//go:embed bridge.ts
+	bridgeSource string
+	//go:embed lsp.ts
+	lspSource string
+	//go:embed dap.ts
+	dapSource string
+)
 
-// Ensure writes the bridge extension under dir/extensions and returns its path.
+var files = map[string]string{
+	entryFile: bridgeSource,
+	"lsp.ts":  lspSource,
+	"dap.ts":  dapSource,
+}
+
+// Ensure writes the bridge extension under dir/extensions and returns its
+// entry file.
 func Ensure(dir string) (string, error) {
 	if dir == "" {
 		return "", fmt.Errorf("empty app data directory")
@@ -31,46 +46,64 @@ func Ensure(dir string) (string, error) {
 	if err := os.MkdirAll(extDir, 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(extDir, extensionPrefix+Version+".ts")
-	if data, err := os.ReadFile(path); err == nil && string(data) == source {
-		cleanupOld(extDir, filepath.Base(path))
-		return path, nil
-	}
-	tmp, err := os.CreateTemp(extDir, "."+extensionPrefix+"*.ts")
-	if err != nil {
+	root := filepath.Join(extDir, extensionPrefix+Version)
+	if err := os.MkdirAll(root, 0o700); err != nil {
 		return "", err
+	}
+	for name, source := range files {
+		if err := writeFile(filepath.Join(root, name), source); err != nil {
+			return "", err
+		}
+	}
+	cleanupOld(extDir, filepath.Base(root))
+	return filepath.Join(root, entryFile), nil
+}
+
+// writeFile replaces one extension file when its content changed. A matching
+// file is left alone so a quiet launch does not touch app data.
+func writeFile(path, source string) error {
+	if data, err := os.ReadFile(path); err == nil && string(data) == source {
+		return nil
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".pis-bridge-*")
+	if err != nil {
+		return err
 	}
 	name := tmp.Name()
 	defer os.Remove(name)
 	if _, err := tmp.WriteString(source); err != nil {
 		tmp.Close()
-		return "", err
+		return err
 	}
 	if err := tmp.Close(); err != nil {
-		return "", err
+		return err
 	}
 	if err := os.Chmod(name, 0o600); err != nil {
-		return "", err
+		return err
 	}
-	if err := os.Rename(name, path); err != nil {
-		return "", err
-	}
-	cleanupOld(extDir, filepath.Base(path))
-	return path, nil
+	return os.Rename(name, path)
 }
 
+// cleanupOld removes earlier bridge versions. Only files and directories that
+// carry one of the bridge prefixes are touched.
 func cleanupOld(dir, keep string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, entry := range entries {
-		if entry.Name() == keep || entry.IsDir() {
+		name := entry.Name()
+		if name == keep {
 			continue
 		}
-		name := entry.Name()
-		if strings.HasSuffix(name, ".ts") &&
-			(strings.HasPrefix(name, extensionPrefix) || strings.HasPrefix(name, legacyExtensionPrefix)) {
+		if !strings.HasPrefix(name, extensionPrefix) && !strings.HasPrefix(name, legacyExtensionPrefix) {
+			continue
+		}
+		if entry.IsDir() {
+			_ = os.RemoveAll(filepath.Join(dir, name))
+			continue
+		}
+		if strings.HasSuffix(name, ".ts") {
 			_ = os.Remove(filepath.Join(dir, name))
 		}
 	}

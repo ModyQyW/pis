@@ -46,7 +46,65 @@ The dialog can copy the patch. You can send the patch to other tools or save it.
 
 The Reveal button opens the file with the default system application.
 
-### Revert a file
+## Stage and commit
+
+The Changes tab can compose a commit from part of the working tree.
+
+### Stage a file or hunk
+
+- Move the mouse over a file row and click the stage button. A staged file shows a blue dot and the button unstages it.
+- Click the file name to open the diff. The dialog lists the unstaged hunks with checkboxes.
+- Select one or more hunks, then click Stage selected. The hunks enter the index; the worktree is not changed.
+- Select Discard selected to remove the hunks from the worktree and the index. PiS asks for confirmation. This cannot be undone unless the lines are stored elsewhere.
+- A file with only staged changes shows a notice instead of hunk checkboxes. Unstage the file to edit its hunks.
+
+The hunk controls use `git apply`. A patch that does not apply exactly is rejected; PiS does not guess.
+
+### Commit
+
+Click Commit above the file list. The dialog has two modes:
+
+- Commit staged changes commits the real index.
+- Commit selected files builds a temporary index from HEAD plus the checked files. Staged or unstaged work you do not select stays where it is.
+
+Enter a message, choose the files if needed, and click Commit. The dialog shows the new commit hash. If nothing is staged, the staged mode is disabled.
+
+PiS does not record which lines the agent wrote. Select the hunks yourself when a commit must contain only part of the agent's work.
+
+## Review a change
+
+Click Review in the Changes toolbar, or open Source control and click Review diff on a pull request.
+
+The review dialog chooses the target:
+
+- Working tree: all tracked changes against HEAD, plus new files.
+- One commit: a SHA, branch, or tag. HEAD reviews the latest commit.
+- Changes since a branch: the commits after the base branch, up to HEAD.
+
+A pull request review uses the diff that `gh` or `glab` prints for that request.
+
+While review mode is on, the session reads code and reports findings. It cannot edit files. A finding names a path, a line, a severity, a title, and a body. The run ends with a verdict: approve, comment, or request changes. PiS shows the findings and the verdict in the transcript, then turns review mode off so you can act on the result.
+
+A large diff is cut at a line boundary and marked truncated. Review the cut scope before you treat the verdict as complete. PiS does not post the findings to the forge.
+
+## Source control
+
+Click Pull requests in the Changes toolbar. The dialog uses the signed-in `gh` or `glab` CLI. PiS stores no token and reads no credential file.
+
+The dialog lists pull or merge requests or issues with their state. Select an item to see its title, number, author, branches, body, and checks. A pull request also shows its diff actions.
+
+Available actions:
+
+- Open: open the item in the browser.
+- Check out: check out the PR/MR branch in the workspace.
+- Review diff: start a review of the PR/MR diff in the current chat.
+- New pull request: create a PR/MR with a title, body, base branch, and draft state.
+- Edit: change the title or body of the selected PR/MR.
+- Refresh: read the list and checks again.
+
+The dialog reads 30 items. Use the CLI for a larger list, labels, assignees, comments, or CI reruns.
+
+## Revert a file
 
 Move the mouse over a file row, then click the revert button on the right.
 
@@ -91,16 +149,18 @@ The plan comes from pi todo state. PiS reads it and does not change it.
 
 ## Agents
 
-The Agents tab shows subagent activity.
+The Agents tab opens named agent runs. A run is a child pi session with its own instructions, tools, and model. It can work in parallel with the current chat and with other runs.
 
-Each row shows:
+The dialog has two views:
 
-- The subagent name or description.
-- The agent type.
-- The status: running, complete, or error.
-- A result excerpt.
+- Runs: start a run, select one, read its output, steer it, or stop it.
+- Definitions: create or edit a name, instructions, tool list, model, thinking level, and enabled state.
 
-Subagent activity comes from pi tool calls and results. PiS does not start its own subagents.
+A run can start its own agents through the `pis_agent` bridge tool. Child sessions have approvals off because they have no approval dialog. Start them only on work you trust.
+
+The tab also lists subagent tool calls from pi and other extensions. The older Agents tab cards and the named runs share this surface.
+
+See [Agents](/guide/agents) for the full workflow.
 
 ## Refresh timing
 
@@ -115,6 +175,7 @@ Git commands run on this computer. The first read can be slow in a large reposit
 
 ## Next
 
+- [Agents](/guide/agents): run named child agents.
 - [Trust, approvals, and plan mode](/guide/approvals): control change permissions.
 - [Worktrees](/guide/worktrees): work in parallel directories.
 - [Troubleshooting](/reference/troubleshooting): solve Git and file problems.

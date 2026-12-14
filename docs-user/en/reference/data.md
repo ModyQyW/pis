@@ -21,6 +21,10 @@ Contents:
 | `settings.json` | Theme, palette, language, font size, notifications, approvals, trust, recent projects. See the table below |
 | `window-state.json` | Window position and size |
 | `extensions/` | Built-in bridge extension |
+| `agents.json` | Named agent definitions |
+| `memory.jsonl` | Local memory notes, plaintext |
+| `usage.jsonl` | Settled run costs for the today summary |
+| `permission-grants.jsonl` | Saved Always allow grants |
 
 If PiS cannot read or parse `settings.json`, it uses defaults and reports the problem in Diagnostics. Before the next save, it renames the original file to `settings.json.corrupt-<timestamp>`.
 
@@ -52,6 +56,8 @@ PiS reads session files for first paint and the session list. pi remains the sou
 
 PiS does not modify pi session content, credentials, models, or extension configuration. When you delete a session, PiS moves the session file to the system Trash.
 
+Named agent runs are normal pi sessions in this folder. PiS keeps only their live status and output in memory, then reads the session file when it needs the last output.
+
 ## Settings file
 
 Main fields in `settings.json`:
@@ -71,6 +77,10 @@ Main fields in `settings.json`:
 | `recents` | Recent projects |
 | `lastWorkspace` | Last project |
 | `piPath` | Manual pi path |
+| `roles` | Model and fallback chain for each role |
+| `presets` | Saved model picker presets |
+| `spendCap` | Per-run cost cap in USD; zero disables |
+| `memoryEnabled` | Whether local memory enters new sessions |
 
 PiS uses a schema version. It migrates old settings at load time. If an old file has no `sendOnEnter`, PiS keeps Enter as the send key. If it has no `palette`, PiS uses `amber`.
 

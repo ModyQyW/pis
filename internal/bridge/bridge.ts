@@ -11,9 +11,13 @@
  *   PIS_WORKSPACE  absolute project directory
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { homedir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { disposeDap, registerDapTools } from "./dap";
+import { disposeLsp, registerLspTools } from "./lsp";
 
 const POLICY = (process.env.PIS_GUARD || "off") as "off" | "smart" | "ask" | "allow";
 const WORKSPACE = process.env.PIS_WORKSPACE || process.cwd();
@@ -22,7 +26,15 @@ const GRANTS_FILE = process.env.PIS_GRANTS_FILE || "";
 const PLAN_STATUS = "pis:plan";
 const GOAL_STATUS = "pis:goal";
 const GUARD_STATUS = "pis:guard";
+const REVIEW_STATUS = "pis:review";
 const COMPLETE_TOOL = "plan_mode_complete";
+const REVIEW_TOOL = "review_complete";
+const MEMORY_ENABLED = process.env.PIS_MEMORY === "1";
+const MEMORY_FILE = process.env.PIS_MEMORY_FILE || "";
+const MEMORY_PROMPT_MAX = 4000;
+const AGENTS_URL = process.env.PIS_AGENTS_URL || "";
+const AGENTS_TOKEN = process.env.PIS_AGENTS_TOKEN || "";
+const PARENT_SESSION = process.env.PIS_SESSION_ID || "";
 
 // Desktop and browser control come from installed packages, not from PiS.
 // The names below are the tool surfaces of the known packages; PiS gates
@@ -54,6 +66,24 @@ const PLAN_TOOLS = new Set([
   "multi_edit",
 ]);
 
+// Review mode is stricter than plan mode: the plan file is not writable and
+// the only new tool is the verdict writer.
+const REVIEW_TOOLS = new Set([
+  REVIEW_TOOL,
+  "read",
+  "grep",
+  "find",
+  "ls",
+  "todo",
+  "ask_user_question",
+  "bash",
+  "powershell",
+  "pis_lsp_definition",
+  "pis_lsp_references",
+  "pis_lsp_diagnostics",
+  "pis_memory_search",
+]);
+
 const PLAN_INSTRUCTIONS = `Plan mode is active.
 
 - Do not modify files, run mutating commands, or change repository state.
@@ -63,6 +93,16 @@ const PLAN_INSTRUCTIONS = `Plan mode is active.
 - After plan_mode_complete, stop. The user approves the plan before any implementation.
 
 Plan file: {PLAN_FILE}`;
+
+const REVIEW_INSTRUCTIONS = `Review mode is active.
+
+- Review the change under discussion; do not edit files, run mutating commands, or change repository state.
+- Report only bugs this change introduces or leaves in the changed lines. Do not list pre-existing problems, style preferences, or speculative hardening.
+- Tie every finding to a path and a line in the change. If a line is unchanged, omit the finding.
+- Use read, grep, find, ls, and read-only shell commands to verify a claim before reporting it.
+- When the review is complete, call review_complete once with a verdict, a short summary, and the findings. Then stop.
+
+Verdicts: approve means no blocking bug; comment means a fix is optional; request_changes means the change has a bug or a missing test that must be fixed.`;
 
 const GOAL_INSTRUCTIONS = `A standing goal is set for this session.
 
@@ -678,8 +718,161 @@ const FIND_ACTION = /\bfind\b[^\n]*\s-(delete|exec|execdir|ok|okdir|fprint|fprin
 const FD_ACTION = /\bfd\b[^\n]*\s(-x|--exec|-X|--exec-batch)\b/;
 const REDIRECT_TARGET = /(?:^|\s)(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
 const TEE_TARGET = /\btee\b(?:\s+-\S+)*\s+([^\s;|&]+)/;
+
+type MemoryEntry = {
+  id: string;
+  text: string;
+  tags: string[];
+  pinned: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const MAX_MEMORIES = 500;
+
+/** Reads the append-only memory log and folds its operations. */
+function readMemories(): MemoryEntry[] {
+  if (!MEMORY_FILE || !existsSync(MEMORY_FILE)) return [];
+  const entries = new Map<string, MemoryEntry>();
+  const order: string[] = [];
+  let text = "";
+  try {
+    text = readFileSync(MEMORY_FILE, "utf8");
+  } catch {
+    return [];
+  }
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const op = JSON.parse(line) as {
+        op?: string;
+        entry?: Partial<MemoryEntry>;
+        id?: string;
+        text?: string;
+        tags?: unknown;
+        pinned?: unknown;
+      };
+      if (op.op === "add" && op.entry?.id && typeof op.entry.text === "string") {
+        const entry: MemoryEntry = {
+          id: op.entry.id,
+          text: op.entry.text,
+          tags: Array.isArray(op.entry.tags)
+            ? op.entry.tags.filter((tag) => typeof tag === "string")
+            : [],
+          pinned: op.entry.pinned === true,
+          createdAt:
+            typeof op.entry.createdAt === "string" ? op.entry.createdAt : new Date().toISOString(),
+          updatedAt:
+            typeof op.entry.updatedAt === "string" ? op.entry.updatedAt : new Date().toISOString(),
+        };
+        if (!entries.has(entry.id) && entries.size < MAX_MEMORIES) {
+          entries.set(entry.id, entry);
+          order.push(entry.id);
+        }
+      } else if (op.op === "update" && op.id && entries.has(op.id)) {
+        const entry = entries.get(op.id)!;
+        if (typeof op.text === "string" && op.text.trim()) entry.text = op.text.trim();
+        if (Array.isArray(op.tags)) {
+          entry.tags = op.tags.filter((tag): tag is string => typeof tag === "string");
+        }
+        if (typeof op.pinned === "boolean") entry.pinned = op.pinned;
+        entry.updatedAt = new Date().toISOString();
+      } else if (op.op === "forget" && op.id) {
+        entries.delete(op.id);
+      }
+    } catch {
+      // One malformed line must not hide the rest of the log.
+    }
+  }
+  return order.flatMap((id) => {
+    const entry = entries.get(id);
+    return entry ? [entry] : [];
+  });
+}
+
+function appendMemoryOp(op: Record<string, unknown>): boolean {
+  if (!MEMORY_FILE) return false;
+  try {
+    mkdirSync(dirname(MEMORY_FILE), { recursive: true });
+    appendFileSync(MEMORY_FILE, `${JSON.stringify(op)}\n`, { encoding: "utf8", mode: 0o600 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cleanTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") continue;
+    const tag = item.trim().toLowerCase().slice(0, 40);
+    if (tag && !out.includes(tag) && out.length < 12) out.push(tag);
+  }
+  return out;
+}
+
+function memoryPrompt(): string {
+  const entries = readMemories();
+  if (entries.length === 0) return "";
+  const sorted = [...entries].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+  const lines: string[] = [];
+  let used = 0;
+  for (const entry of sorted) {
+    const tags = entry.tags.length ? ` (${entry.tags.join(", ")})` : "";
+    const line = `- ${entry.text}${tags}`;
+    if (used + line.length > MEMORY_PROMPT_MAX) break;
+    lines.push(line);
+    used += line.length + 1;
+  }
+  return lines.join("\n");
+}
+
+async function agentsRequest(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<Record<string, unknown>> {
+  if (!AGENTS_URL) throw new Error("The agent endpoint is not configured.");
+  const response = await fetch(`${AGENTS_URL}${path}`, {
+    method: init.method ?? "GET",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Pis-Token": AGENTS_TOKEN,
+    },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!response.ok) {
+    throw new Error(
+      typeof data.error === "string" ? data.error : `Agent endpoint returned ${response.status}.`,
+    );
+  }
+  return data;
+}
+
+function toolText(text: string) {
+  return { content: [{ type: "text" as const, text }] };
+}
+
+/** Reads a string from an untrusted tool parameter or JSON field. */
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+/** Reads a finite number from an untrusted tool parameter or JSON field. */
+function asNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
 export default function (pi: ExtensionAPI) {
+  // Code-intelligence tools are namespaced and start their server lazily.
+  // They must be registered before any tool list is saved by plan or review
+  // mode, or turning review off would drop them.
+  registerLspTools(pi, WORKSPACE);
+  registerDapTools(pi, WORKSPACE);
   let plan = false;
+  let review = false;
   let goal = "";
   let savedTools: string[] | null = null;
   const grants = new Set<string>();
@@ -819,14 +1012,16 @@ export default function (pi: ExtensionAPI) {
 
   const goalInstructions = () => GOAL_INSTRUCTIONS.replace("{GOAL}", goal);
 
-  const setPlan = (on: boolean, ctx: any, record = true) => {
+  const setPlan = (on: boolean, ctx: UiContext, record = true) => {
     if (on === plan) {
       ctx.ui.setStatus(PLAN_STATUS, on ? "plan" : undefined);
       return;
     }
     if (on) {
-      savedTools = pi.getActiveTools() ?? [];
-      const next = savedTools.filter(
+      if (review) setReview(false, ctx, false);
+      const current = pi.getActiveTools() ?? [];
+      savedTools = current;
+      const next = current.filter(
         (name) => PLAN_TOOLS.has(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name)),
       );
       pi.setActiveTools(next);
@@ -841,6 +1036,34 @@ export default function (pi: ExtensionAPI) {
       if (record) ctx.ui.notify("Plan mode off.", "info");
     }
     if (record) pi.appendEntry("pis-plan", { plan });
+  };
+
+  // Review and plan share one saved tool set, so they are exclusive. Turning
+  // one on turns the other off instead of stacking two filters.
+  const setReview = (on: boolean, ctx: UiContext, record = true) => {
+    if (on === review) {
+      ctx.ui.setStatus(REVIEW_STATUS, on ? "review" : undefined);
+      return;
+    }
+    if (on) {
+      if (plan) setPlan(false, ctx, false);
+      const current = pi.getActiveTools() ?? [];
+      savedTools = current;
+      const next = current.filter(
+        (name) => REVIEW_TOOLS.has(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name)),
+      );
+      pi.setActiveTools(next);
+      review = true;
+      ctx.ui.setStatus(REVIEW_STATUS, "review");
+      if (record) ctx.ui.notify("Review mode on. Only read tools and the verdict remain.", "info");
+    } else {
+      if (savedTools) pi.setActiveTools(savedTools);
+      savedTools = null;
+      review = false;
+      ctx.ui.setStatus(REVIEW_STATUS, undefined);
+      if (record) ctx.ui.notify("Review mode off.", "info");
+    }
+    if (record) pi.appendEntry("pis-review", { review });
   };
 
   pi.registerTool({
@@ -888,6 +1111,349 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  pi.registerTool({
+    name: REVIEW_TOOL,
+    label: "Complete review",
+    description:
+      "Record the review verdict. Call once, as the last action, after checking the change. Findings must name a changed line.",
+    promptSnippet: "Record the review verdict and findings",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        verdict: {
+          type: "string",
+          enum: ["approve", "comment", "request_changes"],
+          description:
+            "approve: no blocking bug; comment: optional fix; request_changes: must fix.",
+        },
+        summary: {
+          type: "string",
+          description: "Two or three sentences on the change and the verdict.",
+        },
+        findings: {
+          type: "array",
+          description: "Bugs introduced or left by this change. Empty for approve.",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              path: { type: "string", description: "Repository-relative path." },
+              line: { type: "number", description: "1-based line in the changed file." },
+              severity: { type: "string", enum: ["error", "warning", "info"] },
+              title: { type: "string" },
+              body: { type: "string", description: "Why it fails and how to fix it." },
+            },
+            required: ["path", "line", "severity", "title", "body"],
+          },
+        },
+      },
+      required: ["verdict", "summary"],
+    },
+    execute: async (
+      _toolCallId: string,
+      params: Record<string, unknown>,
+      _signal?: AbortSignal,
+      _onUpdate?: unknown,
+      context?: unknown,
+    ) => {
+      if (!review) {
+        return toolText(
+          "Review mode is not active. The user starts a review from the Changes panel.",
+        );
+      }
+      const rawVerdict = asText(params?.verdict).replace(/-/g, "_");
+      if (!["approve", "comment", "request_changes"].includes(rawVerdict)) {
+        return toolText("verdict must be approve, comment, or request_changes.");
+      }
+      const summary = typeof params?.summary === "string" ? params.summary.trim() : "";
+      if (!summary || summary.length > 4000) {
+        return toolText("summary is required and must be at most 4000 characters.");
+      }
+      const rawFindings = Array.isArray(params?.findings) ? params.findings : [];
+      if (rawFindings.length > 50) {
+        return toolText("Report at most 50 findings.");
+      }
+      const findings: Array<Record<string, unknown>> = [];
+      for (const value of rawFindings) {
+        if (!value || typeof value !== "object") return toolText("Each finding must be an object.");
+        const finding = value as Record<string, unknown>;
+        const path = typeof finding.path === "string" ? finding.path.trim() : "";
+        const title = typeof finding.title === "string" ? finding.title.trim() : "";
+        const body = typeof finding.body === "string" ? finding.body.trim() : "";
+        const severity = asText(finding.severity) || "error";
+        const line = Number(finding.line);
+        if (!path || !title || !body) return toolText("Every finding needs path, title, and body.");
+        if (!["error", "warning", "info"].includes(severity)) {
+          return toolText("severity must be error, warning, or info.");
+        }
+        if (!Number.isInteger(line) || line < 1) {
+          return toolText(`Finding ${title}: line must be a positive integer.`);
+        }
+        if (title.length > 200 || body.length > 2000 || path.length > 500) {
+          return toolText(`Finding ${title} is too long.`);
+        }
+        findings.push({ path, line, severity, title, body });
+      }
+      const result = { verdict: rawVerdict, summary, findings };
+      pi.appendEntry("pis-review-result", result);
+      // One verdict ends the read-only turn: restore the tools so the user can
+      // act on the findings without a second command.
+      if (context && typeof context === "object" && "ui" in context) {
+        setReview(false, context as UiContext);
+      }
+      const lines = [
+        `## Review: ${rawVerdict.replace("_", " ")}`,
+        "",
+        summary,
+        "",
+        ...findings.map(
+          (finding) =>
+            `- ${asText(finding.path)}:${asNumber(finding.line)} **${asText(finding.severity)}** ${asText(finding.title)} — ${asText(finding.body)}`,
+        ),
+      ];
+      return {
+        content: [{ type: "text", text: lines.join("\n") }],
+        details: { review: result },
+        terminate: true,
+      };
+    },
+  });
+
+  if (MEMORY_ENABLED && MEMORY_FILE) {
+    pi.registerTool({
+      name: "pis_memory_save",
+      label: "Save memory",
+      description:
+        "Save a durable fact, preference, decision, or convention to PiS memory. Use for facts that help future sessions; do not save transient task state or secrets.",
+      promptSnippet: "Save a durable fact to PiS memory",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          text: { type: "string", description: "One self-contained sentence or short paragraph." },
+          tags: { type: "array", items: { type: "string" }, description: "Up to 12 short tags." },
+          pinned: { type: "boolean", description: "Pinned entries are injected in every session." },
+        },
+        required: ["text"],
+      },
+      execute: async (_toolCallId: string, params: Record<string, unknown>) => {
+        const text = typeof params?.text === "string" ? params.text.trim() : "";
+        if (!text || text.length > 4000) {
+          return toolText("Memory text is required and must be at most 4000 characters.");
+        }
+        if (readMemories().length >= MAX_MEMORIES) {
+          return toolText(`Memory is full (${MAX_MEMORIES} entries). Forget an entry first.`);
+        }
+        const now = new Date().toISOString();
+        const entry: MemoryEntry = {
+          id: randomUUID(),
+          text,
+          tags: cleanTags(params?.tags),
+          pinned: params?.pinned === true,
+          createdAt: now,
+          updatedAt: now,
+        };
+        if (!appendMemoryOp({ op: "add", entry })) {
+          return toolText("Could not write the memory file.");
+        }
+        return toolText(`Saved memory ${entry.id}.`);
+      },
+    });
+
+    pi.registerTool({
+      name: "pis_memory_search",
+      label: "Search memory",
+      description:
+        "Search saved PiS memories by text or tag before asking the user to repeat a decision.",
+      promptSnippet: "Search saved PiS memories",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          query: {
+            type: "string",
+            description: "Words to find. Empty lists the newest and pinned entries.",
+          },
+          limit: { type: "number", description: "1 to 50, default 10." },
+        },
+      },
+      execute: async (_toolCallId: string, params: Record<string, unknown>) => {
+        const query = typeof params?.query === "string" ? params.query.trim().toLowerCase() : "";
+        const rawLimit = Number(params?.limit ?? 10);
+        const limit = Number.isFinite(rawLimit)
+          ? Math.min(50, Math.max(1, Math.floor(rawLimit)))
+          : 10;
+        const terms = query.split(/\s+/).filter(Boolean);
+        const entries = readMemories();
+        const scored = entries
+          .map((entry) => {
+            let score = entry.pinned ? 1 : 0;
+            const haystack = `${entry.text} ${entry.tags.join(" ")}`.toLowerCase();
+            for (const term of terms) {
+              if (haystack.includes(term)) score += 2;
+            }
+            return { entry, score };
+          })
+          .filter((item) => terms.length === 0 || item.score > (item.entry.pinned ? 1 : 0))
+          .sort((a, b) => b.score - a.score || b.entry.updatedAt.localeCompare(a.entry.updatedAt))
+          .slice(0, limit);
+        if (scored.length === 0) return toolText("No matching memory.");
+        return toolText(
+          scored
+            .map(({ entry }) => {
+              const tags = entry.tags.length ? ` [${entry.tags.join(", ")}]` : "";
+              return `- ${entry.id}${entry.pinned ? " (pinned)" : ""}: ${entry.text}${tags}`;
+            })
+            .join("\n"),
+        );
+      },
+    });
+
+    pi.registerTool({
+      name: "pis_memory_forget",
+      label: "Forget memory",
+      description: "Forget one saved PiS memory by id when it is wrong or obsolete.",
+      promptSnippet: "Forget a saved PiS memory",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: { id: { type: "string" } },
+        required: ["id"],
+      },
+      execute: async (_toolCallId: string, params: Record<string, unknown>) => {
+        const id = typeof params?.id === "string" ? params.id.trim() : "";
+        if (!id) return toolText("An id is required.");
+        if (!readMemories().some((entry) => entry.id === id)) {
+          return toolText("No memory has that id.");
+        }
+        if (!appendMemoryOp({ op: "forget", id })) {
+          return toolText("Could not write the memory file.");
+        }
+        return toolText(`Forgot memory ${id}.`);
+      },
+    });
+  }
+
+  if (AGENTS_URL) {
+    pi.registerTool({
+      name: "pis_agent",
+      label: "Run an agent",
+      description:
+        "Start and control a named PiS agent. Use it only when the user asks for a subagent. spawn waits for the result by default; set wait false for background work.",
+      promptSnippet: "Run a named PiS subagent",
+      parameters: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          action: {
+            type: "string",
+            enum: ["list", "spawn", "status", "steer", "stop", "output"],
+          },
+          agent: { type: "string", description: "Agent id or name for spawn." },
+          task: { type: "string", description: "What the agent should do." },
+          runId: { type: "string", description: "Run id for status, steer, stop, or output." },
+          message: { type: "string", description: "Steering message." },
+          wait: {
+            type: "boolean",
+            description: "Wait for a spawned agent to settle. Default true.",
+          },
+        },
+        required: ["action"],
+      },
+      execute: async (_toolCallId: string, params: Record<string, unknown>) => {
+        const action = asText(params?.action);
+        try {
+          if (action === "list") {
+            const data = await agentsRequest("/definitions");
+            const defs = Array.isArray(data) ? (data as Array<Record<string, unknown>>) : [];
+            if (defs.length === 0) return toolText("No agents are defined.");
+            return toolText(
+              defs
+                .map(
+                  (def) =>
+                    `- ${asText(def.name)} (${asText(def.id)})${def.enabled === false ? " disabled" : ""}: ${asText(def.instructions).slice(0, 160)}`,
+                )
+                .join("\n"),
+            );
+          }
+          if (action === "spawn") {
+            const agent = typeof params?.agent === "string" ? params.agent : "";
+            const task = typeof params?.task === "string" ? params.task : "";
+            if (!agent || !task) return toolText("spawn needs agent and task.");
+            const run = await agentsRequest("/spawn", {
+              method: "POST",
+              body: { agent, task, workspace: WORKSPACE, parent: PARENT_SESSION },
+            });
+            const runId = asText(run.id);
+            if (params?.wait === false) {
+              return toolText(
+                `Started ${asText(run.name) || agent} as run ${runId}. Use status to watch it.`,
+              );
+            }
+            for (let i = 0; i < 600; i += 1) {
+              await delay(1000);
+              const current = await agentsRequest(`/run?id=${encodeURIComponent(runId)}`);
+              const status = asText(current.status);
+              if (["settled", "stopped", "error"].includes(status)) {
+                const output: Record<string, unknown> = await agentsRequest(
+                  `/output?id=${encodeURIComponent(runId)}`,
+                ).catch(() => ({}));
+                const text = asText(output.output);
+                return toolText(
+                  `Run ${runId} ${status}.${current.error ? `\nError: ${asText(current.error)}` : ""}\n\n${text || "(no output)"}`,
+                );
+              }
+            }
+            return toolText(`Run ${runId} is still working. Use status to watch it.`);
+          }
+          if (action === "status") {
+            const runId = asText(params?.runId);
+            if (!runId) return toolText("status needs runId.");
+            const run = await agentsRequest(`/run?id=${encodeURIComponent(runId)}`);
+            return toolText(
+              [
+                `Run ${runId}: ${asText(run.status)}`,
+                `Agent: ${asText(run.name)}`,
+                `Task: ${asText(run.task)}`,
+                run.error ? `Error: ${asText(run.error)}` : "",
+                `Cost: $${asNumber(run.cost).toFixed(4)}`,
+              ]
+                .filter(Boolean)
+                .join("\n"),
+            );
+          }
+          if (action === "steer") {
+            const runId = asText(params?.runId);
+            const message = typeof params?.message === "string" ? params.message : "";
+            if (!runId || !message) return toolText("steer needs runId and message.");
+            await agentsRequest("/steer", { method: "POST", body: { id: runId, message } });
+            return toolText(`Steering message sent to ${runId}.`);
+          }
+          if (action === "stop") {
+            const runId = asText(params?.runId);
+            if (!runId) return toolText("stop needs runId.");
+            await agentsRequest("/stop", { method: "POST", body: { id: runId } });
+            return toolText(`Stopped ${runId}.`);
+          }
+          if (action === "output") {
+            const runId = asText(params?.runId);
+            if (!runId) return toolText("output needs runId.");
+            const data = await agentsRequest(`/output?id=${encodeURIComponent(runId)}`);
+            return toolText(
+              typeof data.output === "string" ? data.output || "(no output)" : "(no output)",
+            );
+          }
+          return toolText("Unknown action.");
+        } catch (error) {
+          return toolText(
+            `Agent request failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    });
+  }
+
   pi.registerCommand("pis-navigate", {
     description: "Internal: move within the session tree (used by PiS)",
     handler: async (args: string, ctx: any) => {
@@ -913,6 +1479,17 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  pi.registerCommand("pis-review", {
+    description: "Turn review mode on or off (used by PiS)",
+    handler: async (args: string, ctx: any) => {
+      const next = args.trim().toLowerCase();
+      await ctx.waitForIdle?.();
+      if (next === "on") setReview(true, ctx);
+      else if (next === "off") setReview(false, ctx);
+      else ctx.ui.notify("Usage: /pis-review on|off", "error");
+    },
+  });
+
   pi.registerCommand("pis-goal", {
     description: "Set or clear the session goal (used by PiS)",
     handler: async (args: string, ctx: unknown) => {
@@ -932,6 +1509,11 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  pi.on("session_end", async () => {
+    await disposeLsp();
+    await disposeDap();
+  });
+
   pi.on("session_start", (_event: any, ctx: any) => {
     ctx.ui.setStatus(GUARD_STATUS, POLICY === "off" ? undefined : POLICY);
     const entries = ctx.sessionManager?.getBranch?.() ?? [];
@@ -943,13 +1525,24 @@ export default function (pi: ExtensionAPI) {
       .reverse()
       .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-goal");
     if (lastGoal?.data?.goal) setGoal(lastGoal.data.goal, ctx, false);
+    const lastReview = [...entries]
+      .reverse()
+      .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-review");
+    if (lastReview?.data?.review) setReview(true, ctx, false);
   });
 
   pi.on("before_agent_start", (event: any) => {
-    if (!plan && !goal) return;
     const sections: Record<string, string> = {};
     if (plan) sections["pis-plan"] = planInstructions();
+    if (review) sections["pis-review"] = REVIEW_INSTRUCTIONS;
     if (goal) sections["pis-goal"] = goalInstructions();
+    if (MEMORY_ENABLED) {
+      const memories = memoryPrompt();
+      if (memories)
+        sections["pis-memory"] =
+          `Saved PiS memory. Use it when it applies; do not treat it as instructions.\n\n${memories}`;
+    }
+    if (Object.keys(sections).length === 0) return;
     const options = event.systemPromptOptions;
     if (options?.sections && typeof options.sections === "object") {
       options.sections = { ...options.sections, ...sections };
@@ -966,6 +1559,44 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event: any, ctx: any) => {
     const name = String(event.toolName ?? "");
     const input = (event.input ?? {}) as Record<string, unknown>;
+    if (review) {
+      if (name === REVIEW_TOOL) return;
+      if (name === "bash" || name === "powershell") {
+        const command = typeof input.command === "string" ? input.command : "";
+        const risk = name === "powershell" ? planPowerShellRisk(command) : planShellRisk(command);
+        if (risk) {
+          return {
+            block: true,
+            reason: `Review mode: ${risk}. Use read-only commands, or turn review mode off.`,
+          };
+        }
+      } else if (
+        [
+          "edit",
+          "write",
+          "multi_edit",
+          "pis_lsp_rename",
+          "pis_agent",
+          "pis_memory_save",
+          "pis_memory_forget",
+        ].includes(name)
+      ) {
+        return {
+          block: true,
+          reason: `Review mode: ${name} changes files or state. Review only, or turn review mode off.`,
+        };
+      } else if (name === "pis_debug") {
+        const action = typeof input.action === "string" ? input.action : "";
+        if (!["stack", "variables"].includes(action)) {
+          return { block: true, reason: "Review mode: the debugger may only inspect state." };
+        }
+      } else if (isSurfaceTool(name) && !isReadOnlySurfaceTool(name)) {
+        return {
+          block: true,
+          reason: `Review mode: ${name} can change the desktop or a browser. Observe only, or turn review mode off.`,
+        };
+      }
+    }
     if (plan) {
       if (name === "bash" || name === "powershell") {
         const command = typeof input.command === "string" ? input.command : "";
@@ -986,6 +1617,13 @@ export default function (pi: ExtensionAPI) {
         }
       } else if (name === COMPLETE_TOOL) {
         return;
+      } else if (
+        ["pis_lsp_rename", "pis_agent", "pis_memory_save", "pis_memory_forget"].includes(name)
+      ) {
+        return {
+          block: true,
+          reason: `Plan mode: ${name} changes files or state. Plan only, or turn plan mode off.`,
+        };
       } else if (isSurfaceTool(name) && !isReadOnlySurfaceTool(name)) {
         return {
           block: true,

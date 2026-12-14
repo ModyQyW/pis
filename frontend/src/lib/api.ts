@@ -2,7 +2,10 @@ import { isMyGo } from "mygo-runtime";
 
 import {
   Agent,
+  Agents,
   Auth,
+  Forge,
+  Memory,
   PiConfig,
   Desktop,
   Files,
@@ -12,6 +15,16 @@ import {
   events,
   type AddRequest,
   type AvailableModel,
+  type Check as ForgeCheck,
+  type CommitRequest,
+  type CreateRequest as ForgeCreateRequest,
+  type Definition as AgentDefinition,
+  type Item as ForgeItem,
+  type MemoryEntry,
+  type ReviewDiff,
+  type Run as AgentRun,
+  type Tool as ForgeTool,
+  type UsageToday,
   type Bootstrap,
   type Diagnostics,
   type Event,
@@ -393,6 +406,49 @@ export const api = {
     if (!insideShell) return;
     await Git.revert(workspace, path);
   },
+  async gitUnstagedDiff(workspace: string, path: string): Promise<string> {
+    if (!insideShell) return (await loadMock()).mockDiff(path);
+    return Git.unstagedDiff(workspace, path);
+  },
+  async gitStage(workspace: string, paths: string[]): Promise<void> {
+    if (!insideShell) return;
+    await Git.stage(workspace, paths);
+  },
+  async gitUnstage(workspace: string, paths: string[]): Promise<void> {
+    if (!insideShell) return;
+    await Git.unstage(workspace, paths);
+  },
+  async gitStagePatch(workspace: string, patch: string): Promise<void> {
+    if (!insideShell) return;
+    await Git.stagePatch(workspace, patch);
+  },
+  async gitDiscardPatch(workspace: string, patch: string): Promise<void> {
+    if (!insideShell) return;
+    await Git.discardPatch(workspace, patch);
+  },
+  async gitReviewDiff(
+    workspace: string,
+    kind: string,
+    value: string,
+    head: string,
+  ): Promise<ReviewDiff> {
+    if (!insideShell) {
+      return {
+        label: "Working tree",
+        diff: (await loadMock()).mockDiff("src/cache/watch.ts"),
+        truncated: false,
+        files: 1,
+      };
+    }
+    return Git.reviewDiff(workspace, kind, value, head);
+  },
+  async gitCommit(
+    workspace: string,
+    req: CommitRequest,
+  ): Promise<{ hash: string; summary: string }> {
+    if (!insideShell) return { hash: "0000000", summary: "Mock commit" };
+    return Git.commit(workspace, req);
+  },
   async worktrees(workspace: string): Promise<Worktree[]> {
     if (!insideShell) {
       return [
@@ -454,6 +510,186 @@ export const api = {
         .map((path) => ({ path, name: path.split("/").pop() ?? path }));
     }
     return Files.search(workspace, query, limit);
+  },
+  async applyRole(id: string, role: string): Promise<Model> {
+    if (!insideShell && MOCK) return (await loadMock()).mockModels()[0]!;
+    return Agent.applyRole(id, role);
+  },
+  async todayUsage(): Promise<UsageToday> {
+    if (!insideShell) {
+      return { date: new Date().toISOString().slice(0, 10), cost: 1.23, tokens: 42000, runs: 3 };
+    }
+    return Agent.todayUsage();
+  },
+  async forgeDetect(workspace: string): Promise<ForgeTool[]> {
+    if (!insideShell) {
+      return [
+        { name: "gh", path: "/opt/homebrew/bin/gh", version: "gh 2.83.0", authenticated: true },
+      ];
+    }
+    return Forge.detect(workspace);
+  },
+  async forgeList(
+    workspace: string,
+    tool: string,
+    kind: string,
+    state: string,
+    limit = 20,
+  ): Promise<ForgeItem[]> {
+    if (!insideShell) return mockForgeItems(kind).slice(0, limit);
+    return Forge.list(workspace, tool, kind, state, limit);
+  },
+  async forgeView(
+    workspace: string,
+    tool: string,
+    kind: string,
+    number: number,
+  ): Promise<ForgeItem> {
+    if (!insideShell) {
+      return (
+        mockForgeItems(kind).find((item) => item.number === number) ?? mockForgeItems(kind)[0]!
+      );
+    }
+    return Forge.view(workspace, tool, kind, number);
+  },
+  async forgeChecks(workspace: string, tool: string, number: number): Promise<ForgeCheck[]> {
+    if (!insideShell) {
+      return [
+        { name: "check", state: "SUCCESS", description: "mock" },
+        { name: "web", state: "IN_PROGRESS" },
+      ];
+    }
+    return Forge.checks(workspace, tool, number);
+  },
+  async forgeDiff(workspace: string, tool: string, number: number): Promise<string> {
+    if (!insideShell) return (await loadMock()).mockDiff("src/cache/watch.ts");
+    return Forge.diff(workspace, tool, number);
+  },
+  async forgeCheckout(workspace: string, tool: string, number: number): Promise<void> {
+    if (!insideShell) return;
+    await Forge.checkout(workspace, tool, number);
+  },
+  async forgeCreate(workspace: string, tool: string, req: ForgeCreateRequest): Promise<ForgeItem> {
+    if (!insideShell) {
+      return {
+        kind: "pr",
+        number: 99,
+        title: req.title,
+        state: "OPEN",
+        body: req.body,
+        base: req.base,
+        branch: req.head,
+        draft: req.draft,
+      };
+    }
+    return Forge.create(workspace, tool, req);
+  },
+  async forgeUpdate(
+    workspace: string,
+    tool: string,
+    number: number,
+    title: string | null,
+    body: string | null,
+  ): Promise<void> {
+    if (!insideShell) return;
+    await Forge.update(workspace, tool, number, title, body);
+  },
+  async memoryList(): Promise<MemoryEntry[]> {
+    if (!insideShell) return mockMemories();
+    return Memory.list();
+  },
+  async memoryAdd(
+    text: string,
+    tags: string[],
+    pinned: boolean,
+    source = "user",
+  ): Promise<MemoryEntry> {
+    if (!insideShell) {
+      return {
+        id: `mock-${Date.now()}`,
+        text,
+        tags,
+        pinned,
+        source,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return Memory.add(text, tags, pinned, source);
+  },
+  async memoryUpdate(
+    id: string,
+    text: string,
+    tags: string[],
+    pinned: boolean | null,
+  ): Promise<MemoryEntry> {
+    if (!insideShell) {
+      return {
+        id,
+        text,
+        tags,
+        pinned: pinned ?? false,
+        source: "user",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+    return Memory.update(id, text, tags, pinned);
+  },
+  async memoryForget(id: string): Promise<void> {
+    if (!insideShell) return;
+    await Memory.forget(id);
+  },
+  async agentDefinitions(): Promise<AgentDefinition[]> {
+    if (!insideShell) return mockAgentDefinitions();
+    return Agents.definitions();
+  },
+  async agentSaveDefinition(def: AgentDefinition): Promise<AgentDefinition> {
+    if (!insideShell) return def;
+    return Agents.saveDefinition(def);
+  },
+  async agentRemoveDefinition(id: string): Promise<void> {
+    if (!insideShell) return;
+    await Agents.removeDefinition(id);
+  },
+  async agentRuns(): Promise<AgentRun[]> {
+    if (!insideShell) return [];
+    return Agents.runs();
+  },
+  async agentStartRun(
+    defId: string,
+    task: string,
+    workspace: string,
+    parent: string,
+  ): Promise<AgentRun> {
+    if (!insideShell) {
+      return {
+        id: `run-${Date.now()}`,
+        definitionId: defId,
+        name: mockAgentDefinitions()[0]?.name ?? "Agent",
+        task,
+        workspace,
+        sessionId: "mock",
+        status: "running",
+        startedAt: new Date().toISOString(),
+        cost: 0,
+        tokens: 0,
+        depth: 0,
+      };
+    }
+    return Agents.startRun(defId, task, workspace, parent);
+  },
+  async agentSteer(runId: string, message: string): Promise<void> {
+    if (!insideShell) return;
+    await Agents.steer(runId, message);
+  },
+  async agentStop(runId: string): Promise<void> {
+    if (!insideShell) return;
+    await Agents.stop(runId);
+  },
+  async agentOutput(runId: string): Promise<string> {
+    if (!insideShell) return "The mock agent finished.";
+    return Agents.output(runId);
   },
   async getStats(id: string): Promise<unknown> {
     if (!insideShell) {
@@ -535,6 +771,81 @@ export const api = {
     return events.agentEvent.on(listener);
   },
 };
+
+function mockForgeItems(kind: string) {
+  return [
+    {
+      kind,
+      number: 12,
+      title:
+        kind === "issue" ? "Cache invalidation misses renamed files" : "Fix rename invalidation",
+      state: "OPEN",
+      author: "you",
+      branch: "fix/rename-cache",
+      base: "main",
+      url: "https://example.com/pull/12",
+      body: "The watcher deletes the old path only.",
+      updatedAt: new Date().toISOString(),
+    },
+    {
+      kind,
+      number: 9,
+      title: "Add a watch mode",
+      state: "CLOSED",
+      author: "you",
+      branch: "feat/watch",
+      base: "main",
+      url: "https://example.com/pull/9",
+      body: "Adds the watcher.",
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+}
+
+function mockMemories() {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: "mem-1",
+      text: "Use bun, not npm, in this repository.",
+      tags: ["tooling"],
+      pinned: true,
+      source: "user",
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: "mem-2",
+      text: "The cache invalidation test lives in tests/cache.test.ts.",
+      tags: ["tests"],
+      pinned: false,
+      source: "agent",
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+}
+
+function mockAgentDefinitions() {
+  return [
+    {
+      id: "scout",
+      name: "Scout",
+      instructions: "Explore the workspace and return a map.",
+      tools: ["read", "grep", "find", "ls"],
+      model: { provider: "", model: "", thinking: "" },
+      enabled: true,
+    },
+    {
+      id: "reviewer",
+      name: "Reviewer",
+      instructions: "Review the change for bugs only.",
+      tools: ["read", "grep", "find", "ls"],
+      model: { provider: "", model: "", thinking: "" },
+      enabled: true,
+    },
+  ];
+}
 
 const mockListeners = new Set<(ev: Event) => void>();
 const mockAuthOutput = new Set<(o: Output) => void>();

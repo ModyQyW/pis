@@ -654,6 +654,9 @@ export const useChat = create<Store>((set, get) => ({
     if (!s?.appId) return;
     const on = s.statuses["pis:plan"] !== "plan";
     await api.prompt({ sessionId: s.appId, message: `/pis-plan ${on ? "on" : "off"}` });
+    // A plan runs on the plan role when one is configured; leaving plan mode
+    // returns to the default role. A missing role keeps the current model.
+    await api.applyRole(s.appId, on ? "plan" : "default").catch(() => {});
   },
 
   async setGoal(key, goal) {
@@ -686,12 +689,20 @@ export const useChat = create<Store>((set, get) => ({
     const state = get();
     let key = Object.keys(state.sessions).find((k) => state.sessions[k]?.appId === ev.sessionId);
     if (!key) {
-      set((s) => ({
-        orphan: {
-          ...s.orphan,
-          [ev.sessionId]: [...(s.orphan[ev.sessionId] ?? []), ev],
-        },
-      }));
+      // Only a start in flight can make an unknown id known. Other unknown
+      // ids are PiS-owned subagent sessions; their events belong to the
+      // Agents view, not this store, and must not accumulate.
+      const starting = Object.values(state.sessions).some((s) => s.status === "loading");
+      if (!starting) return;
+      set((s) => {
+        const orphan = Object.keys(s.orphan).length < 20 ? s.orphan : {};
+        return {
+          orphan: {
+            ...orphan,
+            [ev.sessionId]: [...(s.orphan[ev.sessionId] ?? []), ev].slice(-200),
+          },
+        };
+      });
       return;
     }
     const cur = state.sessions[key];
@@ -708,6 +719,17 @@ export const useChat = create<Store>((set, get) => ({
       } else if (ev.status === "ready") {
         set((s) => ({
           sessions: { ...s.sessions, [key]: { ...cur, status: "ready" } },
+        }));
+      } else if (ev.status === "spend-cap") {
+        set((s) => ({
+          sessions: {
+            ...s.sessions,
+            [key]: { ...cur, streaming: false, error: ev.error || "spend cap reached" },
+          },
+        }));
+      } else if (ev.status === "role-error" && ev.error) {
+        set((s) => ({
+          sessions: { ...s.sessions, [key]: { ...cur, error: ev.error } },
         }));
       }
       return;

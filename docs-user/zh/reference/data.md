@@ -21,6 +21,10 @@ Windows 和 Linux 的路径不同。打开「设置 > 诊断」，查看实际�
 | `settings.json` | 主题、色板、语言、字号、通知、审批、信任、最近项目。完整字段见下方表格 |
 | `window-state.json` | 窗口位置和大小 |
 | `extensions/` | 内置 bridge 扩展 |
+| `agents.json` | 具名代理定义 |
+| `memory.jsonl` | 本地记忆笔记，明文 |
+| `usage.jsonl` | 已结算运行的费用，用于今日汇总 |
+| `permission-grants.jsonl` | 已保存的「总是允许」授权 |
 
 PiS 无法读取或解析 `settings.json` 时，使用默认值，并在「诊断」中报告。下次保存前，它会把原文件重命名为 `settings.json.corrupt-<timestamp>`。
 
@@ -71,6 +75,10 @@ PiS 不修改 pi 的会话内容、凭据、模型或扩展配置。删除会话
 | `recents` | 最近项目 |
 | `lastWorkspace` | 上次项目 |
 | `piPath` | 手动设置的 pi 路径 |
+| `roles` | 每个角色的模型和后备链 |
+| `presets` | 已保存的模型选择器预设 |
+| `spendCap` | 单次运行费用上限（美元）；0 表示关闭 |
+| `memoryEnabled` | 本地记忆是否进入新会话 |
 
 PiS 设置了 schema 版本。旧版本设置会在加载时迁移。旧文件没有 `sendOnEnter` 时，PiS 保持 Enter 发送。
 

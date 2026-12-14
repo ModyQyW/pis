@@ -7,6 +7,8 @@
   { "type": "file", "name": "sessions", "label": "Sessions" },
   { "type": "file", "name": "composer", "label": "Composer" },
   { "type": "file", "name": "changes", "label": "Changes and files" },
+  { "type": "file", "name": "agents", "label": "Agents" },
+  { "type": "file", "name": "code", "label": "Code intelligence" },
   { "type": "file", "name": "worktrees", "label": "Worktrees" },
   { "type": "section-header", "label": "Control and models" },
   { "type": "file", "name": "approvals", "label": "Trust, approvals, and plan mode" },

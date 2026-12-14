@@ -18,7 +18,7 @@ const pi: PiStatus = {
 };
 
 let settings: Settings = {
-  version: 3,
+  version: 6,
   theme: "system",
   palette: "amber",
   lastWorkspace: "/Users/you/Projects/atlas",
@@ -36,6 +36,12 @@ let settings: Settings = {
   showUpdateButton: true,
   resumeAfterUpdate: true,
   blockUpdateWhileRunning: true,
+  roles: {},
+  presets: [
+    { name: "Fast", model: { provider: "anthropic", model: "claude-haiku", thinking: "low" } },
+  ],
+  spendCap: 0,
+  memory: { enabled: false },
 };
 
 /** Clears the saved grants in the browser preview. */
@@ -66,6 +72,10 @@ export function setMockPreferences(p: Preferences): void {
   if (typeof p.resumeAfterUpdate === "boolean") settings.resumeAfterUpdate = p.resumeAfterUpdate;
   if (typeof p.blockWhileRunning === "boolean")
     settings.blockUpdateWhileRunning = p.blockWhileRunning;
+  if (p.roles) settings.roles = p.roles;
+  if (p.presets) settings.presets = p.presets;
+  if (typeof p.spendCap === "number") settings.spendCap = p.spendCap;
+  if (typeof p.memoryEnabled === "boolean") settings.memory.enabled = p.memoryEnabled;
 }
 
 let updateStatus: UpdateStatus = {

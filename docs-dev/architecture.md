@@ -26,7 +26,7 @@ flowchart LR
 | `internal/agent` | pi processes, RPC commands, events, delta coalescing |
 | `internal/app` | Projects, settings, session service, menu events |
 | `internal/auth` | pty terminal for `pi auth login` |
-| `internal/bridge` | Bundled pi extension for session tree, plan mode, and approvals |
+| `internal/bridge` | Bundled pi extension for session tree, plan mode, goals, approvals, review, agents, memory, and LSP/DAP tools |
 | `internal/sessions` | Session JSONL reads, summaries, search |
 | `internal/files` | File list, search, read-only preview |
 | `internal/gitx` | Git status, diff, revert, worktrees |
@@ -35,6 +35,9 @@ flowchart LR
 | `internal/trust` | Project trust resources and pi trust record reads |
 | `internal/settings` | App settings and schema migration |
 | `internal/piinfo` | pi discovery and version checks; prefers an installed pi, with the bundled copy as fallback |
+| `internal/forge` | Pull/merge request and issue reads through the signed-in `gh` or `glab` CLI; create, update, checkout, checks, and diff |
+| `internal/agents` | Named agent definitions and run records |
+| `internal/memory` | Local append-only memory log |
 | `internal/shellpath` | Login shell `PATH` |
 | `frontend/src` | React UI, state, IPC wrappers |
 
@@ -48,7 +51,10 @@ mygo provides the system WebView, window, menus, notifications, and IPC. Go serv
 | `Agent` | Sessions, models, events, extension UI |
 | `Sessions` | Session file list, read, delete, export |
 | `Files` | File search and preview |
-| `Git` | Status, diff, revert, worktrees |
+| `Git` | Status, diff, stage, revert, commit, worktrees |
+| `Forge` | GitHub and GitLab reads and actions |
+| `Agents` | Agent definitions, runs, steer, stop |
+| `Memory` | Memory list, add, update, pin, forget |
 | `MCP` | MCP configuration |
 | `PiConfig` | pi configuration reads, model list, and user-action writes |
 | `Auth` | Sign-in pty |
@@ -65,7 +71,7 @@ Start arguments:
 
 - New session: `--session-id <id>`, optional `--name`, `--approve`, `-e <bridge>`.
 - Resume: `--session <path>`.
-- Environment: `PIS=1`, `PIS_SESSION_ID`, `PIS_GUARD`, `PIS_WORKSPACE`.
+- Environment: `PIS=1`, `PIS_SESSION_ID`, `PIS_GUARD`, `PIS_WORKSPACE`, `PIS_MEMORY_FILE`, and the agent endpoint token and URL.
 
 The agent manager maps a session id to its process. When a session closes, Go closes stdin, waits 3 seconds, then kills the process.
 
@@ -111,6 +117,18 @@ Go behavior:
 - stderr keeps the last 200 lines for crash messages. It is not a logging system.
 
 Calls have timeouts. A timeout or a process exit returns an error. On process exit, every waiting call receives `pi exited`.
+
+## Out-of-process services
+
+Git writes, forge calls, LSP, DAP, and agent runs do not enter the pi RPC stream.
+
+- `internal/gitx` runs `git` with a fixed timeout. Commit builds a temporary index when only selected files are committed.
+- `internal/forge` runs the user's `gh` or `glab`. PiS stores no token and reads no forge credentials.
+- `internal/app/agents_api.go` serves agent control on a loopback listener with a per-process random token. The token and URL are passed to the parent pi process, and the bridge's `pis_agent` tool calls the same endpoint.
+- The bridge starts one language server per workspace and one debug adapter per session on demand. It stops them when the workspace closes. The binaries are not bundled.
+- Memory reads and writes go to one JSONL file under the app data folder; the path is passed as `PIS_MEMORY_FILE`.
+
+A child agent session is a normal pi process with `PIS_GUARD=off`. It has no approval surface, so it must run only trusted work.
 
 ## Delta coalescing
 

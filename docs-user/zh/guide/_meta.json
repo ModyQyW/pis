@@ -7,6 +7,8 @@
   { "type": "file", "name": "sessions", "label": "会话" },
   { "type": "file", "name": "composer", "label": "输入框" },
   { "type": "file", "name": "changes", "label": "更改与文件" },
+  { "type": "file", "name": "agents", "label": "代理" },
+  { "type": "file", "name": "code", "label": "代码智能" },
   { "type": "file", "name": "worktrees", "label": "工作树" },
   { "type": "section-header", "label": "控制与模型" },
   { "type": "file", "name": "approvals", "label": "信任、审批与计划模式" },

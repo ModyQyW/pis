@@ -21,14 +21,15 @@ second configuration and no second agent runtime. It writes pi's
 `settings.json`, `models.json`, and `mcp.json` only after you save a change in
 the app.
 
-## Status (2026-11-27)
+## Status (2026-12-14)
 
 V1 is implemented and packaged for macOS arm64 validation; the release workflow
 builds macOS, Windows, and Linux artifacts for both amd64 and arm64. Core sessions,
-streaming Markdown, extensions, approvals, plan mode, changes, MCP
+streaming Markdown, extensions, approvals, plan mode, review, source control,
+changes, model roles, usage, agents, memory, code intelligence, MCP
 configuration, worktrees, session search, and the desktop shell work.
-Current public release: **[0.0.25](https://github.com/ModyQyW/pis/releases/tag/v0.0.25)**.
-The update feed resolves to `0.0.25`. The release and
+Current public release: **[0.0.30](https://github.com/ModyQyW/pis/releases/tag/v0.0.30)**.
+The update feed resolves to `0.0.30`. The release and
 update feed are public. macOS is ad-hoc signed, so Gatekeeper requires a
 one-time approval. English is the default. Chinese is available in Settings.
 See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
@@ -50,8 +51,9 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   controls for code/interface size and Enter-to-send.
 - **Extensions**: existing pi extensions load unchanged; RPC dialogs appear in
   an inline dock; statuses and widgets are shown quietly; extension errors are
-  visible. Shipped bridge adds tree navigation, plan mode, goals, and
-  optional smart approvals under `pis-*` names only.
+  visible. Shipped bridge adds tree navigation, plan mode, goals, review,
+  named agents, memory, LSP and DAP tools, and optional smart approvals under
+  `pis-*` names only.
 - **Project trust**: explicit dialog before project-local pi resources load;
   pi's own trust store is read, never written.
 - **Approvals**: optional Smart / Ask all / Allow all policy, once, session, and
@@ -73,8 +75,23 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   link. Smart approvals ask before a call that changes a screen or a browser;
   plan mode blocks that call and keeps read-only calls active.
 - **Changes and files**: Git branch/status, per-file unified diff, copy patch,
-  per-file revert-to-HEAD with confirmation, reveal, file list and read-only
-  preview.
+  per-file and hunk stage, hunk discard, per-file revert-to-HEAD with
+  confirmation, commit of staged files or selected files through a temporary
+  index, reveal, file list, and read-only preview.
+- **Review**: review a working tree, one commit, changes since a branch, or a PR/MR diff
+  without edits. Findings carry a path and line; the run ends with a verdict.
+- **Source control**: read pull and merge requests and issues, show checks,
+  check out a PR branch, create and edit a PR, and start a review through the
+  signed-in `gh` or `glab` CLI. PiS stores no token.
+- **Model roles, presets, and usage**: assign models to default, plan, task,
+  review, and other roles with fallbacks; save picker presets; cap the cost of
+  one run; read today's cost, tokens, and runs from a local ledger.
+- **Named agents**: define instructions, tools, and a model; run agents in
+  parallel; watch output, steer, and stop; a run can start its own agents.
+- **Memory**: optional local notes are injected at session start and can be
+  added, searched, pinned, or forgotten from Settings or the prompt.
+- **Code intelligence**: LSP definition, references, rename, and diagnostics,
+  plus a DAP debugger tool, when the matching server or adapter is installed.
 - **Pi configuration**: review the defaults, custom providers and models,
   skills, extensions, packages, and MCP servers pi loads, and confirm them when
   they change. Edit startup defaults, compatible providers and their models,
@@ -87,9 +104,9 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   worktrees. Removal refuses a worktree with uncommitted files; forcing asks a
   second time.
 - **Session search and plans**: full-text search across session branches from
-  the command palette; Plan and Agents tabs read pi's todo state and subagent
-  activity; `ask_user_question` renders as an inline card with the selected
-  answer.
+  the command palette; Plan and Agents tabs read pi's todo state, and named
+  agent runs appear in the Agents dialog; `ask_user_question` renders as an
+  inline card with the selected answer.
 - **Notifications and language**: native completion notifications when a
   background run finishes, a Settings test button, and an English/Chinese UI
   switch.
@@ -215,6 +232,22 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
   click. See ADR-019 in [`docs-dev/decisions.md`](docs-dev/decisions.md).
 - Smart approvals and plan mode are heuristics, not a sandbox. Use the OS, a
   container, or pi's own isolation when you need a real boundary.
+- PiS does not record which lines the agent wrote. Select hunks yourself before
+  a partial commit.
+- Model roles are stored in PiS settings, not pi settings, so the pi TUI does
+  not share them. Default, plan, task, and review are active; the other roles
+  are stored for later routing.
+- The spend cap uses the cost pi reports. It does not read provider plan
+  limits, reset times, or accounts, and the ledger starts at zero on this
+  release.
+- Named agents start pi sessions with approvals off, because a child has no
+  approval surface. They can run commands the parent would ask about. Start
+  them only on trusted work.
+- Memory is a plaintext JSONL file in the PiS data folder. It enters the prompt
+  at session start and is not encrypted.
+- LSP and DAP are not bundled. The tools work only when the matching language
+  server or debug adapter is installed. DAP covers launch, breakpoints,
+  continue, stack, variables, and stop; it is not a full IDE debugger.
 
 ## Documentation
 

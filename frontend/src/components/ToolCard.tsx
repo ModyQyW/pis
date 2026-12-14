@@ -9,6 +9,7 @@ import {
   HelpCircle,
   Pencil,
   Search,
+  ShieldCheck,
   SquareTerminal,
   Wrench,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "../lib/cn";
 import { t } from "../lib/i18n";
 import { parseAnswers, parseQuestions, type Question } from "../lib/questions";
+import { parseReview, type ReviewFinding, type ReviewResult } from "../lib/review";
 import type { ToolBlock } from "../lib/transcript";
 import { toolTarget } from "../lib/transcript";
 import { DiffView } from "./DiffView";
@@ -25,6 +27,8 @@ import { DiffView } from "./DiffView";
 export function ToolCard({ tool }: { tool: ToolBlock }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const review = tool.name === "review_complete" ? parseReview(tool.result?.details) : null;
+  if (review) return <ReviewCard review={review} />;
   const questions = tool.name === "ask_user_question" ? parseQuestions(tool.args) : [];
   if (questions.length > 0) return <QuestionCard tool={tool} questions={questions} />;
   const result = tool.result;
@@ -129,6 +133,76 @@ export function ToolCard({ tool }: { tool: ToolBlock }) {
 
 export function StandaloneTool({ tool }: { tool: ToolBlock }) {
   return <ToolCard tool={tool} />;
+}
+
+function ReviewCard({ review }: { review: ReviewResult }) {
+  const tone =
+    review.verdict === "approve"
+      ? "border-success/30 bg-success/5"
+      : review.verdict === "request_changes"
+        ? "border-danger/30 bg-danger/5"
+        : "border-warning/30 bg-warning/5";
+  const badge =
+    review.verdict === "approve"
+      ? "bg-success/15 text-success"
+      : review.verdict === "request_changes"
+        ? "bg-danger/15 text-danger"
+        : "bg-warning/15 text-warning";
+  const label =
+    review.verdict === "approve"
+      ? t("Approved")
+      : review.verdict === "request_changes"
+        ? t("Changes requested")
+        : t("Comments");
+  return (
+    <div className={cn("my-1.5 overflow-hidden rounded-lg border", tone)}>
+      <div className="flex items-center gap-2 border-b border-border/60 px-2.5 py-2">
+        <span className="flex size-5 items-center justify-center rounded-md border border-border bg-surface text-subtle">
+          <ShieldCheck size={11} />
+        </span>
+        <span className="text-label font-medium">{t("Review")}</span>
+        <span className={cn("ml-auto rounded-full px-1.5 py-0.5 text-micro font-medium", badge)}>
+          {label}
+        </span>
+      </div>
+      <div className="px-2.5 py-2">
+        <p className="text-label leading-5 text-subtle">{review.summary}</p>
+        {review.findings.length ? (
+          <ul className="mt-2 space-y-1.5">
+            {review.findings.map((finding, index) => (
+              <FindingRow key={`${finding.path}:${finding.line}:${index}`} finding={finding} />
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function FindingRow({ finding }: { finding: ReviewFinding }) {
+  const tone =
+    finding.severity === "error"
+      ? "text-danger"
+      : finding.severity === "warning"
+        ? "text-warning"
+        : "text-subtle";
+  return (
+    <li className="rounded-md border border-border/70 bg-surface/60 px-2 py-1.5">
+      <div className="flex items-center gap-2 text-micro">
+        <CircleAlert size={11} className={tone} />
+        <span className="truncate font-mono text-faint">
+          {finding.path}:{finding.line}
+        </span>
+        <span className={cn("ml-auto shrink-0 capitalize", tone)}>{t(finding.severity)}</span>
+      </div>
+      <div className="mt-1 text-label font-medium text-fg">{finding.title}</div>
+      {finding.body ? (
+        <p className="mt-0.5 whitespace-pre-wrap text-micro leading-4 text-subtle">
+          {finding.body}
+        </p>
+      ) : null}
+    </li>
+  );
 }
 
 function QuestionCard({ tool, questions }: { tool: ToolBlock; questions: Question[] }) {

@@ -26,7 +26,7 @@ flowchart LR
 | `internal/agent` | pi 进程、RPC 命令、事件、增量合并 |
 | `internal/app` | 项目、设置、会话服务、菜单事件 |
 | `internal/auth` | `pi auth login` 的 pty 终端 |
-| `internal/bridge` | 内置 pi 扩展，补齐会话树、计划模式和审批 |
+| `internal/bridge` | 内置 pi 扩展，补齐会话树、计划模式、目标、审批、审查、代理、记忆和 LSP/DAP 工具 |
 | `internal/sessions` | 会话 JSONL 读取、摘要、搜索 |
 | `internal/files` | 文件列表、搜索、只读预览 |
 | `internal/gitx` | Git 状态、diff、还原、工作树 |
@@ -35,6 +35,9 @@ flowchart LR
 | `internal/trust` | 项目信任资源和 pi 信任记录读取 |
 | `internal/settings` | 应用设置和 schema 迁移 |
 | `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
+| `internal/forge` | 通过已登录的 `gh` 或 `glab` CLI 读取 PR/MR 和 issue；新建、更新、检出、检查与差异 |
+| `internal/agents` | 具名代理定义和运行记录 |
+| `internal/memory` | 本地追加式记忆日志 |
 | `internal/shellpath` | 登录 shell 的 `PATH` |
 | `frontend/src` | React UI、状态、IPC 包装 |
 
@@ -48,7 +51,10 @@ mygo 提供系统 WebView、窗口、菜单、通知和 IPC。Go 服务用 `mygo
 | `Agent` | 会话、模型、事件、扩展 UI |
 | `Sessions` | 会话文件列表、读取、删除、导出 |
 | `Files` | 文件搜索和预览 |
-| `Git` | 状态、diff、还原、工作树 |
+| `Git` | 状态、diff、暂存、还原、提交、工作树 |
+| `Forge` | GitHub 和 GitLab 读取与操作 |
+| `Agents` | 代理定义、运行、引导、停止 |
+| `Memory` | 记忆列表、添加、更新、置顶、忘记 |
 | `MCP` | MCP 配置 |
 | `Auth` | 登录 pty |
 
@@ -64,7 +70,7 @@ mygo 提供系统 WebView、窗口、菜单、通知和 IPC。Go 服务用 `mygo
 
 - 新会话：`--session-id <id>`，可选 `--name`、`--approve`、`-e <bridge>`。
 - 恢复会话：`--session <path>`。
-- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_WORKSPACE`。
+- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_WORKSPACE`、`PIS_MEMORY_FILE`，以及代理端点的 token 和 URL。
 
 `Agent manager` 用 map 保存会话 id 到进程。会话关闭时，Go 侧关闭 stdin，等待 3 秒，再杀进程。
 
@@ -110,6 +116,18 @@ Go 侧行为：
 - stderr 保留最后 200 行，用于崩溃信息。它不是日志系统。
 
 命令调用有超时。超时或进程退出时，调用返回错误。进程退出时，所有等待中的调用收到 `pi exited`。
+
+## 进程外服务
+
+Git 写入、代码托管调用、LSP、DAP 和代理运行都不进入 pi 的 RPC 流。
+
+- `internal/gitx` 用固定超时运行 `git`。只提交选中文件时，提交使用临时索引。
+- `internal/forge` 运行用户的 `gh` 或 `glab`。PiS 不保存 token，也不读取代码托管凭据。
+- `internal/app/agents_api.go` 在本地环回监听器上提供代理控制，使用每进程随机 token。token 和 URL 传给父 pi 进程，bridge 的 `pis_agent` 工具调用同一个端点。
+- bridge 按需为每个工作区启动一个语言服务器，为每个调试会话启动一个调试适配器。工作区关闭时停止它们。二进制不内置。
+- 记忆读写应用数据目录中的一个 JSONL 文件；路径通过 `PIS_MEMORY_FILE` 传入。
+
+子代理会话是带 `PIS_GUARD=off` 的普通 pi 进程。它没有审批界面，因此只能运行可信工作。
 
 ## 增量合并
 

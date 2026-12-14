@@ -1,0 +1,99 @@
+# Code intelligence
+
+PiS gives the model language-server and debugger tools. They are model tools, not a separate code panel. The model calls them when a question needs a definition, a reference, a rename, a diagnostic, or live debugger state.
+
+PiS does not bundle a language server or a debug adapter. Install the one for your language first.
+
+## Language servers
+
+The bridge starts one server per language root when a tool first needs it, and keeps it for later calls. It uses the workspace as the working directory and discards server stderr.
+
+| Language | Server | Project marker |
+|---|---|---|
+| Go | `gopls` | `go.mod` |
+| TypeScript, JavaScript | `typescript-language-server` | `package.json` |
+| Python | `pyright-langserver` | `pyproject.toml` or `setup.py` |
+| Rust | `rust-analyzer` | `Cargo.toml` |
+| C, C++ | `clangd` | `compile_commands.json` or `CMakeLists.txt` |
+
+Install examples:
+
+```sh
+go install golang.org/x/tools/gopls@latest
+npm install -g typescript typescript-language-server
+npm install -g pyright
+rustup component add rust-analyzer
+```
+
+Use your package manager for `clangd`. The exact command depends on the platform.
+
+The model can call:
+
+- `pis_lsp_definition`: find where a symbol is defined.
+- `pis_lsp_references`: list references across the workspace.
+- `pis_lsp_rename`: rename a symbol and apply the server's edits.
+- `pis_lsp_diagnostics`: read diagnostics for one file.
+
+A rename edits files. Review the result before you commit.
+
+### Custom servers
+
+Set `PIS_LSP_SERVERS` to a JSON object keyed by server id. An entry with a default id replaces that default.
+
+```json
+{
+  "go": {
+    "extensions": [{ "extension": ".go", "languageId": "go" }],
+    "command": ["gopls"],
+    "rootMarkers": ["go.mod"]
+  }
+}
+```
+
+## Debug adapters
+
+The `pis_debug` tool starts a Debug Adapter Protocol session for the workspace. A workspace keeps one session; starting again replaces it.
+
+Default behavior:
+
+- PiS uses `dlv dap` when `dlv` is installed.
+- Otherwise set `PIS_DAP` or create `<workspace>/.pis/dap.json`.
+
+```json
+{
+  "command": ["dlv", "dap", "--listen=127.0.0.1:0"],
+  "transport": "tcp",
+  "port": 0,
+  "program": "./cmd/app",
+  "args": [],
+  "cwd": "."
+}
+```
+
+`transport` is `stdio` or `tcp`. A `--listen` argument selects `tcp` by default. `program` and `cwd` are passed to the adapter launch request.
+
+Actions:
+
+- `start`: launch the program with optional breakpoints.
+- `breakpoints`: set breakpoints for a file.
+- `continue`: continue to the next stop.
+- `stack`: read stack frames.
+- `variables`: read variables in a frame.
+- `stop`: stop the adapter and the program.
+
+`debugpy`, `lldb-dap`, and `node` adapters work through an explicit configuration. PiS does not install any adapter.
+
+## Limits
+
+- The tools need a server or adapter on `PATH`, or an explicit command.
+- There is no code-intelligence UI, gutter marker, or hover card. The model reports tool output in the chat.
+- A language server sees the workspace and can read project files. Run only servers you trust.
+- A debug adapter starts a child process with your permissions.
+- Server stderr is discarded. A failed start appears as a tool error with the command and exit state.
+- Server processes stop when the workspace closes. A crash is retried on the next call.
+
+## Next
+
+- [Extensions](/guide/extensions): load other pi tools.
+- [Trust, approvals, and plan mode](/guide/approvals): control tool calls.
+- [Troubleshooting](/reference/troubleshooting): solve start and path problems.

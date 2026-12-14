@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
 
 // Version is the current settings schema version.
-const Version = 5
+const Version = 6
 
 // Theme is the application appearance.
 type Theme string
@@ -70,6 +71,60 @@ const (
 	// PolicyAllow allows everything; the bridge still asks nothing.
 	PolicyAllow PermissionPolicy = "allow"
 )
+
+// ModelChoice is one model and an optional thinking level.
+type ModelChoice struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Thinking string `json:"thinking,omitempty"`
+}
+
+// Empty reports whether no model is chosen.
+func (c ModelChoice) Empty() bool { return c.Provider == "" || c.Model == "" }
+
+// Role is the primary model for a job plus fallbacks tried when it fails.
+type Role struct {
+	Model     ModelChoice   `json:"model"`
+	Fallbacks []ModelChoice `json:"fallbacks,omitempty"`
+}
+
+// Preset is a named model choice the user can apply in one click.
+type Preset struct {
+	Name  string      `json:"name"`
+	Model ModelChoice `json:"model"`
+}
+
+// RoleIDs are the jobs a model can be assigned to. Not every id is consumed
+// yet; the picker still stores a choice so a later release can use it.
+var RoleIDs = []string{
+	"default", "smol", "slow", "vision", "plan", "commit", "task", "advisor", "judge", "review",
+}
+
+// ValidRoleID reports whether id is a known role.
+func ValidRoleID(id string) bool {
+	for _, role := range RoleIDs {
+		if role == id {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidThinking reports whether level is a thinking level pi accepts.
+func ValidThinking(level string) bool {
+	switch level {
+	case "", "off", "minimal", "low", "medium", "high", "xhigh", "max":
+		return true
+	}
+	return false
+}
+
+// MemorySettings controls PiS's local memory store.
+type MemorySettings struct {
+	// Enabled exposes the memory tools and injects saved entries. Off by
+	// default so a new install does not spend context or store notes.
+	Enabled bool `json:"enabled"`
+}
 
 // Recent is a project the user opened before.
 type Recent struct {
@@ -131,6 +186,14 @@ type Settings struct {
 	// BlockUpdateWhileRunning refuses to download or restart an update while a
 	// session runs.
 	BlockUpdateWhileRunning bool `json:"blockUpdateWhileRunning"`
+	// Roles assigns models to jobs. A missing role uses pi's current model.
+	Roles map[string]Role `json:"roles,omitempty"`
+	// Presets are named model choices shown in the model picker.
+	Presets []Preset `json:"presets,omitempty"`
+	// SpendCap is the maximum cost in USD for one run. Zero disables the cap.
+	SpendCap float64 `json:"spendCap,omitempty"`
+	// Memory configures the local memory store.
+	Memory MemorySettings `json:"memory"`
 }
 
 // Permissions configures the bundled bridge guard.
@@ -164,6 +227,9 @@ func Defaults() Settings {
 		ShowUpdateButton:        true,
 		ResumeAfterUpdate:       true,
 		BlockUpdateWhileRunning: true,
+		Roles:                   map[string]Role{},
+		Presets:                 []Preset{},
+		Memory:                  MemorySettings{Enabled: false},
 	}
 }
 
@@ -251,7 +317,120 @@ func merge(def, cfg Settings) Settings {
 	if cfg.Trust == nil {
 		cfg.Trust = map[string]TrustDecision{}
 	}
+	cfg.Roles = CleanRoles(cfg.Roles)
+	cfg.Presets = CleanPresets(cfg.Presets)
+	if cfg.SpendCap < 0 || cfg.SpendCap > 10000 {
+		cfg.SpendCap = 0
+	}
 	return cfg
+}
+
+// CleanRoles drops unknown role ids and incomplete choices. A role's
+// fallbacks are capped at five and an unknown thinking level is cleared.
+func CleanRoles(in map[string]Role) map[string]Role {
+	out := make(map[string]Role, len(in))
+	for id, role := range in {
+		if !ValidRoleID(id) || role.Model.Empty() {
+			continue
+		}
+		if !ValidThinking(role.Model.Thinking) {
+			role.Model.Thinking = ""
+		}
+		role.Fallbacks = validChoices(role.Fallbacks)
+		out[id] = role
+	}
+	return out
+}
+
+// ValidateRoles rejects a write that CleanRoles would silently drop.
+func ValidateRoles(in map[string]Role) error {
+	if len(in) > len(RoleIDs) {
+		return errors.New("too many roles")
+	}
+	for id, role := range in {
+		if !ValidRoleID(id) {
+			return fmt.Errorf("unknown role %q", id)
+		}
+		if role.Model.Empty() {
+			return fmt.Errorf("role %s has no model", id)
+		}
+		if !ValidThinking(role.Model.Thinking) {
+			return fmt.Errorf("role %s has an unknown thinking level", id)
+		}
+		if len(role.Fallbacks) > 5 {
+			return fmt.Errorf("role %s has more than 5 fallbacks", id)
+		}
+		for _, fallback := range role.Fallbacks {
+			if fallback.Empty() {
+				return fmt.Errorf("role %s has an incomplete fallback", id)
+			}
+			if !ValidThinking(fallback.Thinking) {
+				return fmt.Errorf("role %s has an unknown fallback thinking level", id)
+			}
+		}
+	}
+	return nil
+}
+
+// ValidatePresets rejects a write that CleanPresets would silently drop.
+func ValidatePresets(in []Preset) error {
+	if len(in) > 50 {
+		return errors.New("too many presets")
+	}
+	seen := map[string]bool{}
+	for _, preset := range in {
+		name := strings.TrimSpace(preset.Name)
+		if name == "" {
+			return errors.New("a preset needs a name")
+		}
+		if seen[name] {
+			return fmt.Errorf("duplicate preset %q", name)
+		}
+		if preset.Model.Empty() {
+			return fmt.Errorf("preset %q has no model", name)
+		}
+		if !ValidThinking(preset.Model.Thinking) {
+			return fmt.Errorf("preset %q has an unknown thinking level", name)
+		}
+		seen[name] = true
+	}
+	return nil
+}
+
+// CleanPresets trims names, drops duplicates and incomplete choices, and
+// caps the list at 50.
+func CleanPresets(in []Preset) []Preset {
+	out := make([]Preset, 0, len(in))
+	seen := map[string]bool{}
+	for _, preset := range in {
+		name := strings.TrimSpace(preset.Name)
+		if name == "" || seen[name] || preset.Model.Empty() || len(out) >= 50 {
+			continue
+		}
+		if !ValidThinking(preset.Model.Thinking) {
+			preset.Model.Thinking = ""
+		}
+		seen[name] = true
+		preset.Name = name
+		out = append(out, preset)
+	}
+	return out
+}
+
+// validChoices drops incomplete choices, caps the chain, and clears an
+// unknown thinking level instead of rejecting the whole role.
+func validChoices(in []ModelChoice) []ModelChoice {
+	out := make([]ModelChoice, 0, len(in))
+	for _, c := range in {
+		if c.Empty() || len(out) >= 5 {
+			continue
+		}
+		if !ValidThinking(c.Thinking) {
+			c.Thinking = ""
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // Snapshot returns a copy for the UI.
@@ -264,6 +443,12 @@ func (s *Store) Snapshot() Settings {
 	for k, v := range s.cfg.Trust {
 		cfg.Trust[k] = v
 	}
+	cfg.Roles = make(map[string]Role, len(s.cfg.Roles))
+	for id, role := range s.cfg.Roles {
+		role.Fallbacks = append([]ModelChoice(nil), role.Fallbacks...)
+		cfg.Roles[id] = role
+	}
+	cfg.Presets = append([]Preset(nil), s.cfg.Presets...)
 	return cfg
 }
 
