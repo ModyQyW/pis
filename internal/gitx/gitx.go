@@ -1,5 +1,6 @@
-// Package gitx reads the workspace's Git state for the changes panel. It is
-// read-only: it runs status, diff, and numstat, never checkout/reset/commit.
+// Package gitx reads and restores the workspace's Git state for the changes
+// panel: status, diff, numstat, one-path restore, and worktrees. It never
+// stages or commits.
 package gitx
 
 import (
