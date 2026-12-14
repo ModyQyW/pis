@@ -56,6 +56,8 @@ func main() {
 	}
 	// Plan drafts live beside the app data, never in the project.
 	mgr.SetPlanDir(filepath.Join(dataDir, "plans"))
+	mgr.SetPermissionRules(store.Snapshot().Permissions.Rules)
+	mgr.SetGrantsPath(filepath.Join(dataDir, "permission-grants.jsonl"))
 	guardPolicy := app.EffectiveGuardPolicy(store.Snapshot(), guard.Detected(sessions.AgentDir()))
 	if mygo.IsDev() {
 		if override := os.Getenv("PIS_GUARD_OVERRIDE"); override != "" {

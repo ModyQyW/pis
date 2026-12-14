@@ -174,9 +174,21 @@ The section lists every approval source on this machine, with an Active, Off, or
 
 - **PiS built-in**: the Smart and Ask all policies. Selecting it forces PiS approvals on, even when another approval extension is installed.
 - **Each detected approval extension** (`cc-safety-net`, `pi-permission-system`, and similar): installed and asking on its own. Selecting one turns PiS approvals off. PiS cannot switch the extension off.
-- **Allow all**: no prompts; built-in approvals stay off.
+- **Allow all**: turns PiS approvals off. Rules and saved grants do not run.
 
-While PiS built-in is active, the PiS policy row chooses Smart or Ask all. Smart covers destructive shell commands, sensitive files, and edits outside the workspace. It is a rule check, not a sandbox.
+While PiS built-in is active, the PiS policy row chooses Smart or Ask all. Smart covers destructive shell commands, sensitive reads and writes, protected paths, out-of-workspace paths, interpreter code, and edits outside the workspace. It is a rule check, not a sandbox.
+
+While PiS built-in is active, the Rules field accepts one rule per line:
+
+```text
+allow bash(git status*)
+ask edit(src/**)
+deny read(auth.json)
+```
+
+Rules apply to new sessions. The field reports a line that PiS cannot parse. See [Trust, approvals, and plan mode](/guide/approvals) for the action order and match syntax.
+
+Saved grants from Always allow appear below the Rules field. Clear saved grants removes them for new sessions. Open sessions keep the grants they started with.
 
 The open-documentation button beside a source opens its repository, or the PiS approvals page for the built-in source, in your browser.
 

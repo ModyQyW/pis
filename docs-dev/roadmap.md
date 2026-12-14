@@ -43,7 +43,7 @@ Priority is not a schedule.
 | R-06 | **Subagent control.** Define named agents with instructions, a tool set, and a model. Start them in parallel, watch them, steer them, and stop them. Let them start their own agents. | `omp.sh/docs/subagents` | both | An Agents tab and tool cards. No definition, model, or steering. |
 | R-07 | **Memory.** Carry decisions, conventions, and preferences across sessions with a chosen backend. Show, correct, and forget entries. | `omp.sh/docs/memory` | both | Nothing. |
 | R-08 | **Language servers and debug adapters.** Answer definition, reference, rename, and diagnostic questions from the project's LSP servers. Attach a debugger and read live program state. | `omp.sh/docs/code-intelligence` | pi | Nothing. |
-| R-09 | **Approval rules.** Set a mode and rules per tool, bash patterns, and restricted folders. Remember a grant across sessions. Show the rule that matched before a prompt. | `omp.sh/docs/approvals` | PiS | Three modes and once or session grants. Smart checks the command name. `internal/bridge/bridge.ts` |
+| R-09 | **Approval rules.** Set a mode and rules per tool, bash patterns, and restricted folders. Remember a grant across sessions. Show the rule that matched before a prompt. | `omp.sh/docs/approvals` | PiS | 0.0.29 adds per-tool allow/ask/deny rules, persistent grants, and protected paths. No restricted folders. `internal/permissions`, `internal/bridge/bridge.ts` |
 | R-10 | **Secret redaction and offline mode.** Redact secrets before they reach a model or a shared session, load `.env` values, encrypt stored credentials, and run with no outbound requests. | `omp.sh/docs/secrets`, `omp.sh/docs/privacy` | both | Keys are never stored. No redaction and no offline mode. |
 
 ## P1 requirements

@@ -54,8 +54,9 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   optional smart approvals under `pis-*` names only.
 - **Project trust**: explicit dialog before project-local pi resources load;
   pi's own trust store is read, never written.
-- **Approvals**: optional Smart / Ask all / Allow all policy, once/session
-  grants, no auto-deny. When an approval guard such as `cc-safety-net` or
+- **Approvals**: optional Smart / Ask all / Allow all policy, once, session, and
+  saved grants, and per-tool allow/ask/deny rules, no auto-deny. When an
+  approval guard such as `cc-safety-net` or
   `pi-permission-system` is detected, PiS's guard stays off unless you enable
   it. A sandbox such as `pi-sandbox`, `pi-agent-sandbox`, or `pi-deltabox` is
   detected separately: it limits reach but does not decide, so approvals stay on.

@@ -11,11 +11,14 @@
  *   PIS_WORKSPACE  absolute project directory
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { isAbsolute, relative, resolve } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 
 const POLICY = (process.env.PIS_GUARD || "off") as "off" | "smart" | "ask" | "allow";
 const WORKSPACE = process.env.PIS_WORKSPACE || process.cwd();
+const RULES_TEXT = process.env.PIS_RULES || "";
+const GRANTS_FILE = process.env.PIS_GRANTS_FILE || "";
 const PLAN_STATUS = "pis:plan";
 const GOAL_STATUS = "pis:goal";
 const GUARD_STATUS = "pis:guard";
@@ -34,7 +37,9 @@ const isSurfaceTool = (name: string) => SURFACE_TOOL.test(name);
 
 const isReadOnlySurfaceTool = (name: string) => SURFACE_READ_ONLY.test(name);
 
-const READ_ONLY_TOOLS = new Set([
+// Plan mode keeps the tools that can explore, plus the plan file writer. The
+// tool_call hook still limits write/edit/multi_edit to PLAN_FILE.
+const PLAN_TOOLS = new Set([
   COMPLETE_TOOL,
   "read",
   "grep",
@@ -44,6 +49,9 @@ const READ_ONLY_TOOLS = new Set([
   "ask_user_question",
   "bash",
   "powershell",
+  "write",
+  "edit",
+  "multi_edit",
 ]);
 
 const PLAN_INSTRUCTIONS = `Plan mode is active.
@@ -442,58 +450,355 @@ const SENSITIVE =
 // match one of these names to count as a sensitive file.
 const SENSITIVE_NAME = /^(\.env(\..*)?|id_rsa|id_ed25519|\.npmrc|\.pypirc|auth\.json)$/i;
 
+// Paths whose writes change what a tool, a shell, or the agent loads later.
+const PROTECTED_WRITE =
+  /(^|\/)(\.git|\.pi|\.agents|\.claude|\.codex|\.ssh|\.aws)(\/|$)|(^|\/)\.config\/(pis|fish)(\/|$)|(^|\/)(\.bashrc|\.bash_profile|\.zshrc|\.profile)(\/|$)/i;
+// Paths that hold credentials or agent configuration. Reads ask; ordinary
+// files outside the workspace do not, so a skill or a log stays readable.
+const PROTECTED_READ = /(^|\/)(\.ssh|\.aws)(\/|$)|(^|\/)\.config\/pis(\/|$)/i;
+
+type ApprovalContext = {
+  hasUI: boolean;
+  ui: {
+    select(title: string, options: string[]): Promise<string | undefined>;
+    notify(message: string, level: string): void;
+  };
+};
+
+type RuleAction = "allow" | "ask" | "deny";
+
+type Rule = {
+  action: RuleAction;
+  tool: string;
+  match: string;
+  commandRe?: RegExp;
+  pathFullRe?: RegExp;
+  pathBaseRe?: RegExp;
+};
+
+const MATCH_TOOLS = new Set([
+  "bash",
+  "powershell",
+  "read",
+  "write",
+  "edit",
+  "multi_edit",
+  "grep",
+  "find",
+  "glob",
+  "ls",
+]);
+const MAX_RULES = 200;
+
+const expandPath = (p: string) =>
+  p
+    .replace(/^\$\{HOME\}/, homedir())
+    .replace(/^\$HOME/, homedir())
+    .replace(/^~(?=$|\/)/, homedir());
+
+const resolvePath = (p: string) => resolve(WORKSPACE, expandPath(p)).replace(/\\/g, "/");
+
+const insideWorkspace = (p: string) => {
+  const full = resolve(WORKSPACE, expandPath(p));
+  const rel = relative(WORKSPACE, full);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+/** Turn a rule pattern into an anchored regular expression. */
+function globToRegExp(glob: string, pathMode: boolean): RegExp {
+  let out = "";
+  for (let i = 0; i < glob.length; i += 1) {
+    const ch = glob[i]!;
+    if (ch === "*") {
+      if (pathMode && glob[i + 1] === "*") {
+        out += ".*";
+        i += 1;
+      } else {
+        out += pathMode ? "[^/]*" : ".*";
+      }
+    } else if (ch === "?") {
+      out += pathMode ? "[^/]" : ".";
+    } else {
+      out += ch.replace(/[\\^$+?.()|{}[\]]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${out}$`);
+}
+
+/** A path rule without a slash matches a basename; other rules match a path. */
+function pathRegexes(match: string): { full?: RegExp; base?: RegExp } {
+  const pattern = match.replace(/\\/g, "/");
+  if (!pattern.includes("/")) {
+    const base = globToRegExp(pattern, true);
+    return { base };
+  }
+  let full = pattern;
+  if (full.startsWith("~")) {
+    full = homedir().replace(/\\/g, "/") + full.slice(1);
+  } else if (!full.startsWith("/") && !full.startsWith("**")) {
+    full = resolvePath(full);
+  }
+  return { full: globToRegExp(full, true) };
+}
+
+function parseRules(text: string): Rule[] {
+  const out: Rule[] = [];
+  for (const raw of text.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const parsed = /^(allow|ask|deny)[ \t]+([A-Za-z0-9_.:-]+|\*)(?:\((.*)\))?$/.exec(line);
+    if (!parsed) continue;
+    const action = parsed[1] as RuleAction;
+    const tool = parsed[2]!;
+    const match = (parsed[3] ?? "").trim();
+    if (line.includes("(") && !match) continue;
+    if (tool === "*" && match) continue;
+    if (match && !MATCH_TOOLS.has(tool)) continue;
+    const rule: Rule = { action, tool, match };
+    if (match) {
+      if (tool === "bash" || tool === "powershell") {
+        rule.commandRe = globToRegExp(match.replace(/\\/g, "/"), false);
+      } else {
+        const { full, base } = pathRegexes(match);
+        rule.pathFullRe = full;
+        rule.pathBaseRe = base;
+      }
+    }
+    out.push(rule);
+    if (out.length >= MAX_RULES) break;
+  }
+  return out;
+}
+
+const ruleString = (rule: Rule) =>
+  rule.match ? `${rule.action} ${rule.tool}(${rule.match})` : `${rule.action} ${rule.tool}`;
+
+const toolCommand = (name: string, input: Record<string, unknown>) =>
+  (name === "bash" || name === "powershell") && typeof input.command === "string"
+    ? input.command
+    : "";
+
+const toolPath = (input: Record<string, unknown>) => {
+  if (typeof input.path === "string") return input.path;
+  if (typeof input.file_path === "string") return input.file_path;
+  return "";
+};
+
+const grantKey = (toolName: string, input: Record<string, unknown>) => {
+  const command = toolCommand(toolName, input);
+  if (command) return `${toolName}\u0000${command}`;
+  const path = toolPath(input);
+  if (path) return `${toolName}\u0000${resolvePath(path)}`;
+  return `${toolName}\u0000${JSON.stringify(input)}`;
+};
+
+function pathMatchesRule(rule: Rule, path: string): boolean {
+  const full = resolvePath(path);
+  if (rule.pathBaseRe) {
+    const base = full.slice(full.lastIndexOf("/") + 1);
+    return rule.pathBaseRe.test(base);
+  }
+  return rule.pathFullRe?.test(full) ?? false;
+}
+
+function ruleDecision(
+  name: string,
+  input: Record<string, unknown>,
+): { action: RuleAction; rule: Rule } | null {
+  const command = toolCommand(name, input);
+  const path = toolPath(input);
+  for (const action of ["deny", "ask", "allow"] as const) {
+    for (const rule of RULES) {
+      if (rule.action !== action) continue;
+      if (rule.tool !== "*" && rule.tool !== name) continue;
+      if (rule.match) {
+        if (rule.commandRe) {
+          if (!command || !rule.commandRe.test(command)) continue;
+        } else if (!path || !pathMatchesRule(rule, path)) {
+          continue;
+        }
+      }
+      return { action, rule };
+    }
+  }
+  return null;
+}
+
+function readGrantKeys(path: string): Set<string> {
+  const out = new Set<string>();
+  if (!path) return out;
+  try {
+    const text = readFileSync(path, "utf8");
+    for (const line of text.split("\n")) {
+      if (!line.trim()) continue;
+      try {
+        const grant = JSON.parse(line) as {
+          tool?: unknown;
+          command?: unknown;
+          path?: unknown;
+        };
+        if (typeof grant.tool !== "string" || !grant.tool) continue;
+        const input: Record<string, unknown> = {};
+        if (typeof grant.command === "string") input.command = grant.command;
+        if (typeof grant.path === "string") input.path = grant.path;
+        if (!input.command && !input.path) continue;
+        out.add(grantKey(grant.tool, input));
+        if (out.size >= MAX_RULES) break;
+      } catch {
+        // One partial line must not hide the other grants.
+      }
+    }
+  } catch {
+    // A missing file means no saved grants.
+  }
+  return out;
+}
+
+function saveGrant(name: string, input: Record<string, unknown>): boolean {
+  if (!GRANTS_FILE) return false;
+  const command = toolCommand(name, input);
+  const path = toolPath(input);
+  if (!command && !path) return false;
+  const record = command ? { tool: name, command } : { tool: name, path: resolvePath(path) };
+  mkdirSync(dirname(GRANTS_FILE), { recursive: true });
+  appendFileSync(GRANTS_FILE, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
+  return true;
+}
+
+const RULES = parseRules(RULES_TEXT);
+const persistentGrants = readGrantKeys(GRANTS_FILE);
+
+// Inline code and script files can do anything. PiS asks before it runs them.
+const INTERPRETER_INLINE =
+  /\b(python[0-9.]*|node|deno|bun|ruby|perl|php|sh|bash|zsh|fish|pwsh|powershell)\b[^\n]*\s(?:-c|-e|--eval|-Command|-EncodedCommand)\b/i;
+const SCRIPT_INTERPRETER = /\b(sh|bash|zsh|fish)\s+(?!--)[^\s-][^\n]*/;
+const SCRIPT_RUNTIME = /\b(python[0-9.]*|node|deno|ruby|perl|php)\s+(?!--)[^\s-][^\n]*/;
+const EVAL_COMMAND = /(^|[;&|]\s*)eval\s/;
+const FIND_ACTION = /\bfind\b[^\n]*\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)\b/;
+const FD_ACTION = /\bfd\b[^\n]*\s(-x|--exec|-X|--exec-batch)\b/;
+const REDIRECT_TARGET = /(?:^|\s)(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
+const TEE_TARGET = /\btee\b(?:\s+-\S+)*\s+([^\s;|&]+)/;
 export default function (pi: ExtensionAPI) {
   let plan = false;
   let goal = "";
   let savedTools: string[] | null = null;
   const grants = new Set<string>();
 
-  const grantKey = (toolName: string, input: Record<string, unknown>) => {
-    const command = typeof input.command === "string" ? input.command : "";
-    const path = typeof input.path === "string" ? input.path : "";
-    return `${toolName}\u0000${command || path || JSON.stringify(input)}`;
-  };
-
-  const expandPath = (p: string) =>
-    p
-      .replace(/^\$\{HOME\}/, homedir())
-      .replace(/^\$HOME/, homedir())
-      .replace(/^~(?=$|\/)/, homedir());
-
-  const insideWorkspace = (p: string) => {
-    const full = resolve(WORKSPACE, expandPath(p));
-    const rel = relative(WORKSPACE, full);
-    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-  };
-
-  const pathRisk = (p: string) => {
+  const pathRisk = (p: string, mode: "read" | "write" | "search") => {
     if (!p) return null;
     const full = resolve(WORKSPACE, expandPath(p));
-    if (!insideWorkspace(p)) return "path is outside the workspace";
     if (SENSITIVE.test(full)) return "path looks sensitive (credentials or secrets)";
+    if (mode === "read" || mode === "search") {
+      if (PROTECTED_READ.test(full))
+        return "path is protected (credentials or agent configuration)";
+      if (mode === "search" && !insideWorkspace(p)) return "search reaches outside the workspace";
+      return null;
+    }
+    if (PROTECTED_WRITE.test(full)) return "path is protected (repository or agent configuration)";
+    if (!insideWorkspace(p)) return "path is outside the workspace";
     return null;
+  };
+
+  const shellWriteRisk = (target: string) => {
+    const clean = target.replace(/^['"]|['"]$/g, "");
+    if (!clean || clean.startsWith("&") || clean.startsWith("/dev/")) return null;
+    return pathRisk(clean, "write");
   };
 
   const bashRisk = (command: string) => {
     if (!command.trim()) return null;
+    if (INTERPRETER_INLINE.test(command)) return "inline interpreter code can do anything";
+    if (SCRIPT_INTERPRETER.test(command) || SCRIPT_RUNTIME.test(command)) {
+      return "script interpreter runs arbitrary code";
+    }
+    if (EVAL_COMMAND.test(command)) return "eval runs a constructed command";
+    if (/\$\(|`/.test(command)) return "shell command substitution can run hidden commands";
+    if (FIND_ACTION.test(command)) return "find can delete or execute";
+    if (FD_ACTION.test(command)) return "fd can execute a command";
+    if (/\bgit\s+(-c|--config-env)\b/.test(command)) {
+      return "git config override can run a program";
+    }
     for (const rule of DANGEROUS_BASH) {
       if (rule.re.test(command)) return `destructive shell command: ${rule.label}`;
     }
+    if (/\bdd\b[^\n]*\bof=/.test(command)) return "raw disk write";
+    const tee = TEE_TARGET.exec(command);
+    if (tee) {
+      const risk = shellWriteRisk(tee[1] ?? "");
+      if (risk) return `tee writes a file: ${risk}`;
+    }
+    for (const match of command.matchAll(REDIRECT_TARGET)) {
+      const risk = shellWriteRisk(match[1] ?? "");
+      if (risk) return `redirect writes a file: ${risk}`;
+    }
     for (const raw of command.match(/(?:^|\s)([^\s;|&()<>]+)/g) ?? []) {
-      const token = raw.trim().replace(/^['"]|['"]$/g, "");
-      if (!token || token.startsWith("-") || token.includes("://")) continue;
+      let token = raw.trim().replace(/^['"]|['"]$/g, "");
+      if (!token || token.includes("://")) continue;
+      if (token.startsWith("-")) {
+        const equals = token.indexOf("=");
+        if (equals < 0) continue;
+        token = token.slice(equals + 1);
+      }
+      if (!token) continue;
       const full = resolve(WORKSPACE, expandPath(token));
       const looksLikePath = token.includes("/") || token.startsWith(".") || token.startsWith("~");
-      if (looksLikePath && !insideWorkspace(token)) {
-        return `command reaches outside the workspace: ${token}`;
+      if (!looksLikePath) {
+        // A bare word is prose until it names a sensitive file: `cat id_rsa`
+        // asks, while a commit message that says "secrets" does not.
+        if (SENSITIVE_NAME.test(token)) return `command touches a sensitive file: ${token}`;
+        continue;
       }
-      // A bare word is prose until it names a sensitive file: `cat id_rsa`
-      // asks, while a commit message that says "secrets" does not.
-      if (looksLikePath ? SENSITIVE.test(full) : SENSITIVE_NAME.test(token)) {
-        return `command touches a sensitive file: ${token}`;
+      if (SENSITIVE.test(full)) return `command touches a sensitive file: ${token}`;
+      if (PROTECTED_WRITE.test(full) || PROTECTED_READ.test(full)) {
+        return `command touches a protected path: ${token}`;
       }
+      if (!insideWorkspace(token)) return `command reaches outside the workspace: ${token}`;
     }
     return null;
+  };
+
+  const promptApproval = async (
+    ctx: ApprovalContext,
+    name: string,
+    input: Record<string, unknown>,
+    reason: string,
+    grant: boolean,
+    persist: boolean,
+  ) => {
+    if (!ctx.hasUI) {
+      return { block: true, reason: `Approval required (${reason}), but no UI is available.` };
+    }
+    const command = toolCommand(name, input);
+    const path = toolPath(input);
+    const detail = [command && `$ ${command}`, path && `path: ${path}`, `risk: ${reason}`]
+      .filter(Boolean)
+      .join("\n");
+    const title = [`Allow ${name}?`, detail].filter(Boolean).join("\n\n");
+    const options = ["Allow once"];
+    if (grant) options.push("Allow for this session");
+    const canPersist = persist && Boolean(GRANTS_FILE) && Boolean(command || path);
+    if (canPersist) options.push("Always allow");
+    options.push("Deny");
+    const choice = await ctx.ui.select(title, options);
+    if (choice === "Allow once") return;
+    if (choice === "Allow for this session" && grant) {
+      grants.add(grantKey(name, input));
+      return;
+    }
+    if (choice === "Always allow" && canPersist) {
+      try {
+        if (saveGrant(name, input)) {
+          persistentGrants.add(grantKey(name, input));
+          return;
+        }
+      } catch {
+        // Fall through to a session grant and tell the user.
+      }
+      ctx.ui.notify("Could not save the rule. The call is allowed for this session.", "warning");
+      grants.add(grantKey(name, input));
+      return;
+    }
+    return { block: true, reason: "Denied by the user." };
   };
 
   const isPlanFile = (p: string) => {
@@ -522,7 +827,7 @@ export default function (pi: ExtensionAPI) {
     if (on) {
       savedTools = pi.getActiveTools() ?? [];
       const next = savedTools.filter(
-        (name) => READ_ONLY_TOOLS.has(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name)),
+        (name) => PLAN_TOOLS.has(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name)),
       );
       pi.setActiveTools(next);
       plan = true;
@@ -672,7 +977,7 @@ export default function (pi: ExtensionAPI) {
           };
         }
       } else if (name === "edit" || name === "write" || name === "multi_edit") {
-        const path = typeof input.path === "string" ? input.path : "";
+        const path = toolPath(input);
         if (!isPlanFile(path)) {
           return {
             block: true,
@@ -689,43 +994,48 @@ export default function (pi: ExtensionAPI) {
       }
     }
 
-    if (POLICY === "off" || POLICY === "allow") return;
+    if (POLICY === "off") return;
     const key = grantKey(name, input);
-    if (grants.has(key)) return;
+    const decision = ruleDecision(name, input);
+    if (decision?.action === "deny") {
+      return {
+        block: true,
+        reason: `Denied by a permission rule: ${ruleString(decision.rule)}.`,
+      };
+    }
+    if (decision?.action === "ask") {
+      return promptApproval(
+        ctx,
+        name,
+        input,
+        `permission rule ${ruleString(decision.rule)} requires approval`,
+        false,
+        false,
+      );
+    }
+    if (decision?.action === "allow") return;
+    if (grants.has(key) || persistentGrants.has(key)) return;
+    if (POLICY === "allow") return;
 
     let reason: string | null = null;
     if (POLICY === "ask") {
       reason = "approval policy asks for every tool call";
-    } else {
-      if (name === "bash" || name === "powershell") {
-        reason = bashRisk(typeof input.command === "string" ? input.command : "");
-      } else if (name === "edit" || name === "write" || name === "multi_edit") {
-        reason = pathRisk(typeof input.path === "string" ? input.path : "");
-      } else if (isSurfaceTool(name)) {
-        if (!isReadOnlySurfaceTool(name)) reason = "tool can change the desktop or a browser";
-      } else if (!["read", "grep", "find", "ls", "todo", "ask_user_question"].includes(name)) {
-        if (/delete|remove|write|edit|exec|deploy|publish|shell|bash/i.test(name)) {
-          reason = "tool may modify the environment";
-        }
+    } else if (name === "bash" || name === "powershell") {
+      reason = bashRisk(toolCommand(name, input));
+    } else if (name === "edit" || name === "write" || name === "multi_edit") {
+      reason = pathRisk(toolPath(input), "write");
+    } else if (name === "read" || name === "ls") {
+      reason = pathRisk(toolPath(input), "read");
+    } else if (name === "grep" || name === "find" || name === "glob") {
+      reason = pathRisk(toolPath(input), "search");
+    } else if (isSurfaceTool(name)) {
+      if (!isReadOnlySurfaceTool(name)) reason = "tool can change the desktop or a browser";
+    } else if (!["read", "grep", "find", "ls", "todo", "ask_user_question"].includes(name)) {
+      if (/delete|remove|write|edit|exec|deploy|publish|shell|bash/i.test(name)) {
+        reason = "tool may modify the environment";
       }
     }
     if (!reason) return;
-
-    if (!ctx.hasUI) {
-      return { block: true, reason: `Approval required (${reason}), but no UI is available.` };
-    }
-    const command = typeof input.command === "string" ? input.command : "";
-    const path = typeof input.path === "string" ? input.path : "";
-    const detail = [command && `$ ${command}`, path && `path: ${path}`, `risk: ${reason}`]
-      .filter(Boolean)
-      .join("\n");
-    const title = [`Allow ${name}?`, detail].filter(Boolean).join("\n\n");
-    const choice = await ctx.ui.select(title, ["Allow once", "Allow for this session", "Deny"]);
-    if (choice === "Allow once") return;
-    if (choice === "Allow for this session") {
-      grants.add(key);
-      return;
-    }
-    return { block: true, reason: "Denied by the user." };
+    return promptApproval(ctx, name, input, reason, true, true);
   });
 }

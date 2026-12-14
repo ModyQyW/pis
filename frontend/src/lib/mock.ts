@@ -7,6 +7,7 @@ import type {
 import type { Bootstrap, PiStatus, Preferences, Settings } from "./types";
 
 const now = Date.now();
+let grants = ["bash: git status"];
 const pi: PiStatus = {
   found: true,
   path: "/Users/you/.bun/bin/pi",
@@ -23,7 +24,7 @@ let settings: Settings = {
   lastWorkspace: "/Users/you/Projects/atlas",
   recents: [],
   trust: {},
-  permissions: { policy: "smart", disabled: false, force: false },
+  permissions: { policy: "smart", disabled: false, force: false, rules: "" },
   showWidgets: false,
   notifications: true,
   codeFontSize: 13,
@@ -36,6 +37,11 @@ let settings: Settings = {
   resumeAfterUpdate: true,
   blockUpdateWhileRunning: true,
 };
+
+/** Clears the saved grants in the browser preview. */
+export function clearMockGrants(): void {
+  grants = [];
+}
 
 /** Applies a Preferences patch so the browser preview reflects its own UI. */
 export function setMockPreferences(p: Preferences): void {
@@ -52,6 +58,7 @@ export function setMockPreferences(p: Preferences): void {
   }
   if (typeof p.guardDisabled === "boolean") settings.permissions.disabled = p.guardDisabled;
   if (typeof p.guardForce === "boolean") settings.permissions.force = p.guardForce;
+  if (typeof p.rules === "string") settings.permissions.rules = p.rules;
   if (p.goalMode) settings.goalMode = p.goalMode;
   if (p.planMode) settings.planMode = p.planMode;
   if (typeof p.checkInterval === "number") settings.checkInterval = p.checkInterval;
@@ -221,6 +228,7 @@ export function mockBootstrap(): Bootstrap {
       active: !settings.permissions.disabled && settings.permissions.policy !== "allow",
       force: settings.permissions.force,
       disabled: settings.permissions.disabled,
+      grants,
       sandboxSupported: true,
     },
   };

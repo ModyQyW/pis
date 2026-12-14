@@ -24,6 +24,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { DialogHeader, DialogOverlay, DialogSurface } from "./ui/dialog-shell";
 import { CheckboxField } from "./ui/checkbox";
 import { FormSection } from "./ui/form-section";
+import { Textarea } from "./ui/field";
 import { PiConfigPanel, type PiConfigSection } from "./PiConfigDialog";
 import { SectionLabel } from "./ui/section-label";
 import { Select } from "./ui/select";
@@ -90,7 +91,17 @@ const SECTIONS: SettingsSection[] = [
     id: "approvals",
     group: "general",
     label: "Approvals",
-    keywords: ["Smart", "Ask all", "Allow all", "Approval source", "cc-safety-net", "permissions"],
+    keywords: [
+      "Smart",
+      "Ask all",
+      "Allow all",
+      "Approval source",
+      "cc-safety-net",
+      "permissions",
+      "Rules",
+      "Saved grants",
+      "Always allow",
+    ],
   },
   {
     id: "plan",
@@ -404,6 +415,7 @@ export function SettingsDialog({
   const [path, setPath] = useState(
     boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")),
   );
+  const [rules, setRules] = useState(boot.settings.permissions.rules ?? "");
   const [diag, setDiag] = useState<Diagnostics | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -459,6 +471,10 @@ export function SettingsDialog({
   useEffect(() => {
     setPath(boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")));
   }, [boot.settings.piPath, boot.settings.piBundled, boot.pi.path]);
+
+  useEffect(() => {
+    setRules(boot.settings.permissions.rules ?? "");
+  }, [boot.settings.permissions.rules]);
 
   useEffect(() => {
     if (!open) return;
@@ -583,6 +599,32 @@ export function SettingsDialog({
     try {
       await api.setPreferences(p);
       onReload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRules = async () => {
+    setBusy(true);
+    try {
+      await api.setPreferences({ rules });
+      onReload();
+      toast.success(tr("Rules saved"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const clearGrants = async () => {
+    setBusy(true);
+    try {
+      await api.clearPermissionGrants();
+      onReload();
+      toast.success(tr("Saved grants cleared"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -990,7 +1032,7 @@ export function SettingsDialog({
                       <FormSection
                         title={tr("Approvals")}
                         description={tr(
-                          "PiS can ask before a destructive command, a sensitive file, or an edit outside the project.",
+                          "PiS can ask before a destructive command, a sensitive or protected read, or a change outside the project.",
                         )}
                       >
                         <SectionLabel>{tr("Approval source")}</SectionLabel>
@@ -1003,7 +1045,7 @@ export function SettingsDialog({
                             note={tr(
                               boot.settings.permissions.policy === "ask"
                                 ? "Every tool call asks."
-                                : "Smart flags destructive commands, sensitive files, and edits outside the project. A rule check, not a sandbox.",
+                                : "Smart flags destructive commands, sensitive and protected reads, and changes outside the project. A rule check, not a sandbox.",
                             )}
                             href={`${docsBase}/guide/approvals`}
                             onSelect={() =>
@@ -1106,6 +1148,74 @@ export function SettingsDialog({
                                 );
                               })}
                             </div>
+
+                            <SectionLabel className="mt-3">{tr("Rules")}</SectionLabel>
+                            <p className="mt-1 text-micro leading-4 text-faint">
+                              {tr(
+                                "One rule per line: allow, ask, or deny, then a tool and an optional match.",
+                              )}
+                            </p>
+                            <Textarea
+                              value={rules}
+                              onChange={(event) => setRules(event.target.value)}
+                              rows={5}
+                              spellCheck={false}
+                              aria-label={tr("Rules")}
+                              placeholder={"allow bash(git status*)\nask read(src/**)"}
+                              className="mt-1.5 font-mono text-label"
+                            />
+                            <div className="mt-1.5 flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={busy || rules === (boot.settings.permissions.rules ?? "")}
+                                onClick={() => void saveRules()}
+                                className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                              >
+                                {tr("Save rules")}
+                              </button>
+                              <span className="text-micro leading-4 text-faint">
+                                {tr("Rules apply to new sessions.")}
+                              </span>
+                            </div>
+                            {boot.guard.rulesError ? (
+                              <p className="mt-1 text-micro leading-4 text-danger">
+                                {boot.guard.rulesError}
+                              </p>
+                            ) : null}
+
+                            {boot.guard.grants.length > 0 ? (
+                              <>
+                                <SectionLabel className="mt-3">{tr("Saved grants")}</SectionLabel>
+                                <div className="mt-1.5 max-h-32 overflow-y-auto rounded-md border border-border bg-canvas">
+                                  {boot.guard.grants.map((grant) => (
+                                    <div
+                                      key={grant}
+                                      className="break-all border-b border-border/60 px-2.5 py-1.5 font-mono text-micro leading-4 last:border-b-0"
+                                    >
+                                      {grant}
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="mt-1.5 flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void clearGrants()}
+                                    className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                                  >
+                                    {tr("Clear saved grants")}
+                                  </button>
+                                  <span className="text-micro leading-4 text-faint">
+                                    {tr("Saved grants apply to new sessions.")}
+                                  </span>
+                                </div>
+                              </>
+                            ) : null}
+                            {boot.guard.grantsError ? (
+                              <p className="mt-1 text-micro leading-4 text-danger">
+                                {boot.guard.grantsError}
+                              </p>
+                            ) : null}
                           </>
                         ) : null}
 

@@ -138,16 +138,20 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 
 - `tool_call` 处理程序检查策略和工具输入。
 - Smart 检查破坏性 shell、敏感文件、工作区外路径和修改类工具。破坏性 shell 包括 `-r`、`-R` 或 `--recursive` 的递归删除、强制 `git clean`、强制推送、镜像推送、删除远端引用、丢弃改动、删除分支、删除 stash，以及短格式的包安装和运行器（`npm i`、`npm ci`、`npx`）。敏感文件名带不带路径都会检查，因此 `cat id_rsa` 会询问。
-- 会话 grant key 是 `工具 + 命令或路径`。
+- Smart 还检查敏感路径和受保护路径的读取、工作区外的搜索、内联解释器代码、脚本解释器、命令替换、破坏性的 `find` 和 `fd` 操作，以及写入重定向。
+- `internal/permissions` 解析 `permissions.rules` 中的逐行文本，拒绝未知动作、空匹配，以及给没有可匹配输入的工具加匹配。manager 把文本通过 `PIS_RULES` 传给 bridge。
+- bridge 按 deny、ask、allow 的顺序匹配规则。规则可写 shell 命令通配符或路径通配符。`allow` 跳过 Smart 和全部询问；`ask` 只提供「只允许这一次」和「拒绝」；`deny` 返回阻止原因。
+- 「总是允许」把一条精确授权写入 `<dataDir>/permission-grants.jsonl`；`PIS_GRANTS_FILE` 指向该文件。「设置 > 审批」列出授权并可清除。规则和授权只对新会话生效。
+- 会话 grant key 是 `工具 + 命令或路径`；保存的授权使用同一个 key。
 - 拒绝调用时返回 `{ block: true, reason }`。
-- 计划模式限制活动工具、注入指令、阻止修改类工具，并且只允许写计划文件（`PIS_PLAN_FILE`，位于应用数据目录）。
+- 计划模式限制活动工具、注入指令、阻止修改类工具。它保留 `write`、`edit` 和 `multi_edit`，并只允许写计划文件（`PIS_PLAN_FILE`，位于应用数据目录）。
 - 检查器会去掉 `argv[0]` 的目录前缀，因此 `/usr/bin/git status` 按 `git status` 处理；它校验命令名，而不是磁盘上实际执行的二进制。
 - 计划模式的 shell 是允许列表而不是黑名单：每一段都必须以已知只读命令开头；引号内的内容按数据保留，所以 `grep "a > b"` 可以运行；未加引号的重定向、命令替换、解释器或未知程序会被拒绝。`git` 和包管理器的子命令另行检查。
 - `plan_mode_complete({ plan })` 记录计划；退出计划模式后，PiS 在发送「Implement the plan.」前询问。
 - 计划状态保存在 `pis-plan` 条目中，并在会话启动时恢复。恢复只读取条目，不再写入新条目，因此重开的会话不会变长。
 - 「设置 > 计划模式」选择实现。`internal/guard/plan.go` 从 pi 的 `settings.json` 和 `node_modules` 检测 `pi-plan-mode` 与 `plannotator`；`PlanMode` 保存选择，扩展消失时回退到内置模式。
 - `internal/guard/guard.go` 按扩展对工具调用做什么分类。`approval` 包（`cc-safety-net`、`pi-permission-system`、`@juicesharp/rpiv-permissions`）自己负责询问，除非强制启用，PiS 审批关闭。`sandbox` 包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，PiS 审批保持开启。`Detected` 返回空切片而不是 nil，因为界面会读取它的长度。
-- 「设置 > 审批」列出每个来源，带「已启用」「已关闭」或「已安装」标记和文档链接。选择 PiS 会强制开启；选择审批扩展会关闭 PiS 审批。PiS 生效时显示智能、全部询问的策略行。
+- 「设置 > 审批」列出每个来源，带「已启用」「已关闭」或「已安装」标记和文档链接。选择 PiS 会强制开启；选择审批扩展会关闭 PiS 审批。PiS 生效时显示智能、全部询问的策略行、规则字段和已保存的授权。规则或授权修改对新会话生效。
 - 「设置 > 计划模式」固定列出 PiS 内置、`pi-plan-mode` 和 Plannotator。未安装的选项禁用；每行链接到对应仓库或 PiS 审批说明页。
 - 「设置 > 目标」选择目标实现。`internal/guard/goal.go` 从 pi 的 `settings.json` 和 `node_modules` 检测 `pi-goal-x` 与 `pi-codex-goal`；`GoalMode` 保存选择，包消失时回退到 PiS，并接受 `off`。
 - bridge 把内置目标保存在 `pis-goal` 条目中，会话启动时恢复，提供 `/pis-goal set|clear`，并在每次运行时把目标加入系统提示词。`pis:goal` 状态把目标带到输入框。

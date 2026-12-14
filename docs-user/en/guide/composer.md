@@ -118,7 +118,7 @@ The Plan button below the composer switches plan mode.
 
 In plan mode:
 
-- pi keeps only read-only tools, and every shell command must be a known read-only command.
+- pi keeps the read-only tools and allows `edit` and `write` only for the plan file. Every shell command must be a known read-only command.
 - Only the plan file may be written.
 - The model finishes with `plan_mode_complete`, and PiS asks before implementation starts.
 

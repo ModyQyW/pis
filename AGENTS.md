@@ -46,6 +46,7 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 - pi must be `>= 1.6 < 2`; the app checks this and shows a warning otherwise.
 - Project trust gates project-local pi resources. PiS stores its own trust decision and never writes pi's trust file.
 - Smart approvals and plan mode are guardrails, not a sandbox; do not describe them as one.
+- Permission rules live in `permissions.rules` in the app settings. Saved Always allow grants live in `<dataDir>/permission-grants.jsonl`. The bridge reads both at session start, so edits apply to new sessions. `internal/permissions` owns the rule grammar and grant reader.
 
 ## Frontend
 

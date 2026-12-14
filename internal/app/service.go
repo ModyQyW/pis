@@ -19,6 +19,7 @@ import (
 
 	"pis/internal/agent"
 	"pis/internal/guard"
+	"pis/internal/permissions"
 	"pis/internal/piinfo"
 	"pis/internal/sandbox"
 	"pis/internal/sessions"
@@ -94,6 +95,14 @@ type GuardStatus struct {
 	Active   bool                 `json:"active"`
 	Force    bool                 `json:"force"`
 	Disabled bool                 `json:"disabled"`
+	// RulesError reports rule text that the bridge cannot use. The bridge
+	// ignores bad lines, so this is a warning, not a block.
+	RulesError string `json:"rulesError,omitempty"`
+	// Grants lists the "Always allow" choices the bridge saved. They apply to
+	// new sessions.
+	Grants []string `json:"grants"`
+	// GrantsError reports an unreadable grants file.
+	GrantsError string `json:"grantsError,omitempty"`
 	// SandboxSupported tells whether this platform can confine a process.
 	SandboxSupported bool `json:"sandboxSupported"`
 }
@@ -213,14 +222,38 @@ func (s *Service) goalStatus(cfg settings.Settings) GoalStatus {
 func (s *Service) guardStatus(cfg settings.Settings) GuardStatus {
 	detected := guard.Detected(sessions.AgentDir())
 	policy := EffectiveGuardPolicy(cfg, detected)
-	return GuardStatus{
+	status := GuardStatus{
 		Policy:           policy,
 		Detected:         detected,
 		Active:           policy != "off",
 		Force:            cfg.Permissions.Force,
 		Disabled:         cfg.Permissions.Disabled,
+		Grants:           []string{},
 		SandboxSupported: sandbox.Supported(),
 	}
+	if _, err := permissions.Parse(cfg.Permissions.Rules); err != nil {
+		status.RulesError = err.Error()
+	}
+	if grants, err := permissions.ReadGrants(s.grantsPath()); err != nil {
+		status.GrantsError = err.Error()
+	} else {
+		for _, grant := range grants {
+			status.Grants = append(status.Grants, grant.String())
+		}
+	}
+	return status
+}
+
+// grantsPath is the file the bridge appends to when the user chooses
+// "Always allow".
+func (s *Service) grantsPath() string {
+	return filepath.Join(s.dir, "permission-grants.jsonl")
+}
+
+// ClearPermissionGrants removes the saved "Always allow" choices. Open
+// sessions keep the grants they loaded at start.
+func (s *Service) ClearPermissionGrants() error {
+	return permissions.ClearGrants(s.grantsPath())
 }
 
 // EffectiveGuardPolicy resolves app settings and detected guard packages to
@@ -245,6 +278,8 @@ func (s *Service) refreshAgentPolicy() {
 	}
 	cfg := s.store.Snapshot()
 	s.agent.SetGuardPolicy(EffectiveGuardPolicy(cfg, guard.Detected(sessions.AgentDir())))
+	s.agent.SetPermissionRules(cfg.Permissions.Rules)
+	s.agent.SetGrantsPath(s.grantsPath())
 	s.agent.SetSandbox(cfg.Sandbox)
 }
 
@@ -410,6 +445,7 @@ type Preferences struct {
 	PlanMode      *string `json:"planMode,omitempty"`
 	GoalMode      *string `json:"goalMode,omitempty"`
 	Sandbox       *bool   `json:"sandbox,omitempty"`
+	Rules         *string `json:"rules,omitempty"`
 	CheckInterval *int    `json:"checkInterval,omitempty"`
 
 	ShowUpdateButton  *bool `json:"showUpdateButton,omitempty"`
@@ -467,6 +503,12 @@ func (s *Service) SetPreferences(p Preferences) error {
 		}
 		if p.GuardForce != nil {
 			c.Permissions.Force = *p.GuardForce
+		}
+		if p.Rules != nil {
+			if _, err := permissions.Parse(*p.Rules); err != nil {
+				return err
+			}
+			c.Permissions.Rules = strings.TrimSpace(*p.Rules)
 		}
 		if p.PiConfigHash != nil {
 			c.PiConfigHash = *p.PiConfigHash

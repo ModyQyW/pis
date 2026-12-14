@@ -141,16 +141,20 @@ Tests: `internal/trust/trust_test.go`.
 
 - The `tool_call` handler checks the policy and the tool input.
 - Smart checks destructive shell, sensitive files, outside-workspace paths, and change tools. Destructive shell covers recursive removal with `-r`, `-R`, or `--recursive`, forced `git clean`, forced, mirror, and deleting pushes, discarded changes, branch deletion, stash deletion, and package installs and runners in their short forms (`npm i`, `npm ci`, `npx`). A sensitive name is checked with or without a path, so `cat id_rsa` asks.
-- A session grant key is `tool + command or path`.
+- Smart also checks reads of sensitive and protected paths, searches outside the workspace, inline interpreter code, script interpreters, command substitution, destructive `find` and `fd` actions, and write redirects.
+- `internal/permissions` parses the one-rule-per-line text in `permissions.rules` and rejects unknown actions, empty matches, and a match on a tool without matchable input. The manager passes the text to the bridge as `PIS_RULES`.
+- The bridge matches rules in this order: deny, ask, allow. A rule can name a shell command glob or a path glob. `allow` skips Smart and Ask all; `ask` offers only Allow once and Deny; `deny` returns a block.
+- Always allow writes one exact grant to `<dataDir>/permission-grants.jsonl`, and `PIS_GRANTS_FILE` points the bridge at it. Settings lists the grants and can clear them. Rules and grants apply to new sessions.
+- A session grant key is `tool + command or path`; a saved grant uses the same key.
 - A denied call returns `{ block: true, reason }`.
-- Plan mode limits the active tool set, injects instructions, blocks change tools, and allows only the plan file (`PIS_PLAN_FILE`, under the app data folder) to be written.
+- Plan mode limits the active tool set, injects instructions, and blocks change tools. It keeps `write`, `edit`, and `multi_edit` active and allows them only for the plan file (`PIS_PLAN_FILE`, under the app data folder).
 - The checker strips a directory prefix from `argv[0]`, so `/usr/bin/git status` is treated as `git status`; it validates the command name, not which binary on disk runs.
 - Plan-mode shell is an allowlist, not a blacklist: each segment must start with a known read-only command, quotes are respected so `grep "a > b"` runs, and an unquoted redirect, substitution, interpreter, or unknown binary is refused. `git` and package runners are checked by subcommand.
 - `plan_mode_complete({ plan })` records the plan, and PiS asks before sending `Implement the plan.` after leaving plan mode.
 - Plan state is stored in a `pis-plan` entry and restored on session start. A restore reads the entry and does not write a new one, so a resumed session does not grow.
 - Settings → Plan mode picks the implementation. `internal/guard/plan.go` detects `pi-plan-mode` and `plannotator` in pi `settings.json` and in `node_modules`; `PlanMode` persists the choice, and a package that disappears falls back to the built-in mode.
 - `internal/guard/guard.go` classifies other extensions by what they do to a tool call. An `approval` package (`cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions`) owns the prompt, so PiS approvals go off unless forced. A `sandbox` package (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`) only limits reach, so PiS approvals stay on. `Detected` returns an empty slice, never nil, because the UI reads its length.
-- Settings → Approvals lists every source with an Active, Off, or Installed badge and a documentation link. Selecting PiS forces the guard on; selecting an approval extension turns PiS approvals off. The policy row (Smart, Ask all) appears while PiS is active.
+- Settings → Approvals lists every source with an Active, Off, or Installed badge and a documentation link. Selecting PiS forces the guard on; selecting an approval extension turns PiS approvals off. The policy row (Smart, Ask all), the Rules field, and the saved grants appear while PiS is active. A rule or grant edit applies to new sessions.
 - Settings → Plan mode always lists PiS built-in, `pi-plan-mode`, and Plannotator. An uninstalled option is disabled; each row links to its repository or the PiS approvals page.
 - Settings → Goal selects the goal source. `internal/guard/goal.go` detects `pi-goal-x` and `pi-codex-goal` in the pi `settings.json` files and in `node_modules`. `GoalMode` stores the selection. If the package is absent, the mode falls back to Pis. The `off` mode hides the button.
 - The bridge keeps the built-in goal in a `pis-goal` entry. It restores the entry on session start. It provides `/pis-goal set|clear` and adds the objective to the system prompt on each run. The `pis:goal` status carries the objective to the composer.
@@ -159,7 +163,7 @@ Tests: `internal/trust/trust_test.go`.
 - `internal/guard/surface.go` detects computer-control and browser-control packages in pi's `settings.json` files and in `node_modules`. `Bootstrap` sends two lists. Settings → Computer control and Browser control show each known package, its install state, and a documentation link. Two browser packages use the `browser_` prefix, and Settings warns when both are installed.
 - The bridge recognizes the tool names of the detected surfaces. In plan mode it keeps the read-only observation tools active and blocks the changing tools. Smart approvals ask before a changing surface call. The package still owns the tools; PiS only adds these rules.
 
-Tests: `internal/bridge/bridge.test.ts`, `internal/guard/surface_test.go`.
+Tests: `internal/bridge/bridge.test.ts`, `internal/permissions/*_test.go`, `internal/guard/surface_test.go`.
 
 ## Sandbox
 

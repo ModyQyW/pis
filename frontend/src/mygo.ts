@@ -169,6 +169,18 @@ export interface GuardStatus {
   active: boolean;
   force: boolean;
   disabled: boolean;
+  /**
+   * RulesError reports rule text that the bridge cannot use. The bridge
+   * ignores bad lines, so this is a warning, not a block.
+   */
+  rulesError?: string;
+  /**
+   * Grants lists the "Always allow" choices the bridge saved. They apply to
+   * new sessions.
+   */
+  grants: string[];
+  /** GrantsError reports an unreadable grants file. */
+  grantsError?: string;
   /** SandboxSupported tells whether this platform can confine a process. */
   sandboxSupported: boolean;
 }
@@ -239,6 +251,7 @@ export interface Permissions {
   policy: PermissionPolicy;
   disabled: boolean;
   force: boolean;
+  rules: string;
 }
 
 /** PiStatus is the pi executable status sent to the page. */
@@ -290,6 +303,7 @@ export interface Preferences {
   planMode?: string;
   goalMode?: string;
   sandbox?: boolean;
+  rules?: string;
   checkInterval?: number;
   showUpdateButton?: boolean;
   resumeAfterUpdate?: boolean;
@@ -598,6 +612,11 @@ export const Desktop = {
    * It returns a zero Workspace when the user cancels.
    */
   chooseProject: bind<[], Workspace>("Desktop.ChooseProject", () => []),
+  /**
+   * ClearPermissionGrants removes the saved "Always allow" choices. Open
+   * sessions keep the grants they loaded at start.
+   */
+  clearPermissionGrants: bind<[], void>("Desktop.ClearPermissionGrants", () => []),
   /** Diagnostics returns paths and versions for a support report. */
   diagnostics: bind<[], Diagnostics>("Desktop.Diagnostics", () => []),
   /**
@@ -718,12 +737,22 @@ export const Agent = {
   setBridgePath: bind<[string], void>("Agent.SetBridgePath", (path: string) => [path]),
   /** SetExecutable sets the pi binary used for new sessions. */
   setExecutable: bind<[string], void>("Agent.SetExecutable", (path: string) => [path]),
+  /**
+   * SetGrantsPath sets the file the bridge appends to when the user chooses
+   * "Always allow".
+   */
+  setGrantsPath: bind<[string], void>("Agent.SetGrantsPath", (path: string) => [path]),
   /** SetGuardPolicy sets the bridge approval policy for new sessions. */
   setGuardPolicy: bind<[string], void>("Agent.SetGuardPolicy", (policy: string) => [policy]),
   /** SetModel switches the session model. */
   setModel: bind<[string, string, string], Model>("Agent.SetModel", (id: string, provider: string, model: string) => [id, provider, model]),
   /** SetName renames the current pi session. */
   setName: bind<[string, string], void>("Agent.SetName", (id: string, name: string) => [id, name]),
+  /**
+   * SetPermissionRules sets the one-rule-per-line text for new sessions.
+   * Existing sessions keep the rules they started with.
+   */
+  setPermissionRules: bind<[string], void>("Agent.SetPermissionRules", (rules: string) => [rules]),
   /**
    * SetPlanDir sets where plan mode keeps its draft, one file per session.
    * It stays outside the project so a plan never becomes a project file.

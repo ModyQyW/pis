@@ -140,6 +140,9 @@ type Permissions struct {
 	Disabled bool `json:"disabled"`
 	// Force enables PiS's guard even when another guard is detected.
 	Force bool `json:"force"`
+	// Rules is the one-rule-per-line text passed to the bridge. An older
+	// file without the field keeps an empty rule set.
+	Rules string `json:"rules"`
 }
 
 // Defaults returns the initial settings.

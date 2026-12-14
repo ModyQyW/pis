@@ -69,6 +69,13 @@ The test uses Bun and a fake `ExtensionAPI`. Coverage:
 - `../` and `$HOME` paths trigger the workspace check.
 - Sensitive files trigger approval, for example `.env`, SSH private keys, and `auth.json`.
 
+- Rules decide allow, ask, and deny before the policy; deny beats ask, and ask beats allow.
+- Path rules match a basename or a workspace glob. Shell rules match the full command.
+- Always allow writes an exact grant, and a later bridge instance loads it.
+- Reads of sensitive and protected paths ask; an ordinary outside read runs.
+- Inline interpreter code, script files, command substitution, destructive `find`, and outside redirects ask.
+- Plan mode keeps `write` and `edit` active and allows them only for the plan file.
+
 The bridge runs in the pi process. Tests must use a fake `pi` object. Do not load real pi.
 
 ## Go tests
@@ -125,7 +132,7 @@ Use real pi and a real project. Check:
 - New, resume, rename, fork, clone, and session tree. A long session tree renders only the visible rows; scroll to the leaf and confirm the current marker.
 - Streaming text, thinking blocks, code blocks, Mermaid, math, and images.
 - Tool cards: shell, read, edit, write, grep, find, ls, todo, subagent.
-- Approvals: allow once, allow for session, deny.
+- Approvals: allow once, allow for session, always allow, deny. Rules save and report a parse error. Saved grants list and clear.
 - Plan mode: read-only tools and change blocking.
 - Project trust: deny, allow, restart session.
 - Changes panel: diff, copy patch, revert, file preview.

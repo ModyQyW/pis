@@ -231,23 +231,24 @@ After the user trusts the project, the start arguments include `--approve`. pi t
 Approvals:
 
 - The `tool_call` event checks the tool name and arguments.
-- Smart checks destructive shell, sensitive files, outside-workspace paths, and change tools.
-- Each approval creates a grant key. Session grants stay in memory.
+- Rules in `permissions.rules` decide allow, ask, or deny before the policy.
+- Smart checks destructive shell, sensitive and protected reads, outside-workspace paths, interpreter code, and change tools.
+- Each approval creates a grant key. Session grants stay in memory. Always allow appends an exact grant to `permission-grants.jsonl`.
 - Calls are refused when no UI is available, so unattended runs do not execute.
 
 Plan mode:
 
-- Limits the active tools to a read-only set.
+- Limits the active tools and keeps `write` and `edit` for the plan file.
 - Checks change tools and shell commands in `tool_call`.
 - Injects plan instructions through `before_agent_start`.
 - Stores state in a `pis-plan` custom entry.
 
-Plan mode is a rule guard. Interpreter commands and unknown extension tools can bypass the checks. ADR-009 and ADR-010 record this boundary.
+- Plan mode is a rule guard. Smart asks before inline interpreter code, but an approved script and an unknown extension tool can still change files. ADR-009 and ADR-010 record this boundary.
 
 ## Security boundaries
 
 - Project trust controls whether project resources load.
-- Approval controls one tool call.
+- Approval controls one tool call. Rules and saved grants refine approval; they do not replace it.
 - Plan mode controls whether the current session can change files.
 - System permissions, containers, and VMs are the isolation boundary.
 

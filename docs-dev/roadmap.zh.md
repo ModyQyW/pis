@@ -43,7 +43,7 @@
 | R-06 | **子代理控制。** 定义带指令、工具集和模型的命名代理。并行启动，查看，接管，停止。允许代理再开代理。 | `omp.sh/docs/subagents` | both | 一个 Agents 标签页和工具卡片。不能定义、选模型、接管。 |
 | R-07 | **记忆。** 跨会话保留决策、约定和偏好，可选后端。能查看、修正、遗忘条目。 | `omp.sh/docs/memory` | both | 无。 |
 | R-08 | **语言服务器与调试适配器。** 用项目的 LSP 回答定义、引用、重命名和诊断。连接调试器读运行时状态。 | `omp.sh/docs/code-intelligence` | pi | 无。 |
-| R-09 | **审批规则。** 按模式加按工具规则、bash 模式、受限目录。跨会话记住授权。提示前显示命中的规则。 | `omp.sh/docs/approvals` | PiS | 三种模式，单次或本会话授权。Smart 只看命令名。`internal/bridge/bridge.ts` |
+| R-09 | **审批规则。** 按模式加按工具规则、bash 模式、受限目录。跨会话记住授权。提示前显示命中的规则。 | `omp.sh/docs/approvals` | PiS | 0.0.29 增加按工具的 allow/ask/deny 规则、持久授权和受保护路径。没有受限目录。`internal/permissions`、`internal/bridge/bridge.ts` |
 | R-10 | **密钥脱敏与离线模式。** 密钥进入模型或共享会话前脱敏，加载 `.env`，加密保存的凭据，并提供无外联模式。 | `omp.sh/docs/secrets`、`omp.sh/docs/privacy` | both | 从不保存密钥。无脱敏，无离线模式。 |
 
 ## P1 需求

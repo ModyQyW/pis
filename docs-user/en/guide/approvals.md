@@ -53,23 +53,21 @@ PiS has three policies:
 
 ### What Smart checks
 
-Smart checks:
+Smart checks these cases unless a rule decides first:
 
 - Destructive shell commands, for example recursive deletion (`rm -r`, `rm -R`, `rm --recursive`), forced or mirror pushes, pushes that delete a remote branch, `git clean --force`, `git restore .`, `git checkout .`, branch and stash deletion, system changes, and package installs in short or long form (`npm i`, `npm ci`, `npx`).
-- Paths outside the workspace, including absolute paths, `../` paths, and `$HOME` paths.
+- Paths outside the workspace in shell commands, edits, writes, and searches, including absolute paths, `../` paths, and `$HOME` paths. Smart does not ask before reading an ordinary file outside the project.
 - Sensitive files, for example `.env`, SSH private keys, npm and PyPI credentials, and `auth.json`. A name is checked with or without a path, so `cat id_rsa` asks too.
 - Edits or writes to files outside the workspace.
+- Reads of a sensitive file, or of agent configuration such as SSH and cloud credentials.
+- Writes to protected paths, for example `.git`, `.pi`, `.agents`, `.claude`, `.codex`, and shell startup files.
+- Searches that start outside the workspace.
 - Extension tools whose names look like tools that change files.
 - Calls from a detected computer-control or browser-control package that change
   the screen or a browser.
+- Inline interpreter code (`python3 -c`, `node -e`, `sh -c`), script files, shell command substitution, destructive `find` and `fd` actions, and writes outside the workspace through a redirect or `tee`.
 
-Smart uses heuristics. It does not cover every command. A script interpreter can bypass the command checks, for example:
-
-```sh
-python3 -c "open('file.txt', 'w').write('x')"
-```
-
-Use a container, a VM, a restricted user, or pi's own isolation when you need a hard boundary.
+Smart uses heuristics. It does not parse every shell construct, and an approved script can write files. Use a container, a VM, a restricted user, or pi's own isolation when you need a hard boundary.
 
 ### Approval dialog
 
@@ -88,9 +86,41 @@ Options:
 |---|---|
 | Allow once | Allow this call |
 | Allow for this session | Do not ask again for the same operation in this session |
+| Always allow | Save this tool and command or path for new sessions |
 | Deny | Block the call and return the result to the model |
 
-PiS does not auto-deny. The request waits until you choose.
+PiS does not auto-deny. The request waits until you choose. Always allow is offered for Smart and Ask all prompts. An ask rule does not offer it.
+
+### Rules
+
+Rules add explicit decisions. Settings → Approvals holds one rule per line.
+
+```text
+allow bash(git status*)
+ask edit(src/**)
+deny read(auth.json)
+```
+
+A rule has an action, a tool, and an optional match:
+
+- `allow`: run without a policy prompt. A deny rule still wins.
+- `ask`: always ask. Only Allow once and Deny are offered.
+- `deny`: block the call and return the reason to the model.
+
+PiS checks rules in this order: deny, ask, allow. The first action that matches decides. Rules run before Smart and Ask all, so an allow rule can skip a Smart prompt.
+
+- A rule without a match covers the whole tool. `allow *` covers every tool.
+- A shell match is a glob on the full command. `*` matches any text.
+- A path match is a glob. `*` matches inside one path segment. `**` matches across segments. A pattern without a slash matches the file name. `~` is the home folder. A relative path starts at the project.
+- Rules apply to new sessions. They apply only while PiS approvals are on. Allow all and another approval extension turn them off.
+
+A rule is a match, not a sandbox. A rule can name a tool that PiS does not know, but a match works only for shell tools and file tools.
+
+### Saved grants
+
+Always allow saves one tool and one command or path. PiS stores the grant in its application data folder. The grant applies to new sessions. Settings → Approvals lists the saved grants and can clear them.
+
+A saved grant is exact. A different command or path asks again. An explicit deny or ask rule still wins over a saved grant.
 
 ### Other guard extensions
 
@@ -101,7 +131,7 @@ PiS detects other extensions that react to tool calls, and treats two kinds diff
 | Approval | `cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions` | Off by default; the other extension asks |
 | Sandbox | `pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox` | Stay on; a sandbox limits reach, it does not decide |
 
-An approval extension replaces PiS's prompts, so two guards do not ask twice. Settings → Approvals selects one source: choosing PiS built-in forces its approvals on, and each tool call can then ask twice. PiS never disables or edits the other package.
+An approval extension can replace PiS's prompts. PiS turns its own approvals off by default when it detects one, so the other extension asks. Settings → Approvals selects one source. Choosing PiS built-in forces PiS approvals on even when an approval extension is installed; the other extension stays active and can ask again for the same call. PiS never disables or edits the other package. Rules and saved grants belong to PiS; when another approval extension takes over, PiS rules do not run.
 
 A sandbox restricts what a command may read, write, or reach on the network. A command that stays inside the project still runs, so PiS approvals remain useful for destructive commands.
 
@@ -136,9 +166,9 @@ To turn it on:
 
 Plan mode:
 
-- Keeps only read-only tools active and blocks `edit`, `write`, and other file
-  edits. Read-only observation tools from a computer-control or browser-control
-  package stay active.
+- Keeps read-only tools active and keeps `edit` and `write` for the plan file.
+  Other file edits are blocked. Read-only observation tools from a
+  computer-control or browser-control package stay active.
 - Allows exactly one writable file: the plan file, stored in PiS's own data folder.
 - Runs a shell command only when every part of it is a known read-only command.
   Pipes between read-only commands are allowed; an interpreter, a downloader, a

@@ -149,12 +149,22 @@ const zh: Record<string, string> = {
   "Decides each tool call while PiS approvals are off.": "PiS 审批关闭时由它决定每次工具调用。",
   "No prompts. Built-in approvals stay off.": "不提示，内置审批保持关闭。",
   "PiS policy": "PiS 策略",
-  "PiS can ask before a destructive command, a sensitive file, or an edit outside the project.":
-    "PiS 可在破坏性命令、敏感文件或项目外编辑前询问。",
-  "Smart flags destructive commands, sensitive files, and edits outside the project. A rule check, not a sandbox.":
-    "智能模式会标记破坏性命令、敏感文件和项目外编辑。这是规则检查，不是沙箱。",
+  "PiS can ask before a destructive command, a sensitive or protected read, or a change outside the project.":
+    "PiS 可在破坏性命令、敏感或受保护路径的读取、或项目外修改前询问。",
+  "Smart flags destructive commands, sensitive and protected reads, and changes outside the project. A rule check, not a sandbox.":
+    "智能模式会标记破坏性命令、敏感和受保护路径的读取、以及项目外修改。这是规则检查，不是沙箱。",
   "Risky calls ask first.": "有风险的调用先询问。",
   "Every tool call asks.": "每次工具调用都询问。",
+  Rules: "规则",
+  "One rule per line: allow, ask, or deny, then a tool and an optional match.":
+    "每行一条规则：allow、ask 或 deny，然后是工具和可选的匹配。",
+  "Save rules": "保存规则",
+  "Rules saved": "规则已保存",
+  "Rules apply to new sessions.": "规则只对新会话生效。",
+  "Saved grants": "已保存的授权",
+  "Clear saved grants": "清除已保存的授权",
+  "Saved grants cleared": "已清除保存的授权",
+  "Saved grants apply to new sessions.": "已保存的授权只对新会话生效。",
   "Selecting PiS forces its approvals on even when another guard is installed; both may ask. PiS cannot switch off an installed approval extension.":
     "选择 PiS 会在安装其他防护时仍强制开启，两者可能都会询问。PiS 无法关闭已安装的审批扩展。",
   "Confine every pi process to the project folder. A write outside it fails. Reads, credentials, and the network stay open.":

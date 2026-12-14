@@ -112,6 +112,47 @@ func TestRemoveRecentForgetsWorkspace(t *testing.T) {
 	}
 }
 
+func TestSetPreferencesValidatesRules(t *testing.T) {
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	bad := "permit bash"
+	if err := svc.SetPreferences(Preferences{Rules: &bad}); err == nil {
+		t.Fatal("invalid rule text was accepted")
+	}
+	good := "allow bash(git status*)\nask read(src/**)"
+	if err := svc.SetPreferences(Preferences{Rules: &good}); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Snapshot().Permissions.Rules; got != good {
+		t.Fatalf("rules = %q, want %q", got, good)
+	}
+}
+
+func TestClearPermissionGrants(t *testing.T) {
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	path := svc.grantsPath()
+	if err := os.WriteFile(path, []byte(`{"tool":"bash","command":"git status"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status := svc.guardStatus(store.Snapshot())
+	if len(status.Grants) != 1 || status.Grants[0] != "bash: git status" {
+		t.Fatalf("grants = %#v", status.Grants)
+	}
+	if err := svc.ClearPermissionGrants(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("grant file still exists: %v", err)
+	}
+}
+
 func TestOpenExternalRejectsUnsafeSchemes(t *testing.T) {
 	svc := &Service{}
 	for _, raw := range []string{"file:///tmp/x", "javascript:alert(1)", "data:text/html,x"} {

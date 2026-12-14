@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.29 (2026-12-14)
+
+- Prefer a compatible installed pi. Discovery tries Settings, `PIS_PI`, `PATH`, common locations, then the bundled copy. `Use built-in` still forces the bundled copy.
+- Add permission rules. Settings → Approvals accepts one rule per line: `allow`, `ask`, or `deny`, a tool, and an optional command or path match. Deny beats ask; ask beats allow.
+- Add Always allow. It saves an exact tool and command or path for new sessions. Settings lists the saved grants and can clear them.
+- Smart approvals now ask before sensitive and protected reads, searches outside the workspace, inline interpreter code, script files, command substitution, destructive `find` and `fd` actions, and writes outside the workspace through a redirect or `tee`.
+- Plan mode keeps `write` and `edit` active and allows them only for the plan file. Before this, the model could not write the plan file.
+
 ## 0.0.28 (2026-12-11)
 
 - PiS ships pi. A new install starts a session without a separate pi setup, and the bundled copy is the default. Settings → pi executable lists the version and source; Use built-in returns to the bundled copy after a custom path.

@@ -1,5 +1,8 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 type Handler = (event: any, ctx: any) => any;
@@ -17,13 +20,18 @@ interface ToolResult {
   terminate?: boolean;
 }
 
+let loadCount = 0;
+
 async function loadBridge(
   policy = "smart",
   initialTools = ["bash", "read", "plan_mode_complete"],
   onAppend: (type: string) => void = () => {},
+  options: { rules?: string; grants?: string } = {},
 ) {
   process.env.PIS_GUARD = policy;
   process.env.PIS_WORKSPACE = "/tmp";
+  process.env.PIS_RULES = options.rules ?? "";
+  process.env.PIS_GRANTS_FILE = options.grants ?? "";
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, Handler>();
   const tools = new Map<string, Tool>();
@@ -47,12 +55,16 @@ async function loadBridge(
   };
   // The bridge reads PIS_GUARD once at import, so import a fresh instance
   // per call: the query string defeats the module cache and resets plan state.
-  const mod = await import(`./bridge?policy=${policy}`);
+  const mod = await import(`./bridge?policy=${policy}&case=${++loadCount}`);
   mod.default(pi as ExtensionAPI);
   return { handlers, commands, tools, activeTools };
 }
 
-function context(prompt: (title: string) => void, statuses?: Map<string, string | undefined>) {
+function context(
+  prompt: (title: string, options?: string[]) => void,
+  statuses?: Map<string, string | undefined>,
+  choice = "Deny",
+) {
   return {
     hasUI: true,
     ui: {
@@ -60,9 +72,9 @@ function context(prompt: (title: string) => void, statuses?: Map<string, string 
         statuses?.set(key, value);
       },
       notify() {},
-      select: async (title: string) => {
-        prompt(title);
-        return "Deny";
+      select: async (title: string, options: string[]) => {
+        prompt(title, options);
+        return choice;
       },
     },
     sessionManager: { getBranch: () => [] },
@@ -468,9 +480,12 @@ describe("bridge plan and path rules", () => {
     expect(result.reason).toContain("Plan mode");
   });
 
-  it("asks before relative and $HOME paths outside the workspace", async () => {
+  it("asks before outside paths and reads of private keys", async () => {
     const { handlers } = await loadBridge();
-    for (const command of ["cat ../../etc/passwd", "cat $HOME/.ssh/id_rsa"]) {
+    for (const [command, reason] of [
+      ["cat ../../etc/passwd", "outside the workspace"],
+      ["cat $HOME/.ssh/id_rsa", "sensitive"],
+    ] as const) {
       let prompt = "";
       const result = await handlers.get("tool_call")!(
         { toolName: "bash", input: { command } },
@@ -478,7 +493,7 @@ describe("bridge plan and path rules", () => {
           prompt = title;
         }),
       );
-      expect(prompt).toContain("outside the workspace");
+      expect(prompt).toContain(reason);
       expect(result.reason).toBe("Denied by the user.");
     }
   });
@@ -493,6 +508,220 @@ describe("bridge plan and path rules", () => {
       }),
     );
     expect(prompt).toContain("sensitive");
+  });
+});
+
+describe("bridge rules and grants", () => {
+  it("applies allow, ask, and deny rules before the policy", async () => {
+    const rules = ["allow bash(git status*)", "ask edit(src/**)", "deny read(auth.json)"].join(
+      "\n",
+    );
+    const { handlers } = await loadBridge("smart", ["bash", "read", "edit"], () => {}, { rules });
+    const allowed = await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "git status --short" } },
+      context(() => {}),
+    );
+    expect(allowed).toBeUndefined();
+
+    let asked = "";
+    const edit = await handlers.get("tool_call")!(
+      { toolName: "edit", input: { path: "/tmp/src/a.ts" } },
+      context((title) => {
+        asked = title;
+      }),
+    );
+    expect(asked).toContain("permission rule");
+    expect(edit.reason).toBe("Denied by the user.");
+
+    const denied = await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/tmp/auth.json" } },
+      context(() => {}),
+    );
+    expect(denied.block).toBe(true);
+    expect(denied.reason).toContain("Denied by a permission rule");
+  });
+
+  it("offers only one-time approval for an ask rule", async () => {
+    const { handlers } = await loadBridge("smart", ["bash"], () => {}, {
+      rules: "ask bash(git push*)",
+    });
+    let options: string[] = [];
+    await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "git push origin main" } },
+      context((_title, offered) => {
+        options = offered ?? [];
+      }),
+    );
+    expect(options).toEqual(["Allow once", "Deny"]);
+  });
+
+  it("keeps deny rules in allow-all mode", async () => {
+    const { handlers } = await loadBridge("allow", ["bash"], () => {}, {
+      rules: "deny bash(rm -rf *)",
+    });
+    const result = await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "rm -rf /" } },
+      context(() => {}),
+    );
+    expect(result.block).toBe(true);
+    expect(result.reason).toContain("Denied by a permission rule");
+  });
+
+  it("matches path rules by basename and workspace glob", async () => {
+    const { handlers } = await loadBridge("smart", ["read", "edit"], () => {}, {
+      rules: "ask read(auth.json)\ndeny edit(/tmp/generated/**)",
+    });
+    let prompt = "";
+    await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/tmp/a/auth.json" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("permission rule");
+    const denied = await handlers.get("tool_call")!(
+      { toolName: "edit", input: { path: "/tmp/generated/a.ts" } },
+      context(() => {}),
+    );
+    expect(denied.block).toBe(true);
+  });
+
+  it("loads saved grants and saves Always allow", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "pis-grants-")), "grants.jsonl");
+    writeFileSync(
+      file,
+      `${JSON.stringify({ tool: "bash", command: "git push --force origin main" })}\n`,
+    );
+
+    const first = await loadBridge("smart", ["bash"], () => {}, { grants: file });
+    let prompt = "";
+    const granted = await first.handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "git push --force origin main" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(granted).toBeUndefined();
+    expect(prompt).toBe("");
+
+    const second = await loadBridge("smart", ["bash"], () => {}, { grants: file });
+    const allowed = await second.handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "git clean -f" } },
+      context(() => {}, undefined, "Always allow"),
+    );
+    expect(allowed).toBeUndefined();
+    expect(readFileSync(file, "utf8")).toContain("git clean -f");
+
+    const third = await loadBridge("smart", ["bash"], () => {}, { grants: file });
+    const again = await third.handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "git clean -f" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(again).toBeUndefined();
+    expect(prompt).toBe("");
+  });
+
+  it("asks before sensitive reads but allows ordinary outside reads", async () => {
+    const { handlers } = await loadBridge("smart", ["read"], () => {});
+    let prompt = "";
+    const sensitive = await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/tmp/auth.json" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("sensitive");
+    expect(sensitive.reason).toBe("Denied by the user.");
+
+    prompt = "";
+    const outside = await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/etc/hosts" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(outside).toBeUndefined();
+    expect(prompt).toBe("");
+  });
+
+  it("asks before searches outside the workspace and protected reads", async () => {
+    const { handlers } = await loadBridge("smart", ["grep", "read"], () => {});
+    let prompt = "";
+    await handlers.get("tool_call")!(
+      { toolName: "grep", input: { path: "/etc", pattern: "root" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("outside the workspace");
+
+    prompt = "";
+    await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/tmp/../root/.config/pis/settings.json" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("protected");
+  });
+
+  it("asks before inline code, scripts, substitutions, and write redirects", async () => {
+    const { handlers } = await loadBridge("smart", ["bash"], () => {});
+    for (const command of [
+      'python3 -c "print(1)"',
+      "node script.js",
+      "bash deploy.sh",
+      "echo $(date)",
+      "find . -delete",
+      "cat a > /var/out",
+    ]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).not.toBe("");
+    }
+    for (const command of ["node --test", "npm run build", "git status"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toBe("");
+    }
+  });
+
+  it("keeps write and edit active in plan mode and limits them to the plan file", async () => {
+    const { handlers, commands, activeTools } = await loadBridge("off", [
+      "bash",
+      "read",
+      "write",
+      "edit",
+      "plan_mode_complete",
+    ]);
+    await commands.get("pis-plan")!(
+      "on",
+      context(() => {}),
+    );
+    expect(activeTools).toContain("write");
+    expect(activeTools).toContain("edit");
+    const allowed = await handlers.get("tool_call")!(
+      { toolName: "write", input: { path: "/tmp/.pis-plan.md" } },
+      context(() => {}),
+    );
+    expect(allowed).toBeUndefined();
+    const blocked = await handlers.get("tool_call")!(
+      { toolName: "edit", input: { path: "/tmp/src/a.ts" } },
+      context(() => {}),
+    );
+    expect(blocked.block).toBe(true);
   });
 });
 

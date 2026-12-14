@@ -109,6 +109,13 @@ export const api = {
     }
     await Desktop.setPreferences(p);
   },
+  async clearPermissionGrants(): Promise<void> {
+    if (!insideShell) {
+      if (MOCK) (await loadMock()).clearMockGrants();
+      return;
+    }
+    await Desktop.clearPermissionGrants();
+  },
   async notify(id: string, title: string, body: string): Promise<void> {
     if (!insideShell) return;
     await Desktop.notify(id, title, body);

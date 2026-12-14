@@ -596,3 +596,43 @@ skew stays); remove the bundled copy (rejected: the first-run install cost
 returns, and ADR-023 documents that cost); download pi on first run now
 (deferred: it removes the bundle size and version lock, but needs network
 access, integrity checks, and a download UI).
+
+---
+
+## ADR-025 — Add explicit rules, read checks, and saved grants
+
+**Context.** Smart approvals were a fixed heuristic list. Two gaps were real:
+plan mode removed `write` and `edit`, so the plan file could not be written,
+and the `read` tool bypassed every path check. oi, omp, Claude Code, and Codex
+each add a different permission layer. oi uses rules plus a reviewer model, omp
+uses tool tiers and persistent grants, Claude Code uses ordered rules and a
+classifier, and Codex uses OS-enforced filesystem and network profiles.
+
+**Decision.** Keep the three policies. Add a line-oriented rule text
+(`allow|ask|deny tool(match)`) with deny > ask > allow. Rules run before the
+policy and apply while PiS approvals are on. Add Always allow grants stored in
+`permission-grants.jsonl`; the bridge appends an exact tool and command or path.
+Add Smart checks for sensitive and protected reads, searches outside the
+workspace, inline interpreter code, script files, command substitution,
+destructive `find` and `fd` actions, and write redirects. Keep `write` and
+`edit` active in plan mode and limit them to the plan file.
+
+**Consequences.** Users can name exceptions and denials without a new mode.
+Grants survive a session but are exact. Smart still does not parse every shell
+construct and does not restrict network access. The bridge reads rules at
+start, so edits apply to new sessions. The rules live in app data, not project
+data, so a project cannot loosen the policy.
+
+**Adopted from the comparison.** Ordered actions and globs (oi, Claude Code),
+persistent grants (omp, Claude Code), protected paths and read checks (Claude
+Code, Codex), and rule-first evaluation (all four).
+
+**Not adopted.** A reviewer or classifier model (oi, Claude Code): cost,
+latency, and a second model to trust. Tool tiers (omp): three policies and
+rules cover the common cases with fewer settings. OS-enforced filesystem and
+network profiles (Codex): a large cross-platform sandbox, not a bridge change.
+Managed policy (Claude Code, Codex): PiS has no administrator channel.
+
+**Alternatives.** Fix only the two bugs (smaller, still not configurable); add a
+full policy language with a form editor (more UI and more ways to misconfigure);
+rely on another guard extension (not available to every user).

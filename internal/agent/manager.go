@@ -26,15 +26,17 @@ type session struct {
 
 // Manager owns one pi RPC process per open session.
 type Manager struct {
-	mu          sync.Mutex
-	sessions    map[string]*session
-	executable  string
-	bridgePath  string
-	planDir     string
-	guardPolicy string
-	sandbox     bool
-	emit        func(Event)
-	coalesce    *coalescer
+	mu              sync.Mutex
+	sessions        map[string]*session
+	executable      string
+	bridgePath      string
+	planDir         string
+	guardPolicy     string
+	permissionRules string
+	grantsPath      string
+	sandbox         bool
+	emit            func(Event)
+	coalesce        *coalescer
 }
 
 // NewManager creates a manager. emit receives every UI event, including
@@ -72,6 +74,22 @@ func (m *Manager) SetBridgePath(path string) {
 func (m *Manager) SetPlanDir(dir string) {
 	m.mu.Lock()
 	m.planDir = dir
+	m.mu.Unlock()
+}
+
+// SetPermissionRules sets the one-rule-per-line text for new sessions.
+// Existing sessions keep the rules they started with.
+func (m *Manager) SetPermissionRules(rules string) {
+	m.mu.Lock()
+	m.permissionRules = rules
+	m.mu.Unlock()
+}
+
+// SetGrantsPath sets the file the bridge appends to when the user chooses
+// "Always allow".
+func (m *Manager) SetGrantsPath(path string) {
+	m.mu.Lock()
+	m.grantsPath = path
 	m.mu.Unlock()
 }
 
@@ -212,6 +230,8 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	}
 	m.mu.Lock()
 	guardPolicy := m.guardPolicy
+	permissionRules := m.permissionRules
+	grantsPath := m.grantsPath
 	planDir := m.planDir
 	confined := m.sandbox
 	m.mu.Unlock()
@@ -228,6 +248,8 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS=1",
 		"PIS_SESSION_ID="+id,
 		"PIS_GUARD="+guardPolicy,
+		"PIS_RULES="+permissionRules,
+		"PIS_GRANTS_FILE="+grantsPath,
 		"PIS_WORKSPACE="+cwd,
 		"PIS_PLAN_FILE="+planFile,
 	)
