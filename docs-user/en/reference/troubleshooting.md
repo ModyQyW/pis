@@ -4,7 +4,7 @@ Check pi first. Most problems come from a pi that does not run, an incompatible 
 
 ## pi not found
 
-PiS includes pi. This message means the bundled copy did not start.
+PiS includes pi as a fallback. This message means no compatible pi started.
 
 1. Open Settings, then find pi executable.
 2. Click Check.
@@ -36,9 +36,9 @@ Common paths:
 
 PiS supports `pi >= 1.6 < 2`. The bundled copy is tested with this release.
 
-This warning is for a pi you chose in Settings. To upgrade it, run its install command again, or use a package manager.
+This warning is for the selected pi. To upgrade it, run its install command again, or use a package manager.
 
-After the upgrade, click Check in Settings. To use the bundled copy again, click Use built-in.
+After the upgrade, click Check in Settings. To force the bundled copy, click Use built-in.
 
 ## macOS cannot open the app
 

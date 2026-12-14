@@ -7,13 +7,13 @@ PiS is a desktop window, not a complete agent. PiS includes pi, so you do not in
 - A macOS, Windows 10/11, or common Linux desktop computer.
 - A provider to sign in once. PiS includes pi, so you do not install it.
 
-PiS starts the bundled pi by default. The copy needs no separate install. Settings shows the version it starts.
+PiS uses a compatible installed pi. Without one, it starts the bundled copy. Settings shows the version it starts.
 
-To use another pi, enter its absolute path in Settings, then click Use path. That pi must be `>= 1.6 < 2`. A pi outside the range shows a warning, and PiS does not start a session. Upgrade that pi in the terminal, then click Check.
+To pin a specific pi, enter its absolute path in Settings, then click Use path. That pi must be `>= 1.6 < 2`. A pi outside the range shows a warning, and PiS does not start a session. Upgrade that pi in the terminal, then click Check.
 
 Sign in once. Open PiS, then use the sign-in in step 5 below. PiS does not store credentials. See [Models and sign-in](/guide/models).
 
-If you chose another pi, run its own sign-in command, `pi auth login`, in a terminal.
+If PiS uses an installed pi, run its own sign-in command, `pi auth login`, in a terminal.
 
 ## Download
 
@@ -114,23 +114,23 @@ Open Settings, then find pi executable.
 
 ![pi path in Settings](/images/settings-path.png)
 
-PiS starts the bundled pi. The status line shows `Bundled with PiS` and the version.
+PiS uses a compatible installed pi. Without one, it starts the bundled copy. The status line shows the version and the source.
 
 The search order is:
 
 1. The path in Settings.
-2. The bundled pi.
-3. `PATH` and common install locations:
+2. `PATH` and common install locations:
    - `~/.pi/agent/bin/pi`, the launcher of the official pi installer
    - `~/.bun/bin/pi`
    - Homebrew, npm, pnpm, and Volta directories
-4. The login shell `PATH`.
+3. The login shell `PATH`.
+4. The bundled pi.
 
 If pi does not run, or the version is not compatible, the Settings page shows the reason.
 
 To use another pi, enter its absolute path, then click Use path. PiS uses only that path. If the path does not run, PiS does not switch to another installation.
 
-To return to the bundled copy, click Use built-in.
+To force the bundled copy, click Use built-in. To return to automatic detection, clear the path and click Use path.
 
 ### 4. Review pi's configuration
 

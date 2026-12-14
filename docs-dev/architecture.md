@@ -34,7 +34,7 @@ flowchart LR
 | `internal/piconf` | pi settings, providers, skills, extensions, and package reads and atomic writes |
 | `internal/trust` | Project trust resources and pi trust record reads |
 | `internal/settings` | App settings and schema migration |
-| `internal/piinfo` | pi discovery and version checks; prefers the bundled pi |
+| `internal/piinfo` | pi discovery and version checks; prefers an installed pi, with the bundled copy as fallback |
 | `internal/shellpath` | Login shell `PATH` |
 | `frontend/src` | React UI, state, IPC wrappers |
 
@@ -194,11 +194,13 @@ PiS does not write pi `trust.json`, `auth.json`, or session content. Custom prov
 
 1. The path in Settings. It is authoritative: when it does not run, PiS shows its error and does not fall back.
 2. `PIS_PI`, for development and tests.
-3. The bundled pi in the app's resource directory: `pi/pi`, or `pi/pi.exe` on Windows.
-4. `pi` on `PATH`.
-5. Common install locations, then the login shell `PATH`.
+3. A compatible `pi` on `PATH`.
+4. A compatible pi in a common install location.
+5. The bundled pi in the app's resource directory: `pi/pi`, or `pi/pi.exe` on Windows.
 
-`scripts/fetch-pi.sh` downloads pi's standalone package into `resources/<goos>-<goarch>/pi/`, and mygo merges that platform directory into the app's `Contents/Resources`. The copy is unmodified. PiS runs it with the same arguments as any other pi.
+An installed pi that cannot run or is outside the supported range does not block the bundled copy. The `piBundled` setting moves the bundled copy to step 3 and makes it an explicit choice in Settings.
+
+`scripts/fetch-pi.sh` downloads pi's standalone package into `resources/<goos>-<goarch>/pi/`, and mygo merges that platform directory into the app's `Contents/Resources`. The executable and runtime files are unmodified; the script removes upstream documentation files. PiS runs it with the same arguments as any other pi.
 
 ## Trust
 

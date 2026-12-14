@@ -1,6 +1,6 @@
-// Package piinfo finds pi and checks its version. It prefers the pi that ships
-// with the app and falls back to an installed one. It never installs, updates,
-// or authenticates pi.
+// Package piinfo finds pi and checks its version. It prefers an installed pi
+// and uses the copy that ships with the app as a fallback. It never installs,
+// updates, or authenticates pi.
 package piinfo
 
 import (
@@ -78,10 +78,14 @@ func Compatible(v Version) bool {
 // Discover finds pi. explicit is the user's configured path, if any.
 //
 // An explicit path is authoritative: when it cannot run, Discover reports
-// that path's error instead of silently using another installation. Without
-// one, it checks PIS_PI, the copy that ships with the app, PATH, and common
-// install locations.
-func Discover(ctx context.Context, explicit string) Status {
+// that path's error instead of using another installation. Without one,
+// Discover checks PIS_PI, then a compatible installed pi, then the copy that
+// ships with the app. An installed pi that cannot run or has an unsupported
+// version does not block the bundled copy.
+//
+// preferBundled puts the bundled copy before the installed copies. An
+// explicit path and PIS_PI still win.
+func Discover(ctx context.Context, explicit string, preferBundled bool) Status {
 	explicit = strings.TrimSpace(explicit)
 	if explicit != "" {
 		st, err := check(ctx, explicit, "settings")
@@ -93,22 +97,30 @@ func Discover(ctx context.Context, explicit string) Status {
 	type candidate struct {
 		path   string
 		source string
+		strict bool
 	}
 	var candidates []candidate
-	if env := os.Getenv("PIS_PI"); env != "" {
-		candidates = append(candidates, candidate{env, "environment"})
+	if env := strings.TrimSpace(os.Getenv("PIS_PI")); env != "" {
+		// PIS_PI is an explicit development override. Report a copy that runs
+		// but has an unsupported version instead of hiding it.
+		candidates = append(candidates, candidate{env, "environment", true})
 	}
-	if p := bundledPath(); p != "" {
-		candidates = append(candidates, candidate{p, "bundled"})
+	bundled := bundledPath()
+	if preferBundled && bundled != "" {
+		candidates = append(candidates, candidate{bundled, "bundled", false})
 	}
 	if p, err := exec.LookPath("pi"); err == nil {
-		candidates = append(candidates, candidate{p, "PATH"})
+		candidates = append(candidates, candidate{p, "PATH", false})
 	}
-	for _, p := range commonPaths() {
-		candidates = append(candidates, candidate{p, "common"})
+	for _, p := range listCommonPaths() {
+		candidates = append(candidates, candidate{p, "common", false})
+	}
+	if bundled != "" {
+		candidates = append(candidates, candidate{bundled, "bundled", false})
 	}
 	seen := map[string]bool{}
-	var firstErr, lastErr string
+	var firstErr, envErr string
+	var unsupported *Status
 	for _, c := range candidates {
 		if c.path == "" || seen[c.path] {
 			continue
@@ -116,22 +128,39 @@ func Discover(ctx context.Context, explicit string) Status {
 		seen[c.path] = true
 		st, err := check(ctx, c.path, c.source)
 		if err == nil {
-			return st
+			if st.Usable() {
+				return st
+			}
+			if c.strict {
+				return st
+			}
+			// Keep the first copy that runs but is unsupported. It explains
+			// why no compatible pi started when nothing else works.
+			if unsupported == nil {
+				s := st
+				unsupported = &s
+			}
+			continue
 		}
-		// A path that exists but cannot run is more useful than a later
-		// candidate that was never installed.
+		// A path that exists but cannot run is more useful than a candidate
+		// that was never installed.
 		if _, statErr := os.Stat(c.path); statErr == nil && firstErr == "" {
 			firstErr = err.Error()
 		}
-		lastErr = err.Error()
+		if c.source == "environment" {
+			envErr = err.Error()
+		}
+	}
+	if unsupported != nil {
+		return *unsupported
 	}
 	if firstErr != "" {
-		lastErr = firstErr
+		return Status{Error: firstErr}
 	}
-	if lastErr == "" {
-		lastErr = "pi was not found"
+	if envErr != "" {
+		return Status{Error: envErr}
 	}
-	return Status{Error: lastErr}
+	return Status{Error: "pi was not found"}
 }
 
 // bundledPath returns the pi executable among the app's resources, or "".
@@ -152,6 +181,10 @@ func bundledPath() string {
 	}
 	return path
 }
+
+// listCommonPaths lists the fixed install locations. Tests replace it to keep
+// machine state out of discovery.
+var listCommonPaths = commonPaths
 
 func commonPaths() []string {
 	home, _ := os.UserHomeDir()

@@ -15,7 +15,7 @@ func TestStartAndInspectRealPi(t *testing.T) {
 	if os.Getenv("PIS_INTEGRATION") != "1" {
 		t.Skip("set PIS_INTEGRATION=1 to run against the installed pi")
 	}
-	st := piinfo.Discover(context.Background(), os.Getenv("PIS_PI"))
+	st := piinfo.Discover(context.Background(), os.Getenv("PIS_PI"), false)
 	if !st.Found || !st.Compatible {
 		t.Fatalf("pi is not usable: %+v", st)
 	}

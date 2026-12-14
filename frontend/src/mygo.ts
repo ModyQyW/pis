@@ -420,6 +420,7 @@ export interface Settings {
   trust: Record<string, TrustDecision>;
   permissions: Permissions;
   piPath?: string;
+  piBundled?: boolean;
   showWidgets: boolean;
   notifications: boolean;
   codeFontSize: number;
@@ -634,7 +635,16 @@ export const Desktop = {
    * default application, which could execute a script or app bundle.
    */
   reveal: bind<[string], void>("Desktop.Reveal", (path: string) => [path]),
-  /** SetPiPath stores an explicit executable and rechecks it. */
+  /**
+   * SetPiBundled forces the copy that ships with the app and clears an explicit
+   * path. It rechecks the result.
+   */
+  setPiBundled: bind<[], PiStatus>("Desktop.SetPiBundled", () => []),
+  /**
+   * SetPiPath stores an explicit executable and rechecks it. An empty path
+   * clears the explicit choice and the forced bundled choice, so automatic
+   * discovery runs.
+   */
   setPiPath: bind<[string], PiStatus>("Desktop.SetPiPath", (path: string) => [path]),
   /** SetPreferences applies non-nil preference fields. */
   setPreferences: bind<[Preferences], void>("Desktop.SetPreferences", (p: Preferences) => [p]),
@@ -808,9 +818,8 @@ export const PiConfig = {
    */
   inspect: bind<[string], Snapshot>("PiConfig.Inspect", (workspace: string) => [workspace]),
   /**
-   * Models lists the models pi can use. It runs the configured pi, the bundled
-   * one by default, so the list includes built-in, configured, and signed-in
-   * providers.
+   * Models lists the models pi can use. It runs the same pi that discovery
+   * selects, so the list includes built-in, configured, and signed-in providers.
    */
   models: bind<[], AvailableModel[]>("PiConfig.Models", () => []),
   /** RemovePackage removes a package source from pi's user settings. */

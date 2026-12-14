@@ -11,6 +11,9 @@
 # that directory into the app for that platform. A platform that already
 # holds the requested version is skipped, so a rebuild downloads nothing.
 #
+# The script removes the upstream documentation files. PiS runs the executable
+# over RPC and does not read them. They add size and signing items.
+#
 # Set PI_VERSION to download another version. The script checks each archive
 # against pi's SHA256SUMS file before it extracts the archive.
 set -eu
@@ -32,6 +35,10 @@ sha256() {
   else
     shasum -a 256 "$1" | cut -d' ' -f1
   fi
+}
+
+prune() {
+  rm -rf "$1/pi/docs" "$1/pi/examples" "$1/pi/CHANGELOG.md" "$1/pi/README.md"
 }
 
 sums() {
@@ -67,6 +74,7 @@ fetch() {
   if [ -f "$dir/pi/package.json" ] &&
     [ -f "$dir/pi/$exe" ] &&
     grep -Fq "\"version\": \"$version\"" "$dir/pi/package.json"; then
+    prune "$dir"
     return
   fi
   sums
@@ -89,6 +97,7 @@ fetch() {
     tar xzf "$work/$file" -C "$dir" || die "cannot extract $file"
     ;;
   esac
+  prune "$dir"
 }
 
 if [ $# -eq 0 ]; then

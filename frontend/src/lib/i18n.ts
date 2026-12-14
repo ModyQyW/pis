@@ -125,8 +125,8 @@ const zh: Record<string, string> = {
   "Account sign-in opens the provider's browser flow. API key mode asks for the key in the terminal. The provider list comes from pi.":
     "账户登录会打开提供商的浏览器流程。API 密钥模式会在终端中询问密钥。提供商列表来自 pi。",
   "pi executable": "pi 可执行文件",
-  "PiS ships with pi. You can also use another installation.":
-    "PiS 自带 pi，也可以改用你安装的 pi。",
+  "PiS uses a compatible installed pi. Without one, it uses the bundled copy.":
+    "PiS 优先使用兼容的已装 pi；没有时使用内置副本。",
   "Use built-in": "使用内置 pi",
   "Bundled with PiS": "PiS 自带",
   "Auto-detect pi": "自动检测 pi",

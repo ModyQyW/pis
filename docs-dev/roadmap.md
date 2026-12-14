@@ -84,16 +84,18 @@ Priority is not a schedule.
 | O-04 | P1 | Guard detection matches fixed package names. Two goal packages only warn. | Detect declared tools, not names. Offer to disable one conflicting package. | `internal/guard` |
 | O-05 | P1 | The sandbox is macOS-only and uses the deprecated `sandbox-exec`. | State the macOS limit in the UI. Add a Linux boundary or remove the claim. | `internal/sandbox` |
 | O-06 | P1 | A project lists up to 80 sessions. Search reads 2 MB per session. No cleanup exists. | Add collection, paging, and an index. | `frontend/src/app/App.tsx`, `internal/sessions` |
-| O-07 | P2 | pi ships with the app, but a user must still sign in once. The bundled copy updates only with PiS. | Add an upgrade action and a sign-in checklist on first launch. | `internal/piinfo` |
+| O-07 | P2 | The bundled pi is a fallback, and it updates only with PiS. A newer installed pi starts first. | Choose a managed download to user data, or check the bundled version at each release. | `internal/piinfo`, `scripts/fetch-pi.sh` |
 | O-08 | P2 | Context categories are estimates. | Label each estimate at its display. | `frontend/src/components/Composer.tsx` |
 | O-09 | P2 | A missing translation falls back to English without a signal. | Add a key coverage check to the gate. | `frontend/src/lib/i18n.ts` |
 | O-10 | P2 | Three doc sets exist in two languages. The gate builds the user docs but checks no links. | Add a link and anchor check to the gate. | `scripts/check.sh` |
+| O-11 | P2 | A new user must sign in once before the first session. | Add a sign-in checklist on first launch. | `internal/app`, `frontend/src` |
 
 ## Non-goals
 
 - Terminal UI, Tern, and other terminal-only omp surfaces. PiS is a desktop window.
 - omp CLI, SDK, RPC, and ACP. pi already provides these interfaces. PiS is a client of pi, not a second runtime.
-- Bundling pi, storing credentials, or keeping a second session store. See [Decisions](decisions.md).
+- Storing credentials or keeping a second session store. See [Decisions](decisions.md).
+- Installing or updating an installed pi. PiS starts it but never changes it.
 
 ## Open questions
 

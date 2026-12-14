@@ -183,9 +183,8 @@ func (s *Service) Inspect(workspace string) (Snapshot, error) {
 	return snap, nil
 }
 
-// Models lists the models pi can use. It runs the configured pi, the bundled
-// one by default, so the list includes built-in, configured, and signed-in
-// providers.
+// Models lists the models pi can use. It runs the same pi that discovery
+// selects, so the list includes built-in, configured, and signed-in providers.
 func (s *Service) Models() ([]AvailableModel, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -193,7 +192,7 @@ func (s *Service) Models() ([]AvailableModel, error) {
 	if s.store != nil {
 		cfg = s.store.Snapshot()
 	}
-	st := piinfo.Discover(ctx, cfg.PiPath)
+	st := piinfo.Discover(ctx, cfg.PiPath, cfg.PiBundled)
 	if !st.Found {
 		if st.Error != "" {
 			return nil, errors.New(st.Error)

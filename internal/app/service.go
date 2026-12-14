@@ -253,12 +253,14 @@ func (s *Service) CheckPi() PiStatus {
 	s.startPiDiscovery()
 	cfg := s.store.Snapshot()
 	shellpath.Refresh()
-	st := piinfo.Discover(context.Background(), cfg.PiPath)
+	st := piinfo.Discover(context.Background(), cfg.PiPath, cfg.PiBundled)
 	s.setPi(st)
 	return s.piStatus()
 }
 
-// SetPiPath stores an explicit executable and rechecks it.
+// SetPiPath stores an explicit executable and rechecks it. An empty path
+// clears the explicit choice and the forced bundled choice, so automatic
+// discovery runs.
 func (s *Service) SetPiPath(path string) (PiStatus, error) {
 	path = strings.TrimSpace(path)
 	if path != "" {
@@ -270,6 +272,20 @@ func (s *Service) SetPiPath(path string) (PiStatus, error) {
 	}
 	if err := s.store.Update(func(c *settings.Settings) error {
 		c.PiPath = path
+		c.PiBundled = false
+		return nil
+	}); err != nil {
+		return PiStatus{}, err
+	}
+	return s.CheckPi(), nil
+}
+
+// SetPiBundled forces the copy that ships with the app and clears an explicit
+// path. It rechecks the result.
+func (s *Service) SetPiBundled() (PiStatus, error) {
+	if err := s.store.Update(func(c *settings.Settings) error {
+		c.PiPath = ""
+		c.PiBundled = true
 		return nil
 	}); err != nil {
 		return PiStatus{}, err
@@ -617,7 +633,7 @@ func (s *Service) startPiDiscovery() {
 			}
 			cfg := s.store.Snapshot()
 			shellpath.Refresh()
-			st := piinfo.Discover(context.Background(), cfg.PiPath)
+			st := piinfo.Discover(context.Background(), cfg.PiPath, cfg.PiBundled)
 			// The path may have been pinned while this probe ran; a result
 			// computed without it must not win. Look again with the new setting.
 			if s.store.Snapshot().PiPath != cfg.PiPath {

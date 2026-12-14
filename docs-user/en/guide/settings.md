@@ -137,18 +137,20 @@ PiS does not write pi's `auth.json`, `trust.json`, or session files.
 
 ## pi executable
 
-PiS includes pi and starts that copy by default. The copy needs no separate install.
+PiS uses a compatible installed pi. Without one, it starts the bundled copy. The bundled copy needs no separate install.
 
 Search order:
 
 1. The path in Settings.
-2. The bundled pi.
-3. `PATH` and common install locations:
+2. `PATH` and common install locations:
    - `<agent-dir>/bin/pi`, default `~/.pi/agent/bin/pi`
    - `$BUN_INSTALL/bin/pi`, default `~/.bun/bin/pi`
    - Homebrew directories
    - npm, pnpm, and Volta global directories
-4. The login shell `PATH`.
+3. The login shell `PATH`.
+4. The bundled pi.
+
+An installed pi that cannot run or has an unsupported version does not block the bundled copy.
 
 The official pi installer puts its launcher in `<agent-dir>/bin`. That launcher adds its own Node to `PATH`. PiS uses `PI_CODING_AGENT_DIR` for `<agent-dir>` when that variable is set.
 
@@ -158,7 +160,7 @@ Actions:
 
 - Enter an absolute path, then click Use path. The path becomes the only source.
 - Click Check to run detection again.
-- Click Use built-in to return to the bundled pi.
+- Click Use built-in to force the bundled pi. To return to automatic detection, clear the path and click Use path.
 
 The status line shows the version and the source. A copy outside `pi >= 1.6 < 2` shows a warning and starts no session.
 

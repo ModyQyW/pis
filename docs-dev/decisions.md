@@ -20,8 +20,8 @@ stdin/stdout. Correlate commands by ID. Treat stderr as diagnostics only.
 
 **Consequences.** Existing pi extensions load exactly as in the CLI. A pi crash
 does not kill the app. RPC's UI subset is a hard limit; we surface it. We depend
-on a compatible pi. ADR-023 ships a tested copy with the app; an installed pi
-still works.
+on a compatible pi. ADR-023 ships a tested copy with the app, and ADR-024
+prefers an installed pi.
 
 **Alternatives.** SDK in a bundled Node process (pi-agent-desktop, ThinkRail);
 rejected for version coupling, process weight, and extension UI duplication.
@@ -546,18 +546,53 @@ session. pi publishes a standalone package for each platform: one executable
 with its own Bun runtime, 46–62 MB compressed and about 100 MB unpacked.
 
 **Decision.** Download the standalone package for each build platform and ship
-it in the app's resource directory as `pi/`. Discovery uses it after `PIS_PI`
-and before `PATH`. An explicit path in Settings still wins. The package is
-unmodified. PiS starts it with the same RPC arguments as any other pi (ADR-001).
+it in the app's resource directory as `pi/`. Discovery used it after `PIS_PI`
+and before `PATH`. ADR-024 changed the order: the bundled copy is now the
+fallback. An explicit path in Settings still wins. The executable and runtime
+files are unmodified; the build removes upstream documentation files. PiS
+starts it with the same RPC arguments as any other pi (ADR-001).
 
 **Consequences.** PiS starts a session without a separate pi install. Each
 installer grows by about 35 MB on macOS, and each update carries the same
 weight. The bundled version follows the PiS release; `pi update` does not change
-it. ADR-013 budgets exclude pi, so the app budget stays. ADR-001 still holds:
-the app talks to pi over RPC. `macos.helperEntitlements` gives the bundled
-executable the JIT entitlements it needs under the hardened runtime. A signed
-build that starts pi is not yet tested.
+it. ADR-024 prefers an installed pi, so this copy serves users without a
+compatible one. ADR-013 budgets exclude pi, so the app budget stays. ADR-001
+still holds: the app talks to pi over RPC. `macos.helperEntitlements` gives the
+bundled executable the JIT entitlements it needs under the hardened runtime. A
+signed build that starts pi is not yet tested.
 
 **Alternatives.** Download pi on first run (rejected: the first launch needs
 network access and a long download); keep an external install only (rejected:
 the install step is the cost this decision removes).
+
+---
+
+## ADR-024 — Prefer an installed pi; keep the bundled copy as a fallback
+
+**Context.** ADR-023 put the bundled pi before `PATH`. An installed pi then
+never started. A user who ran `pi update` or installed a newer pi still got the
+older copy from the PiS release. Both versions read and write the same agent
+directory. A bundle pinned to the PiS release can fall behind by many minor
+versions.
+
+**Decision.** Discovery order: the path in Settings, `PIS_PI`, a compatible pi
+on `PATH`, a compatible pi in a common install location, the bundled copy. An
+installed pi that cannot run or is outside `>= 1.6 < 2` does not block the
+fallback. `Use built-in` stores `piBundled` and forces the bundled copy; an
+explicit path and `PIS_PI` still win. The build removes upstream documentation
+files from the package. The executable and runtime files stay unmodified.
+
+**Consequences.** A new user still starts a session without a separate install.
+A user who already runs pi gets the version that the terminal uses, so the GUI
+and CLI do not mix versions. The bundled copy is a known fallback. `Use
+built-in` is a stored choice, not a side effect of an empty path. The bundle
+remains about 100 MB. Updates still download the full archive because deltas
+are off. A newer bundled version needs a PiS release, or the managed download
+in the roadmap. A signed build that starts the bundled pi is still not tested.
+
+**Alternatives.** Keep the bundled copy first and show a notice when a newer
+installed pi exists (rejected: most users keep the older copy, and the version
+skew stays); remove the bundled copy (rejected: the first-run install cost
+returns, and ADR-023 documents that cost); download pi on first run now
+(deferred: it removes the bundle size and version lock, but needs network
+access, integrity checks, and a download UI).

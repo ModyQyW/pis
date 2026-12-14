@@ -141,7 +141,7 @@ Or:
 go tool mygo build
 ```
 
-`go tool mygo build` alone does not download pi. Run `./scripts/fetch-pi.sh` first, or the app ships without a bundled pi and falls back to an installed one.
+`go tool mygo build` alone does not download pi. Run `./scripts/fetch-pi.sh` first, or the app ships without a bundled pi and uses a compatible installed one.
 
 Cross-platform build:
 
@@ -155,7 +155,8 @@ Limits:
 - The Windows installer can be built on Ubuntu with NSIS.
 - Linux packages are built on Ubuntu.
 - A signed macOS build needs the fetched pi: `macos.helperEntitlements` names `pi/pi`, so the build fails when `resources/darwin-*/pi/pi` is missing. `release.sh build` fetches it.
-- The bundled pi is a Bun executable with a JavaScript JIT. Ad-hoc signing leaves its signature as it is. A Developer ID build re-signs it with the hardened runtime and the entitlements in `scripts/pi.entitlements`; that build is not tested. Confirm that pi starts before you publish one.
+- The bundled pi is a Bun executable with a JavaScript JIT. Ad-hoc signing leaves its signature as it is. A Developer ID build re-signs it with the hardened runtime and the entitlements in `scripts/pi.entitlements`; that build is not tested. Confirm that the bundled pi starts before you publish one.
+- `scripts/fetch-pi.sh` removes the upstream documentation files from the package. Keep the executable, `package.json`, `native/`, `assets/`, `theme/`, `export-html/`, and the `.wasm` file.
 
 Local build with update archives:
 

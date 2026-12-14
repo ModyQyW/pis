@@ -84,16 +84,18 @@
 | O-04 | P1 | 守卫识别写死包名。两个目标包只警告。 | 按声明的工具识别，不按包名。提供禁用冲突包的入口。 | `internal/guard` |
 | O-05 | P1 | 沙箱只支持 macOS，且使用已弃用的 `sandbox-exec`。 | 界面写明仅 macOS。补 Linux 边界或删掉这项承诺。 | `internal/sandbox` |
 | O-06 | P1 | 每个项目最多 80 个会话。搜索每会话读 2 MB。没有清理。 | 加收集、分页和索引。 | `frontend/src/app/App.tsx`、`internal/sessions` |
-| O-07 | P2 | pi 已随应用发布，但用户仍需登录一次。内置副本只随 PiS 更新。 | 加升级入口和首次启动的登录清单。 | `internal/piinfo` |
+| O-07 | P2 | 内置 pi 是后备，且只随 PiS 更新。更新的已装 pi 优先启动。 | 选择下载到用户目录的托管方案，或在每次发布时检查内置版本。 | `internal/piinfo`、`scripts/fetch-pi.sh` |
 | O-08 | P2 | 上下文各分类值都是估算。 | 在展示处逐项标注估算。 | `frontend/src/components/Composer.tsx` |
 | O-09 | P2 | 缺翻译时静默回退英文。 | 在门禁里加键覆盖率检查。 | `frontend/src/lib/i18n.ts` |
 | O-10 | P2 | 三套文档、各两种语言。门禁只构建用户文档，不检查链接。 | 在门禁里加链接和锚点检查。 | `scripts/check.sh` |
+| O-11 | P2 | 新用户必须先登录一次才能开始第一个会话。 | 首次启动时加登录清单。 | `internal/app`、`frontend/src` |
 
 ## 非目标
 
 - 终端界面、Tern 和其他纯终端功能。PiS 是桌面窗口。
 - omp 的 CLI、SDK、RPC 和 ACP。pi 已提供这些接口。PiS 是 pi 的客户端，不是第二个运行时。
-- 打包 pi、保存凭据、保留第二套会话存储。见[决策记录](decisions.zh.md)。
+- 保存凭据、保留第二套会话存储。见[决策记录](decisions.zh.md)。
+- 安装或更新已装的 pi。PiS 只启动它，从不修改它。
 
 ## 待定问题
 

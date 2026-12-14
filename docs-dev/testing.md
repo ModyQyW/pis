@@ -120,7 +120,7 @@ These tests only read files. They do not change sessions.
 Use real pi and a real project. Check:
 
 - Install and first start.
-- pi path detection and version warning.
+- pi path detection and version warning. With an installed pi on `PATH`, the status shows that version and source. Click Use built-in: the status shows `Bundled with PiS`. Clear the path and click Use path: the installed pi returns. A broken or unsupported installed pi must fall back to the bundled copy.
 - Provider sign-in.
 - New, resume, rename, fork, clone, and session tree. A long session tree renders only the visible rows; scroll to the leaf and confirm the current marker.
 - Streaming text, thinking blocks, code blocks, Mermaid, math, and images.

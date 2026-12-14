@@ -16,7 +16,7 @@ hero:
       link: /guide/interface
 features:
   - title: pi is included
-    details: PiS ships pi, so a new install starts a session without a separate setup. Your models, credentials, sessions, skills, prompt templates, and extensions stay in pi. An installed pi also works.
+    details: PiS ships pi as a fallback, so a new install starts a session without a separate setup. A compatible installed pi starts first. Your models, credentials, sessions, skills, prompt templates, and extensions stay in pi.
   - title: Built for long sessions
     details: Streaming Markdown, a virtualized transcript, fast first paint, tool cards, a changes panel, and a session tree.
   - title: Bounded automation
@@ -34,7 +34,7 @@ includes pi:
 
 ```text
 PiS window
-  └─ pi (bundled, or an installation you choose)
+  └─ pi (installed, or bundled)
        ├─ your models and credentials
        ├─ your sessions, skills, and extensions
        └─ your project tools

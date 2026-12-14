@@ -73,7 +73,7 @@ internal/
   guard/               other guard extension detection
   mcp/                 mcp.json management
   piconf/              pi settings, models, skills, and packages
-  piinfo/              pi discovery and version checks
+  piinfo/              pi discovery and version checks (installed first, bundled fallback)
   sessions/            session JSONL reads
   settings/            app settings
   shellpath/           login shell PATH

@@ -62,7 +62,7 @@ func TestDiscoverExplicitExecutable(t *testing.T) {
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	st := Discover(context.Background(), path)
+	st := Discover(context.Background(), path, false)
 	if !st.Found || !st.Compatible || st.Version != "1.6.0" || st.Source != "settings" {
 		t.Fatalf("unexpected status: %+v", st)
 	}
@@ -77,7 +77,7 @@ func TestDiscoverRejectsUnsupported(t *testing.T) {
 	if err := os.WriteFile(path, []byte("#!/bin/sh\necho '2.1.0'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	st := Discover(context.Background(), path)
+	st := Discover(context.Background(), path, false)
 	if !st.Found || st.Compatible || st.Error == "" {
 		t.Fatalf("unexpected status: %+v", st)
 	}
@@ -94,7 +94,7 @@ func TestDiscoverExplicitDoesNotFallBack(t *testing.T) {
 	}
 	t.Setenv("PIS_PI", working)
 	missing := filepath.Join(dir, "missing-pi")
-	st := Discover(context.Background(), missing)
+	st := Discover(context.Background(), missing, false)
 	if st.Found {
 		t.Fatalf("explicit path fell back to another pi: %+v", st)
 	}
@@ -103,25 +103,95 @@ func TestDiscoverExplicitDoesNotFallBack(t *testing.T) {
 	}
 }
 
+func TestDiscoverReportsBrokenEnvironmentPath(t *testing.T) {
+	stubCommonPaths(t, nil)
+	t.Setenv("PATH", t.TempDir())
+	missing := filepath.Join(t.TempDir(), "missing-pi")
+	t.Setenv("PIS_PI", missing)
+	st := Discover(context.Background(), "", false)
+	if st.Found || !strings.Contains(st.Error, missing) {
+		t.Fatalf("error %q does not name PIS_PI", st.Error)
+	}
+}
+
 func TestDiscoverFindsBundled(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell script fixture")
 	}
-	resources := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(resources, "pi"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(resources, "pi", "pi")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\necho '1.9.1'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	mygo.App.SetPath(mygo.PathResources, resources)
-	t.Cleanup(func() { mygo.App.SetPath(mygo.PathResources, "") })
+	path := stubBundled(t, "1.9.1")
+	stubCommonPaths(t, nil)
 	t.Setenv("PIS_PI", "")
 	t.Setenv("PATH", t.TempDir())
-	st := Discover(context.Background(), "")
+	st := Discover(context.Background(), "", false)
 	if !st.Found || !st.Compatible || st.Path != path || st.Source != "bundled" {
 		t.Fatalf("unexpected status: %+v", st)
+	}
+}
+
+func TestDiscoverPrefersInstalledPi(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	stubBundled(t, "1.9.1")
+	stubCommonPaths(t, nil)
+	t.Setenv("PIS_PI", "")
+	dir := t.TempDir()
+	path := writePi(t, dir, "1.7.0")
+	t.Setenv("PATH", dir)
+	st := Discover(context.Background(), "", false)
+	if !st.Found || !st.Compatible || st.Path != path || st.Source != "PATH" {
+		t.Fatalf("installed pi did not win: %+v", st)
+	}
+}
+
+func TestDiscoverSkipsUnsupportedInstalledPi(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	bundled := stubBundled(t, "1.9.1")
+	stubCommonPaths(t, nil)
+	t.Setenv("PIS_PI", "")
+	dir := t.TempDir()
+	writePi(t, dir, "1.5.0")
+	t.Setenv("PATH", dir)
+	st := Discover(context.Background(), "", false)
+	if !st.Found || !st.Compatible || st.Path != bundled || st.Source != "bundled" {
+		t.Fatalf("bundled pi did not replace the unsupported one: %+v", st)
+	}
+}
+
+func TestDiscoverSkipsInstalledPiThatCannotRun(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	bundled := stubBundled(t, "1.9.1")
+	stubCommonPaths(t, nil)
+	t.Setenv("PIS_PI", "")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "pi")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	st := Discover(context.Background(), "", false)
+	if !st.Found || !st.Compatible || st.Path != bundled || st.Source != "bundled" {
+		t.Fatalf("bundled pi did not replace the broken one: %+v", st)
+	}
+}
+
+func TestDiscoverPrefersBundledOnRequest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture")
+	}
+	bundled := stubBundled(t, "1.9.1")
+	stubCommonPaths(t, nil)
+	t.Setenv("PIS_PI", "")
+	dir := t.TempDir()
+	writePi(t, dir, "1.10.0")
+	t.Setenv("PATH", dir)
+	st := Discover(context.Background(), "", true)
+	if !st.Found || !st.Compatible || st.Path != bundled || st.Source != "bundled" {
+		t.Fatalf("bundled pi did not win: %+v", st)
 	}
 }
 
@@ -140,7 +210,7 @@ func TestDiscoverFindsManagedInstall(t *testing.T) {
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
 	t.Setenv("PIS_PI", "")
 	t.Setenv("PATH", t.TempDir())
-	st := Discover(context.Background(), "")
+	st := Discover(context.Background(), "", false)
 	if !st.Found || !st.Compatible || st.Path != path || st.Source != "common" {
 		t.Fatalf("unexpected status: %+v", st)
 	}
@@ -162,8 +232,41 @@ func TestDiscoverFindsBunInstall(t *testing.T) {
 	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
 	t.Setenv("PIS_PI", "")
 	t.Setenv("PATH", t.TempDir())
-	st := Discover(context.Background(), "")
+	st := Discover(context.Background(), "", false)
 	if !st.Found || !st.Compatible || st.Path != path || st.Source != "common" {
 		t.Fatalf("unexpected status: %+v", st)
 	}
+}
+
+func writePi(t *testing.T, dir, version string) string {
+	t.Helper()
+	path := filepath.Join(dir, "pi")
+	script := "#!/bin/sh\necho '" + version + "'\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func stubBundled(t *testing.T, version string) string {
+	t.Helper()
+	resources := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(resources, "pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(resources, "pi", "pi")
+	script := "#!/bin/sh\necho '" + version + "'\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mygo.App.SetPath(mygo.PathResources, resources)
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathResources, "") })
+	return path
+}
+
+func stubCommonPaths(t *testing.T, paths []string) {
+	t.Helper()
+	old := listCommonPaths
+	listCommonPaths = func() []string { return paths }
+	t.Cleanup(func() { listCommonPaths = old })
 }

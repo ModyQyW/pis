@@ -34,7 +34,7 @@ flowchart LR
 | `internal/piconf` | pi 设置、提供商、技能、扩展和包的读取与原子写入 |
 | `internal/trust` | 项目信任资源和 pi 信任记录读取 |
 | `internal/settings` | 应用设置和 schema 迁移 |
-| `internal/piinfo` | pi 路径发现和版本检查；优先使用内置 pi |
+| `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
 | `internal/shellpath` | 登录 shell 的 `PATH` |
 | `frontend/src` | React UI、状态、IPC 包装 |
 
@@ -189,15 +189,17 @@ PiS 不写 pi 的 `trust.json`、`auth.json` 或会话内容。自定义提供�
 
 ## pi 可执行文件
 
-`internal/piinfo.Discover` 按以下顺序查找：
+`internal/piinfo.Discover` 按以下顺序尝试：
 
-1. 设置中填写的路径。该路径是唯一来源：不能运行时，PiS 显示该路径的错误，不换用其他安装。
+1. 设置中的路径。它是权威来源：不能运行时，PiS 显示它的错误，不换用其他安装。
 2. `PIS_PI`，用于开发和测试。
-3. 应用资源目录中的内置 pi：`pi/pi`，Windows 上是 `pi/pi.exe`。
-4. `PATH` 中的 `pi`。
-5. 常见安装位置，然后是登录 shell 的 `PATH`。
+3. `PATH` 上兼容的 `pi`。
+4. 常见安装位置中兼容的 pi。
+5. 应用资源目录中的内置 pi：`pi/pi`，Windows 上是 `pi/pi.exe`。
 
-`scripts/fetch-pi.sh` 把 pi 的独立包下载到 `resources/<goos>-<goarch>/pi/`，mygo 把该平台目录合并进应用的 `Contents/Resources`。该副本不修改。PiS 用与其他 pi 相同的参数运行它。
+已装 pi 不能运行，或版本超出支持范围时，不会阻止使用内置副本。`piBundled` 设置把内置副本移到第 3 步，并在设置页成为一个明确选项。
+
+`scripts/fetch-pi.sh` 把 pi 的独立包下载到 `resources/<goos>-<goarch>/pi/`，mygo 把该平台目录合并进应用的 `Contents/Resources`。可执行文件和运行时文件不修改；脚本删除上游文档文件。PiS 用与其他 pi 相同的参数运行它。
 
 ## 信任
 

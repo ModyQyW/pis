@@ -117,6 +117,10 @@ export const api = {
     if (!insideShell && MOCK) return (await loadMock()).mockBootstrap().pi;
     return Desktop.setPiPath(path);
   },
+  async setPiBundled(): Promise<PiStatus> {
+    if (!insideShell && MOCK) return (await loadMock()).mockBootstrap().pi;
+    return Desktop.setPiBundled();
+  },
   async checkPi(): Promise<PiStatus> {
     if (!insideShell && MOCK) return (await loadMock()).mockBootstrap().pi;
     return Desktop.checkPi();

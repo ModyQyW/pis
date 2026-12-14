@@ -15,7 +15,8 @@ A desktop coding agent built on [mygo](https://mygo.run) with
 PiS is a small native shell around a rich web UI. It runs pi over RPC. PiS
 ships pi's standalone package, so a new install starts a session without a
 separate pi setup, and models, credentials, sessions, skills, prompt templates,
-packages, and extensions stay in pi. An installed pi also works. PiS keeps no
+packages, and extensions stay in pi. A compatible installed pi starts first;
+the bundled copy is the fallback. PiS keeps no
 second configuration and no second agent runtime. It writes pi's
 `settings.json`, `models.json`, and `mcp.json` only after you save a change in
 the app.
@@ -118,13 +119,14 @@ More screenshots: [chat](docs-user/public/images/chat.png),
 
 - macOS (arm64 verified; Windows/Linux builds are produced but runtime-untested).
 - Go 1.27.3+ and Bun for building.
-- A provider signed in once for pi. The pi that ships with PiS needs no
-  separate install. To use another pi, set its path in Settings; it must be
-  **>= 1.6 < 2**. Use `pi auth login` (also available in the app) to connect a
-  provider.
+- A provider signed in once for pi. PiS uses a compatible installed pi, or the
+  bundled copy when none is installed. To pin another pi, set its path in
+  Settings; it must be **>= 1.6 < 2**. Use `pi auth login` (also available in
+  the app) to connect a provider.
 
-Pi is bundled. The arm64 DMG is about 41 MB and includes pi. The bundled copy
-updates with PiS; `pi update` does not change it.
+Pi is bundled. The arm64 DMG is about 41 MB and includes pi. An installed pi
+starts first; the bundled copy is the fallback. The bundled copy updates with
+PiS; `pi update` does not change it.
 
 ## Run from source
 
@@ -195,7 +197,7 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
 ## Known limits
 
 - macOS arm64 is runtime-validated; Windows/Linux artifacts build but have not had runtime QA.
-- The app requires an installed compatible pi. There is no bundled/auto-installer.
+- PiS does not auto-install pi. An installed compatible pi starts first; the bundled copy is the fallback.
 - RPC supports extension dialogs, statuses, and widgets, but not
   `ctx.ui.custom()` TUI components or custom editors/themes. Some extensions
   degrade or offer text fallbacks; PiS does not fake them.

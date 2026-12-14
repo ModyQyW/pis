@@ -401,7 +401,9 @@ export function SettingsDialog({
   confirmedHash: string;
   onConfirmed: (hash: string) => void;
 }) {
-  const [path, setPath] = useState(boot.settings.piPath ?? boot.pi.path ?? "");
+  const [path, setPath] = useState(
+    boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")),
+  );
   const [diag, setDiag] = useState<Diagnostics | null>(null);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -455,8 +457,8 @@ export function SettingsDialog({
   }, [section]);
 
   useEffect(() => {
-    setPath(boot.settings.piPath ?? boot.pi.path ?? "");
-  }, [boot.settings.piPath]);
+    setPath(boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")));
+  }, [boot.settings.piPath, boot.settings.piBundled, boot.pi.path]);
 
   useEffect(() => {
     if (!open) return;
@@ -498,6 +500,25 @@ export function SettingsDialog({
     try {
       const status = await api.setPiPath(next);
       setPath(next);
+      onReload();
+      toast(
+        status.compatible
+          ? tr("Using pi {version}", { version: status.version ?? "" })
+          : status.error || tr("pi was not found"),
+        { description: piSource(status) },
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const useBuiltin = async () => {
+    setBusy(true);
+    try {
+      const status = await api.setPiBundled();
+      setPath("");
       onReload();
       toast(
         status.compatible
@@ -905,7 +926,7 @@ export function SettingsDialog({
                       <FormSection
                         title={tr("pi executable")}
                         description={tr(
-                          "PiS ships with pi. You can also use another installation.",
+                          "PiS uses a compatible installed pi. Without one, it uses the bundled copy.",
                         )}
                       >
                         <div className="flex gap-2">
@@ -927,10 +948,7 @@ export function SettingsDialog({
                           <button
                             type="button"
                             disabled={busy}
-                            onClick={() => {
-                              setPath("");
-                              void savePath("");
-                            }}
+                            onClick={() => void useBuiltin()}
                             className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             {tr("Use built-in")}

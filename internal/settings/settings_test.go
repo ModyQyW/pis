@@ -147,6 +147,30 @@ func TestLanguageValidation(t *testing.T) {
 	}
 }
 
+func TestPiBundledRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if store.Snapshot().PiBundled {
+		t.Fatal("automatic discovery must be the default")
+	}
+	if err := store.Update(func(c *Settings) error {
+		c.PiBundled = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.Snapshot().PiBundled {
+		t.Fatal("the bundled choice did not persist")
+	}
+}
+
 func TestSnapshotCopiesMapsAndSlices(t *testing.T) {
 	store := &Store{cfg: Defaults()}
 	store.cfg.Trust["/x"] = TrustTrusted

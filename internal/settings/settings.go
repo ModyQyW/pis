@@ -97,12 +97,16 @@ type Settings struct {
 	Trust         map[string]TrustDecision `json:"trust"`
 	Permissions   Permissions              `json:"permissions"`
 	PiPath        string                   `json:"piPath,omitempty"`
-	ShowWidgets   bool                     `json:"showWidgets"`
-	Notifications bool                     `json:"notifications"`
-	CodeFontSize  int                      `json:"codeFontSize"`
-	UIFontSize    int                      `json:"uiFontSize"`
-	SendOnEnter   bool                     `json:"sendOnEnter"`
-	Language      string                   `json:"language"`
+	// PiBundled forces the pi copy that ships with the app. An explicit
+	// PiPath still wins. A false value uses a compatible installed pi first.
+	// An older file without the field keeps the automatic order.
+	PiBundled     bool   `json:"piBundled,omitempty"`
+	ShowWidgets   bool   `json:"showWidgets"`
+	Notifications bool   `json:"notifications"`
+	CodeFontSize  int    `json:"codeFontSize"`
+	UIFontSize    int    `json:"uiFontSize"`
+	SendOnEnter   bool   `json:"sendOnEnter"`
+	Language      string `json:"language"`
 	// Sandbox wraps each pi process in an OS sandbox so a command cannot
 	// write outside the project. Off by default. An older file without the
 	// field keeps it off, so the schema needs no new version.

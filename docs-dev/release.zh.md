@@ -141,7 +141,7 @@ workflow 只创建 draft，不发布 Release。发布由脚本完成。
 go tool mygo build
 ```
 
-单独运行 `go tool mygo build` 不会下载 pi。先运行 `./scripts/fetch-pi.sh`，否则应用不带内置 pi，只能用已安装的 pi。
+单独运行 `go tool mygo build` 不会下载 pi。先运行 `./scripts/fetch-pi.sh`，否则应用不带内置 pi，只能使用兼容的已安装 pi。
 
 跨平台构建：
 
@@ -155,7 +155,8 @@ go tool mygo build -platform "linux/amd64,linux/arm64,windows/amd64,windows/arm6
 - Windows 安装器可以在 Ubuntu 上用 NSIS 生成。
 - Linux 包在 Ubuntu 上生成。
 - 带签名的 macOS 构建需要已下载的 pi：`macos.helperEntitlements` 指向 `pi/pi`，缺少 `resources/darwin-*/pi/pi` 时构建失败。`release.sh build` 会下载它。
-- 内置 pi 是带 JavaScript JIT 的 Bun 可执行文件。ad-hoc 签名保留它原有的签名。Developer ID 构建会用 hardened runtime 和 `scripts/pi.entitlements` 中的权限重新签名它；该构建尚未测试。发布前确认 pi 能启动。
+- 内置 pi 是带 JavaScript JIT 的 Bun 可执行文件。ad-hoc 签名保留它原有的签名。Developer ID 构建会用 hardened runtime 和 `scripts/pi.entitlements` 中的权限重新签名它；该构建尚未测试。发布前确认内置 pi 能启动。
+- `scripts/fetch-pi.sh` 删除包内的上游文档文件。保留可执行文件、`package.json`、`native/`、`assets/`、`theme/`、`export-html/` 和 `.wasm` 文件。
 
 带更新归档的本地构建：
 
