@@ -133,7 +133,7 @@ When pi's configuration changed since your last confirmation, a separate Pi
 configuration dialog opens at launch. Review the list and click Use this
 configuration.
 
-PiS does not write pi's `auth.json`, `trust.json`, or session files.
+PiS does not write pi's `auth.json` or `trust.json`. It writes a new session file only when you unpack or import a session. See [Sessions](/guide/sessions).
 
 ## pi executable
 
@@ -240,6 +240,88 @@ The document button opens the package repository, or this page for the built-in 
 ![Goal source settings](/images/goal.png)
 
 See [Composer](/guide/composer) for the Goal button.
+
+## Prewalk
+
+Prewalk starts a task with a strong model, then switches after the first successful edit.
+
+- Turn on Prewalk.
+- Enter a role name (for example `smol`) or a `provider/model[:thinking]` target. Empty uses `smol`.
+- Click Save prewalk.
+
+The model plans, writes a todo list, and starts the first edit. After that edit succeeds, the session uses the target model. In a session, run `/pis-prewalk off` to cancel or `/pis-prewalk restart` to arm it again.
+
+## Advisor
+
+The advisor is a second model that reviews the live conversation.
+
+- Turn on Run an advisor model.
+- Enter a role name or a model reference. Empty tries the `advisor` role, then `slow`.
+- Choose the review time: `turn` reviews after each turn; `agent-end` reviews when the run ends.
+- Set the interval in turns, from 1 or more, and optional watch text.
+- Click Save advisor.
+
+The advisor reads the last 20 messages and `<workspace>/WATCHDOG.md` when that file exists. It does not edit files, and its errors do not stop the run. It sends at most two notes with `nit:`, `concern:`, or `blocker:`.
+
+## Voice
+
+Voice uses the browser speech engine. Support depends on the webview.
+
+- Turn on Enable dictation and spoken replies.
+- Set an optional dictation shortcut, such as `Mod+Shift+D`.
+- Turn on Spell replies to read assistant replies aloud.
+- Enter an optional system voice name. Empty uses the default voice.
+- Click Save voice.
+
+The composer shows a microphone button. A dictation prompt replaces the draft with speech text. A reply is read after it finishes.
+
+## Compaction
+
+Compaction controls when PiS asks pi to compact the context.
+
+- Set a token threshold. Zero turns the threshold check off.
+- Turn on Mid-turn checks to check the threshold after each tool call too.
+- Click Save compaction.
+
+Automatic compaction in pi still works. The session actions menu also has:
+
+- Compact with focus…: compact with instructions about what to keep.
+- Handoff checkpoint…: compact into a structured handoff and save it under the PiS data folder `handoffs/`.
+- Drop bulk output…: run `/pis-shake` to drop large tool output, images, or thinking blocks from the active context without a model call.
+
+## Stream rules
+
+Stream rules watch assistant text or tool calls.
+
+- Add a rule with a name, pattern, scope, action, and message.
+- Scope is `text`, `tool`, or `tool:<name>`.
+- Action is `block` or `remind`.
+- A `block` rule stops the run and sends the message as the next user message. A `remind` rule adds a visible note.
+- Click Save stream rules.
+
+Patterns use JavaScript-compatible regular expressions. PiS accepts one leading `(?i)` for a case-insensitive match. Rules apply to new sessions.
+
+## Keybindings and Vim
+
+Settings → Keybindings changes page shortcuts.
+
+- Each override needs a modifier (`Mod`, `Ctrl`, `Alt`) and one key, for example `Mod+Shift+K`.
+- An empty field keeps the default shortcut.
+- Click Save keybindings.
+
+Turn on Vim keys in the prompt to use normal and insert modes in the composer. Press `Esc` to enter normal mode and `i` to return to insert mode. Normal mode supports `h`, `j`, `k`, `l`, arrows, `0`, `$`, `w`, `b`, `x`, `D`, `dd`, `i`, `a`, `I`, `A`, `o`, and `O`.
+
+See [Keyboard shortcuts](/guide/shortcuts).
+
+## Profiles
+
+Settings → Profiles keeps separate pi agent folders.
+
+- Select a profile to make it active.
+- Type a new name and click Create to add one.
+- Profile names use lowercase letters, numbers, `-`, and `_`.
+
+A profile has its own sessions, credentials, and pi settings. Open sessions keep the profile they started with; new sessions use the active profile. The `default` profile uses pi's standard agent folder.
 
 ## Computer control
 
@@ -354,7 +436,7 @@ pi data is in the pi directory:
 ~/.pi/agent/
 ```
 
-PiS does not copy pi's sessions or credentials. It writes pi's `settings.json`, `models.json`, and `mcp.json` only when you save a change in the app.
+PiS does not copy pi's sessions or credentials by default. A named profile keeps its own pi agent folder under `<data>/profiles/<name>/`. PiS writes pi's `settings.json`, `models.json`, and `mcp.json` only when you save a change in the app.
 
 PiS local state also includes:
 

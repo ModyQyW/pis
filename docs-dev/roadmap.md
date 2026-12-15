@@ -6,7 +6,7 @@ This page records the capability gaps against omp and the improvements PiS needs
 
 ## Scope and method
 
-Comparison date: 2026-12-15 (PiS 0.0.31). Requirements R-01 to R-09 are implemented and listed below. R-10 is not planned. Sources:
+Comparison date: 2026-12-15 (PiS 0.0.32). Requirements R-01 to R-09 and R-11 to R-22 are implemented and listed below. R-10 is not planned. Sources:
 
 - omp documentation: <https://omp.sh/docs> and its full text at <https://omp.sh/llms-full.txt>.
 - pi documentation: <https://docs.pi.dev/latest>.
@@ -33,7 +33,7 @@ Priority is not a schedule.
 
 ## Completed requirements
 
-No P0 requirement is open. This table records how R-01 to R-09 are implemented.
+No P0 or P1 requirement is open. This table records how R-01 to R-09 and R-11 to R-22 are implemented.
 
 | ID | Requirement | Implementation and limits |
 |---|---|---|
@@ -46,23 +46,22 @@ No P0 requirement is open. This table records how R-01 to R-09 are implemented.
 | R-07 | Memory | One local JSONL store with session-start injection, the `pis_memory_*` tools, and Settings add, search, pin, edit, and forget. No alternate backend and no semantic index. `internal/memory`, `internal/bridge/bridge.ts` |
 | R-08 | Language servers and debug adapters | Bridge tools for LSP definition, references, rename, and diagnostics, and DAP start, breakpoints, continue, stack, variables, and stop. Servers and adapters must be installed; PiS bundles none and has no code-intelligence UI. `internal/bridge/lsp.ts`, `internal/bridge/dap.ts` |
 | R-09 | Approval rules | Per-tool allow/ask/deny rules with shell and path globs, saved exact grants, protected paths, and the matched rule in each prompt. Folder limits use path rules; saved grants are exact tool plus command or path, not folder grants. `internal/permissions`, `internal/bridge/bridge.ts` |
+| R-11 | Goal budgets and loops | A goal has a token budget and a shell finish check. `/pis-loop` repeats a prompt by count, time, or condition; `/pis-ratchet` and `/pis-autoresearch` add gate and metric loops. `internal/bridge/workflows.ts` |
+| R-12 | Prewalk | After a planning turn, the model switches after the first successful edit. The target is a role or model; the default is `smol`. `internal/bridge/workflows.ts` |
+| R-13 | Advisor | A reviewer model reads the last 20 messages and an optional `WATCHDOG.md`. It runs each turn or at agent end and sends at most two notes. It does not edit files. `internal/bridge/workflows.ts` |
+| R-14 | Voice | Dictation and spoken replies use the Web Speech API. The dictation key and voice are settings. Support depends on the webview. `frontend/src/lib/voice.ts` |
+| R-15 | Plan review | The plan approval dialog edits the plan, adds comments, and chooses the implementation model. Comments join the implementation prompt. `frontend/src/components/PlanReviewDialog.tsx` |
+| R-16 | Structural edits | Bridge tools edit notebook cells, resolve numbered conflict blocks, and run `ast-grep` search or replace. `pis_archive` and `pis_sqlite` read archives and databases. `internal/bridge/tools_extra.ts` |
+| R-17 | Read formats and preview | Preview shows images, audio, video, PDF text, Office text, archive entries, SQLite tables, and web page text. Web preview allows HTTP(S) and public addresses only. `internal/files/formats.go` |
+| R-18 | Compaction control | Compact with focus text; `/pis-handoff` saves a structured checkpoint; `/pis-shake` drops bulk output, images, or thinking without a model call. Threshold and mid-turn checks are settings. `internal/bridge/workflows.ts` |
+| R-19 | Stream rules | Text and tool rules send a reminder or abort the run and send the rule message. One leading `(?i)` is allowed. `internal/settings`, `internal/bridge/workflows.ts` |
+| R-20 | Session operations | Schedule prompts, archive old sessions, keep named profiles, pack, unpack, redact, and import Claude or Codex sessions. Profiles keep separate pi agent folders. `internal/sessions/ops.go`, `internal/app/session_ops.go` |
+| R-21 | Extension ecosystem | Browse the npm registry for packages and skills, install or remove packages through pi, and update all packages. Pi configuration still lists loaded resources. `internal/piconf/catalog.go`, `internal/piconf/packages.go` |
+| R-22 | Keybindings | Remap app shortcuts in Settings and use Vim normal and insert modes in the prompt. Overrides need a primary modifier. `frontend/src/lib/keybindings.ts`, `frontend/src/lib/vim.ts` |
 
 ## P1 requirements
 
-| ID | Feature and description | Reference | Layer | PiS today |
-|---|---|---|---|---|
-| R-11 | **Goal budgets and loops.** Give a goal a token budget and a finish check. Repeat a prompt by count, time, or condition. Run ratchet and autoresearch loops. | `omp.sh/docs/goal` | PiS | One goal per session. No budget. `internal/guard/goal.go` |
-| R-12 | **Prewalk.** A strong model plans the task and makes the first edit. The session then switches to a cheaper model. | `omp.sh/docs/prewalk` | PiS | Nothing. |
-| R-13 | **Advisor.** Attach a reviewer model that reads the live run and writes notes. Control when it speaks and what it watches. | `omp.sh/docs/advisor` | PiS | Nothing. |
-| R-14 | **Voice.** Talk to the agent, dictate a prompt, and play replies. Choose the dictation key and voice. | `omp.sh/docs/voice` | PiS | Nothing. |
-| R-15 | **Plan review.** Comment on and edit a plan before approval. Choose the model that implements the plan. | `omp.sh/docs/plan` | PiS | Plan mode keeps a plan file and asks before the session runs it; the plan is read-only in the transcript. No comments, edits, or implementation model choice. `internal/bridge/bridge.ts`, `frontend/src/app/App.tsx` |
-| R-16 | **Structural edits.** Search and replace by syntax shape. Edit notebook cells. Read archives and databases. Resolve conflicts through numbered blocks. | `omp.sh/docs/editing` | pi | Text edit cards and diffs. |
-| R-17 | **Read formats and preview.** Read and preview PDF, office files, archives, images, video, SQLite, and web pages. | `omp.sh/docs/files` | both | Text preview only. `internal/files` |
-| R-18 | **Compaction control.** Compact with focus text. Take a structured handoff checkpoint. Drop bulk output without a model call. Set thresholds and mid-turn checks. | `omp.sh/docs/context` | PiS | A Compact action, an automatic compaction switch, and a context split panel. No focus text, handoff, bulk drop, thresholds, or mid-turn checks. `frontend/src/components/Composer.tsx`, `frontend/src/components/ModelPickerDialog.tsx` |
-| R-19 | **Stream rules.** Interrupt the stream when the model drifts. Rules watch text or tool calls and can remind or block. | `omp.sh/docs/ttsr` | PiS | Nothing. |
-| R-20 | **Session operations.** Schedule a prompt for later. Collect old sessions. Keep named profiles. Move a session between machines, redact it, and import sessions from other agents. | `omp.sh/docs/sessions` | PiS | Search, export HTML, and delete to Trash. |
-| R-21 | **Extension ecosystem.** Browse and install plugins and skills in the app. List every loaded resource with its source. | `omp.sh/docs/plugins`, `omp.sh/docs/skills` | PiS | Settings lists the skills, extensions, and pi packages pi loads, with path and source, and adds a path or package as text. No browsing, install, update, or removal of installed files. `frontend/src/components/PiConfigDialog.tsx` |
-| R-22 | **Keybindings.** Change shortcuts. Use Vim keys in the prompt. | `omp.sh/docs/keybindings` | PiS | Fixed native menus. |
+No P1 requirement is open.
 
 ## P2 requirements
 
@@ -94,7 +93,7 @@ No P0 requirement is open. This table records how R-01 to R-09 are implemented.
 
 - Terminal UI, Tern, and other terminal-only omp surfaces. PiS is a desktop window.
 - omp CLI, SDK, RPC, and ACP. pi already provides these interfaces. PiS is a client of pi, not a second runtime.
-- Storing credentials or keeping a second session store. See [Decisions](decisions.md).
+- Storing credentials in a second store or keeping a second session database. Profiles use pi's own agent directories. See [Decisions](decisions.md).
 - Installing or updating an installed pi. PiS starts it but never changes it.
 - Secret redaction, environment-secret loading, credential encryption, and offline mode (R-10). PiS keeps credentials in pi. Filtering model traffic would duplicate pi's responsibility.
 

@@ -90,12 +90,16 @@ restart a session after a trust change.
 **Context.** pi session JSONL, auth, models, settings, and packages are shared
 with the CLI. Writing them behind pi's back risks corruption and incompatibility.
 
-**Decision.** Never write pi session JSONL, `auth.json`, or `trust.json`. Use
-pi commands for session mutation (prompt, fork, rename, compact, auth). Read
-session JSONL only as a display cache. App state lives in `PathUserData` (recent
-workspaces, trust decisions, UI preferences, permissions, agent data). ADR-020
-later allows explicit user actions in PiS to write pi's `mcp.json`,
-`settings.json`, and `models.json`; pi installs packages and loads the result.
+**Decision.** Do not edit pi session JSONL in place, and never write
+`auth.json` or `trust.json`. Use pi commands for live session mutation (prompt,
+fork, rename, compact, auth). Read session JSONL as a display cache. App state
+lives in `PathUserData` (recent workspaces, trust decisions, UI preferences,
+permissions, agent data, schedules). ADR-020 allows explicit user actions in
+PiS to write pi's `mcp.json`, `settings.json`, and `models.json`; pi installs
+packages and loads the result. ADR-028 allows explicit user session actions to
+write new session files: unpack, import, redact copies, and archives. The
+source session stays unchanged, except for Trash deletion and the archive
+move.
 
 **Consequences.** CLI and app stay compatible. Some actions require a session
 restart. Delete session via trash after closing the process.
@@ -653,9 +657,11 @@ rely on another guard extension (not available to every user).
 
 - Git writes and forge calls are Go services in `internal/gitx` and `internal/forge`. Forge uses the user's `gh` or `glab` sign-in and stores no token.
 - Review, memory tools, LSP, and DAP are bundled bridge tools. Review runs inside the current pi turn and blocks edits; LSP and DAP start child processes only when used.
-- Roles, presets, spend caps, memory settings, and agent definitions live in the PiS settings or data folder. They do not write pi configuration.
+- Roles, presets, spend caps, memory settings, workflow settings (prewalk, advisor, voice, compaction, stream rules, keybindings, profiles), and agent definitions live in the PiS settings or data folder. They do not write pi configuration.
 - Named agents are ordinary pi processes started by the app. A loopback HTTP endpoint with a per-process token lets the bridge start, steer, and stop them. Child sessions run with approvals off because they have no approval UI.
 - Staging supports a file or selected hunks through `git apply --cached`. Commit can use a temporary index so unselected work stays staged or unstaged. PiS does not record which lines the agent wrote.
+- Structural editing and archive/database reads are bundled bridge tools: `pis_ast_edit` wraps `ast-grep`, `pis_notebook` edits notebook JSON, `pis_conflicts` reads and resolves conflict blocks, `pis_archive` reads zip and tar members, and `pis_sqlite` runs read-only queries.
+- Session operations live in `internal/sessions` and `internal/app`: schedules, profiles, collect, pack, unpack, redact, and import.
 
 **Consequences.** No new runtime or credential store. The features work offline except forge calls and model requests. The bridge grows, so its tests and tool names stay namespaced. Roles are not shared with the pi TUI. Spend tracking depends on pi's reported cost and starts from a local ledger. Named agents are powerful and bypass per-call approval; the UI and docs state this.
 
@@ -679,3 +685,22 @@ rely on another guard extension (not available to every user).
 **Consequences.** A user sees an error where a bypass used to succeed. The sandbox blocks builds that write into program folders; turn the sandbox off for those projects. A settled agent run can start again only as a new run. No new setting.
 
 **Alternatives.** Prefix each path with `:(literal)` at each call site (more edits and easy to forget); rely on git path validation (git applies wildcard matching to `--` paths); keep the global token and add a workspace check in the bridge (the bridge runs in the sandboxed process, so the check must stay in the server).
+
+---
+
+## ADR-028 — Session operations write new files; profiles select pi folders
+
+**Context.** 0.0.32 adds session schedules, archive collection, named profiles, session pack, unpack, redact, and import, plus file previews for more formats, structural editing tools, and an extension catalog. Session operations cross the ADR-005 boundary because they write files in pi's session directory. Profiles cross it because each profile has its own pi configuration and credentials.
+
+**Decision.**
+
+- Session operations never edit the source session file in place. `Pack` writes an archive; `Redact` writes a redacted copy; `Unpack` and `Import` write a new session file with a fresh UUID in the session directory; `Collect` moves old closed sessions to `<data>/sessions-archive/`. Unpack and import require a known workspace. `SessionsService` checks that the destination stays in the session directory.
+- A named profile sets `PI_CODING_AGENT_DIR` to `<data>/profiles/<name>/`. PiS applies it at launch and when the user switches it. New sessions use the active profile; open sessions keep the profile they started with. Profile names are limited to lowercase letters, numbers, `_`, and `-`.
+- File previews read a fixed limit per type. Web preview fetches only HTTP(S) URLs and rejects loopback and private addresses after DNS resolution. SQLite preview opens the file read-only.
+- Structural editing runs inside pi: `pis_notebook` edits notebook JSON, `pis_conflicts` reads conflict markers, `pis_ast_edit` wraps `ast-grep` and previews unless `apply` is true, `pis_archive` reads archive members, and `pis_sqlite` runs read-only queries.
+- Stream rules must compile as Go `regexp` and as a JavaScript `RegExp` subset with one leading `(?i)`. The settings validator rejects other Go-only syntax before the bridge loads the rule.
+- Package install, update, and removal call `pi install`, `pi update`, and `pi remove` after an explicit user action. The catalog search reads the npm registry. PiS does not change installed package files.
+
+**Consequences.** PiS writes more than pi's configuration files, but only after user actions and only to new files, its own archive folder, or its own profile folders. The default profile stays pi's standard agent folder. A redacted copy can miss a secret that the rule list does not know; review the copy before sharing. A profile switch needs a new session to take effect.
+
+**Alternatives.** In-place JSONL edit (breaks pi invariants); a separate PiS session database (second store, denied by ADR-005); profiles as app-level settings only (cannot hold separate pi sign-in); allow all regex syntax (Go and JavaScript disagree, so rules fail at session start).

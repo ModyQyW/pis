@@ -59,7 +59,7 @@ Tests: `frontend/src/lib/questions.test.ts`, `frontend/src/lib/transcript.test.t
 
 `SettingsDialog.tsx` holds the section table, search, General sections, and Pi configuration sections. The Pi sections render through `PiConfigPanel`, shared with the launch confirmation dialog `PiConfigDialog`. Search matches section labels and keywords in the current language and opens the first match. Settings uses Base UI `Select`, `Combobox`, and `Checkbox`; browser-native controls are not used.
 
-`internal/settings` stores a versioned JSON file. `merge` fills missing values and migrates old files. A load error returns defaults and is reported; the next `Update` preserves the unreadable file as `settings.json.corrupt-<timestamp>`. The current schema version is `settings.Version` (7). Version 6 added roles, presets, spend cap, and memory; version 7 records a resource fingerprint with each trusted decision and clears earlier trust decisions because they had no resource set. `SetPreferences` validates ranges, rule text, sandbox support, and language values. `App.tsx` applies `--code-font-size` and `--ui-scale` before paint.
+`internal/settings` stores a versioned JSON file. `merge` fills missing values and migrates old files. A read error returns defaults and reports it; the next `Update` first saves the unreadable file as `settings.json.corrupt-<timestamp>`. The current schema version is `settings.Version` (8). Version 6 added roles, presets, spend caps, and memory; version 7 records a resource fingerprint for each trust decision and drops old trust decisions without a resource set; version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles. `SetPreferences` validates ranges, rule text, stream rule patterns, keybinding overrides, sandbox support, and language values. `App.tsx` applies `--code-font-size` and `--ui-scale` before paint.
 
 Settings → pi executable shows version and source. Automatic discovery tries Settings, `PIS_PI`, a compatible `pi` on `PATH`, common locations, then the bundled copy. `Use built-in` stores `piBundled` and puts the bundled copy before `PATH`. `Use path` pins one absolute path; PiS reports that path's error instead of switching.
 
@@ -149,7 +149,7 @@ Tests: `internal/forge/forge_test.go`, `internal/gitx/review_test.go`, `internal
 
 ## Roles, presets, and spend
 
-`settings.Version` 7 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), plus `trustResources` fingerprints for trusted projects. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
+`settings.Version` 8 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), the version 7 `trustResources` fingerprints for trusted projects, and the version 8 workflow fields. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
 
 `Agent.ApplyRole` tries each model in order. The manager applies `default` at start; the frontend applies `plan` when plan mode turns on and `review` when a review starts; named agents start with `task`. Other roles are stored but not routed.
 
@@ -225,6 +225,56 @@ Tests: `frontend/src/store/chat.test.ts`.
 `CommandPalette` debounces queries by 180 ms and merges command actions with session hits. Typing clears previous hits at once, and Enter ignores a session hit while its search is still running.
 
 Tests: `internal/sessions/sessions_test.go`.
+
+## Session operations and profiles
+
+`internal/sessions/ops.go` and `internal/app/session_ops.go` add session operations:
+
+- `Schedules` reads and writes `<data>/schedules.json`. `AddSchedule` saves a prompt, a session file, a workspace, and a due time in local `YYYY-MM-DDTHH:MM` form. The scheduler checks every 15 seconds and sends the prompt when the session is open and idle.
+- `Pack` writes a tar.gz archive with the session JSONL and its header. `Unpack` reads an archive and writes a new session file with a fresh UUID in the session directory. `Redact` writes a copy with known secret shapes and sensitive JSON keys replaced by `[REDACTED]`. `Import` reads a Claude or Codex session file and converts its messages into a new pi session.
+- `Collect` moves closed sessions older than 30 days to `<data>/sessions-archive/`, except the newest five sessions of the workspace and open sessions.
+- `SessionsService` requires a known workspace for unpack and import and checks that the destination stays inside the session directory.
+- `Profiles` lists the default profile and the profile folders under `<data>/profiles/`. `SetProfile` validates the name, creates the folder when needed, saves the setting, and sets `PI_CODING_AGENT_DIR` for new pi processes.
+
+Tests: `internal/sessions/ops_test.go`, `internal/app/session_ops_test.go`.
+
+## Workflow features
+
+`internal/bridge/workflows.ts` registers commands and hooks inside pi:
+
+- Goal budget and check: `/pis-goal budget <tokens|off>` and `/pis-goal check <command|off>`. The bridge adds usage from assistant messages to the `pis-goal` entry, sends a wrap-up turn at the budget, and runs the check at agent settle. A goal with a check continues the turn until the check passes; a goal without a check or budget stays as prompt guidance.
+- Loops: `/pis-loop` repeats a prompt by `--count`, `--for` duration, `--until`, or `--while`; `/pis-ratchet <gate> [prompt]` repeats until the gate exits 0 and stops after four failures; `/pis-autoresearch <benchmark> [prompt]` repeats while the numeric metric improves and stops after two stalls. `/pis-loop off` stops a loop.
+- Prewalk: the `prewalk` setting picks a role or `provider/model[:thinking]` target (default `smol`). After a planning turn, the bridge switches the session model after the first successful edit. `/pis-prewalk off` cancels; `/pis-prewalk restart` re-arms.
+- Advisor: the `advisor` setting picks a role or model, a mode (`turn` or `agent-end`), an interval, and watch text. The bridge reads the last 20 messages plus `<workspace>/WATCHDOG.md`, calls the advisor model, and sends at most two `nit:`, `concern:`, or `blocker:` notes.
+- Compaction: `/pis-compact` (focus text) and `/pis-shake [elide|images|thinking]` drop bulk tool output, image blocks, or thinking blocks from the active context without a model call. `/pis-handoff [focus]` compacts with a structured checkpoint and saves the summary under `<planDir>/handoffs/`. The `compaction` setting sets a token threshold and mid-turn checks.
+- Stream rules: the `streamRules` setting holds text or tool rules. A rule sends a reminder or aborts the run and sends the rule message as the next user message. The bridge registers one leading `(?i)` flag.
+
+Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
+
+## Structural editing and read formats
+
+`internal/bridge/tools_extra.ts` registers:
+
+- `pis_conflicts`: list, read, and resolve numbered merge-conflict blocks.
+- `pis_notebook`: list, read, edit, and insert Jupyter notebook cells.
+- `pis_ast_edit`: search or replace code by AST shape with `ast-grep`. Preview is the default; `apply: true` writes.
+- `pis_archive`: list zip and tar entries and read one text member.
+- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries.
+
+`internal/files/formats.go` extends `Preview` beyond text:
+
+- Images, audio, and video return a data URL up to 25 MB.
+- Office files read text from docx, xlsx, and pptx.
+- PDF preview uses `pdftotext` when available; a PDF without a text layer reports that it may be scanned.
+- Archives list entries; `archive.zip!member` reads one member as text.
+- SQLite opens read-only and lists tables with sample rows.
+- `FetchURL` reads an HTTP(S) page, follows only public addresses after DNS resolution, strips markup, and returns text and title.
+
+Tests: `internal/bridge/tools_extra.test.ts`, `internal/files/formats_test.go`.
+
+## Extension catalog
+
+`internal/piconf/catalog.go` searches the npm registry for pi packages after a user query and returns name, version, description, source, and install state. `Packages` runs `pi install`, `pi remove`, and `pi update` with fixed timeouts after an explicit user action. `CatalogBrowser` in Settings → Packages and Skills works with both catalogs. Tests: `internal/piconf/catalog_test.go`, `internal/piconf/packages_test.go`.
 
 ## Updates and release
 

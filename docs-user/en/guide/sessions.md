@@ -137,6 +137,41 @@ PiS closes open sessions, then moves the session files to the system Trash.
 Your project files are untouched. You can restore the files from the system
 Trash. PiS has no separate undo.
 
+## Schedule a prompt
+
+Open the session actions menu and select Schedule prompt….
+
+1. Type the prompt.
+2. Type the due time in local `YYYY-MM-DDTHH:MM` form.
+3. Click Schedule.
+
+The session must be saved and open. PiS checks schedules every 15 seconds and sends the prompt when the session is open and idle. The dialog lists saved schedules; click Cancel to remove one. PiS stores schedules in `schedules.json` in the app data folder.
+
+## Copy or move a session
+
+Open the session actions menu:
+
+- **Pack session…** writes a `.tar.gz` archive with the session file to the location you select.
+- **Redact session copy** writes a copy with known secret shapes and sensitive JSON keys replaced by `[REDACTED]`. The source session stays unchanged. The rule list cannot find every secret; review the copy before you share it.
+
+Open the command palette (`⌘K`) for these actions:
+
+- **Unpack session archive…** installs a PiS session archive as a new session in the open project.
+- **Import session from another agent…** reads a Claude or Codex session file and creates a new pi session in the open project.
+- **Archive old sessions** moves closed sessions older than 30 days to the PiS `sessions-archive` folder. The newest five sessions of the project and open sessions stay in place.
+
+PiS writes a new session file for unpack and import. It does not edit the source archive or the imported file.
+
+## Profiles
+
+Settings → Profiles keeps separate pi agent folders. Each profile has its own sessions, credentials, and pi settings.
+
+- The `default` profile uses the standard pi agent folder.
+- A named profile uses `<data>/profiles/<name>/`.
+- Profile names use lowercase letters, numbers, `-`, and `_`.
+
+Select a profile to make it active. New sessions use the active profile. An open session keeps the profile it started with. A new pi process uses the active profile after you switch it.
+
 ## Multiple sessions
 
 PiS can open multiple sessions. Each session has its own pi process.

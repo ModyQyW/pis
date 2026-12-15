@@ -179,9 +179,15 @@ Plan mode:
 - Asks the model to keep the plan in the plan file and to finish with the
   `plan_mode_complete` tool.
 
-When the plan is complete, PiS asks **Start implementing this plan?**. Choose
-Implement plan to leave plan mode and send `Implement the plan.` in the same
-session, or Cancel to keep planning read-only.
+When the plan is complete, PiS opens **Review the plan**. You can:
+
+- Edit the plan text.
+- Add comments for the implementation.
+- Choose an implementation model, or keep the current model.
+
+Choose Implement plan to leave plan mode, apply the selected model, and send
+the plan and comments in the same session. Choose Cancel to keep planning
+read-only.
 
 Closing plan mode restores the original tool set. PiS stores plan mode in the
 session and restores it when you open the session again.

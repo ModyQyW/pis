@@ -3,6 +3,8 @@ import {
   CornerDownLeft,
   FileText,
   Flag,
+  Mic,
+  MicOff,
   Paperclip,
   Plus,
   Square,
@@ -26,6 +28,9 @@ import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/compone
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
+import { formatCombo } from "../lib/keybindings";
+import { deleteVimLine, handleVimNormal, type VimMode } from "../lib/vim";
+import { matchesDictationKey, startDictation, type DictationHandle } from "../lib/voice";
 import type { ContextBreakdown } from "../mygo";
 import type { Attachment, CommandInfo } from "../lib/pi-types";
 
@@ -58,6 +63,9 @@ export function Composer({
   onSetGoal,
   onClearGoal,
   sendOnEnter = true,
+  vimMode = false,
+  voiceEnabled = false,
+  dictationKey = "",
 }: {
   draft: string;
   onDraft: (text: string) => void;
@@ -91,6 +99,9 @@ export function Composer({
   onSetGoal?: (goal: string) => void;
   onClearGoal?: () => void;
   sendOnEnter?: boolean;
+  vimMode?: boolean;
+  voiceEnabled?: boolean;
+  dictationKey?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
@@ -100,6 +111,12 @@ export function Composer({
   const [fileLoading, setFileLoading] = useState(false);
   const [goalDraft, setGoalDraft] = useState("");
   const [goalOpen, setGoalOpen] = useState(false);
+  const [vimState, setVimState] = useState<VimMode>("insert");
+  const pendingDelete = useRef(false);
+  const [dictating, setDictating] = useState(false);
+  const dictationRef = useRef<DictationHandle | null>(null);
+  const dictationBase = useRef("");
+  const dictationToggle = useRef<() => void>(() => {});
   const fileInput = useRef<HTMLInputElement>(null);
 
   const token = useToken(draft, cursor);
@@ -159,6 +176,56 @@ export function Composer({
   useEffect(() => {
     setSelected(0);
   }, [token?.kind, token?.query, suggestions.length]);
+
+  useEffect(() => {
+    setVimState("insert");
+    pendingDelete.current = false;
+  }, [vimMode]);
+
+  useEffect(() => {
+    return () => {
+      dictationRef.current?.stop();
+    };
+  }, []);
+
+  const toggleDictation = () => {
+    if (dictating) {
+      dictationRef.current?.stop();
+      dictationRef.current = null;
+      setDictating(false);
+      return;
+    }
+    const base = draft.trim() ? (draft.endsWith(" ") ? draft : `${draft} `) : "";
+    dictationBase.current = base;
+    const handle = startDictation(
+      (text) => {
+        onDraft(dictationBase.current + text);
+      },
+      () => {
+        dictationRef.current = null;
+        setDictating(false);
+      },
+    );
+    if (!handle) {
+      toast(t("Dictation is not available in this browser"));
+      return;
+    }
+    dictationRef.current = handle;
+    setDictating(true);
+  };
+
+  dictationToggle.current = toggleDictation;
+
+  useEffect(() => {
+    if (!voiceEnabled || !dictationKey.trim()) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!matchesDictationKey(event, dictationKey)) return;
+      event.preventDefault();
+      dictationToggle.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [voiceEnabled, dictationKey]);
 
   const chooseSuggestion = (s: Suggestion) => {
     if (!token) return;
@@ -352,6 +419,66 @@ export function Composer({
               // An IME uses Enter, Escape, and the arrow keys for its own
               // candidate list. Leave them to the input method.
               if (e.nativeEvent.isComposing) return;
+              if (vimMode) {
+                if (vimState === "insert") {
+                  if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const el = ref.current;
+                    const pos = el ? el.selectionStart : draft.length;
+                    const nextPos = Math.max(0, pos - 1);
+                    setVimState("normal");
+                    setCursor(nextPos);
+                    requestAnimationFrame(() => {
+                      el?.focus();
+                      el?.setSelectionRange(nextPos, nextPos);
+                    });
+                    return;
+                  }
+                } else {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    pendingDelete.current = false;
+                    return;
+                  }
+                  const el = ref.current;
+                  if (e.key === "d") {
+                    e.preventDefault();
+                    if (pendingDelete.current) {
+                      pendingDelete.current = false;
+                      const next = deleteVimLine(draft, el?.selectionStart ?? cursor);
+                      onDraft(next.draft);
+                      setCursor(next.cursor);
+                      requestAnimationFrame(() => {
+                        el?.focus();
+                        el?.setSelectionRange(next.cursor, next.cursor);
+                      });
+                    } else {
+                      pendingDelete.current = true;
+                    }
+                    return;
+                  }
+                  pendingDelete.current = false;
+                  const result = handleVimNormal(
+                    e,
+                    draft,
+                    el?.selectionStart ?? cursor,
+                    el?.selectionEnd ?? cursor,
+                  );
+                  if (result.handled) {
+                    e.preventDefault();
+                    if (result.mode === "insert") setVimState("insert");
+                    if (result.draft !== draft) onDraft(result.draft);
+                    setCursor(result.cursor);
+                    requestAnimationFrame(() => {
+                      el?.focus();
+                      el?.setSelectionRange(result.cursor, result.cursor);
+                    });
+                    return;
+                  }
+                }
+              }
               if (suggestions.length > 0) {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
@@ -455,6 +582,41 @@ export function Composer({
               <TooltipContent>{t("Attach a file")}</TooltipContent>
             </Tooltip>
 
+            {voiceEnabled ? (
+              <Tooltip>
+                <TooltipTrigger
+                  onClick={toggleDictation}
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+                    dictating
+                      ? "bg-danger/10 text-danger"
+                      : "text-subtle hover:bg-surface-2 hover:text-fg",
+                  )}
+                  aria-label={dictating ? t("Stop dictation") : t("Start dictation")}
+                >
+                  {dictating ? <MicOff size={14} /> : <Mic size={14} />}
+                </TooltipTrigger>
+                <TooltipContent>
+                  {dictationKey.trim()
+                    ? t("Dictate a prompt ({shortcut})", {
+                        shortcut: formatCombo(dictationKey),
+                      })
+                    : t("Dictate a prompt")}
+                </TooltipContent>
+              </Tooltip>
+            ) : null}
+            {vimMode ? (
+              <span
+                className={cn(
+                  "ml-1 rounded px-1.5 py-0.5 font-mono text-micro",
+                  vimState === "normal"
+                    ? "bg-brand-soft text-brand-ink"
+                    : "bg-surface-2 text-faint",
+                )}
+              >
+                {vimState === "normal" ? t("NORMAL") : t("INSERT")}
+              </span>
+            ) : null}
             <div className="ml-1 flex min-w-0 items-center gap-1">
               <Tooltip>
                 <TooltipTrigger

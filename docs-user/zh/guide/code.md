@@ -83,6 +83,18 @@ rustup component add rust-analyzer
 
 `debugpy`、`lldb-dap` 和 `node` 适配器需要显式配置。PiS 不安装任何适配器。
 
+## 编辑和读取工具
+
+bridge 还注册帮助模型修改结构化文件、读取压缩包和数据库的工具：
+
+- `pis_conflicts` 列出、读取和解决单个文件中的编号合并冲突块。
+- `pis_notebook` 列出、读取、编辑和插入 Jupyter notebook 单元格，不直接编辑原始 JSON。
+- `pis_ast_edit` 用 `ast-grep` 按语法形状搜索或替换代码。默认只预览，`apply` 为 true 才写入。需要 `ast-grep` 命令。
+- `pis_archive` 列出 zip 和 tar 条目，并读取一个文本成员。
+- `pis_sqlite` 列出表、显示 schema、运行只读 `SELECT` 查询。
+
+只有模型请求时，这些工具才修改工作区文件。审批与其他工具调用相同。
+
 ## 限制
 
 - 工具要求服务器或适配器在 `PATH` 中，或提供显式命令。

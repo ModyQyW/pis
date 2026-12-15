@@ -39,6 +39,26 @@ PiS uses native menus. On Windows and Linux, `⌘` means `Ctrl`.
 
 While pi runs, Enter adds the message to the current run. The composer hint shows "Enter queues".
 
+## Change shortcuts
+
+Open Settings → Keybindings to change these page actions:
+
+- Command palette.
+- New session.
+- Open project.
+- Settings.
+- Toggle sidebar.
+- Toggle changes panel.
+- Session tree.
+- Compact context.
+- Model and thinking.
+
+Each override needs a primary modifier (`Mod`, `Ctrl`, or `Alt`) and one key, for example `Mod+Shift+K`. An empty field uses the default. Native menu labels stay in English and do not change with this setting.
+
+Settings → Keybindings also turns on Vim keys in the prompt. Press `Esc` for normal mode; press `i`, `a`, `I`, `A`, `o`, or `O` to return to insert mode. Normal mode supports `h`, `j`, `k`, `l`, arrows, `0`, `$`, `w`, `b`, `x`, `D`, and `dd`.
+
+See [Composer](/guide/composer) for prompt details.
+
 ## Command palette
 
 | Action | Key |

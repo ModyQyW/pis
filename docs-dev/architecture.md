@@ -27,8 +27,8 @@ flowchart LR
 | `internal/agents` | Named agent definitions and run records |
 | `internal/app` | Projects, settings, trust, notifications, session service, loopback agent endpoint |
 | `internal/auth` | pty terminal for `pi auth login` |
-| `internal/bridge` | Bundled pi extension: approvals, rules, plan mode, goals, review, agents, memory, LSP/DAP tools |
-| `internal/files` | File list, search, read-only preview |
+| `internal/bridge` | Bundled pi extension: approvals, rules, plan mode, goals, budgets, loops, prewalk, advisor, stream rules, compaction, review, agents, memory, LSP/DAP, editing, archive, and SQLite tools |
+| `internal/files` | File list, search, read-only preview for text, media, PDF, Office, archives, SQLite, and web pages |
 | `internal/forge` | PR/MR and issue reads and actions through the signed-in `gh` or `glab` CLI |
 | `internal/gitx` | Git status, diff, staging, commit, revert, worktrees, review diffs |
 | `internal/guard` | Detection of approval, plan, goal, and surface-control packages |
@@ -36,10 +36,10 @@ flowchart LR
 | `internal/mcp` | `mcp.json` reads and atomic writes |
 | `internal/memory` | Local append-only JSONL memory log |
 | `internal/permissions` | Permission rule parsing and saved grants |
-| `internal/piconf` | pi settings, models, providers, skills, extensions, and package reads and atomic writes |
+| `internal/piconf` | pi settings, models, providers, skills, extensions, package reads and atomic writes, npm package catalog, and pi package commands |
 | `internal/piinfo` | pi discovery and version checks; prefers an installed pi, with the bundled copy as fallback |
 | `internal/sandbox` | macOS seatbelt write boundary for pi processes |
-| `internal/sessions` | Session JSONL reads, summaries, search |
+| `internal/sessions` | Session JSONL reads, summaries, search, pack, unpack, redact, import, and collect |
 | `internal/settings` | App settings and schema migration |
 | `internal/shellpath` | Login shell `PATH` |
 | `internal/trust` | Project trust resources and pi trust record reads |
@@ -204,11 +204,16 @@ PiS owns:
 
 - `settings.json`, `window-state.json`, local drafts, and the last-session key.
 - The bundled bridge extension and its generated version folder.
-- Agent definitions and runs, the memory log, the usage ledger, and saved permission grants.
+- Agent definitions and runs, the memory log, the usage ledger, saved permission grants, session schedules, and the session archive folder.
+- Named profile folders at `<data>/profiles/<name>/`. Each folder is a pi agent directory: pi stores its sessions, credentials, and settings there.
 
 PiS writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app. Writes are atomic and keep fields PiS does not edit. When you delete a session, PiS moves the file to the system Trash.
 
-PiS does not write pi `trust.json`, `auth.json`, or session content. Custom provider keys go to `models.json`; `PiConfig.Inspect` reports only whether a key is stored.
+PiS reads session files for display, search, and preview. A user session action can write new session files in the session directory: `Unpack` installs a packed archive, `Import` converts a Claude or Codex session, `Redact` writes a redacted copy, and `Pack` writes an archive. The source session stays unchanged. `Collect` moves closed sessions older than 30 days to `<data>/sessions-archive/`, except the newest five sessions and open sessions. `SessionsService` requires a known workspace for unpack and import, and checks that the destination stays inside the session directory.
+
+A named profile sets `PI_CODING_AGENT_DIR` to its folder at launch and when the user switches it. The default profile uses pi's normal agent folder. Open sessions keep the profile they started with.
+
+PiS does not write pi `trust.json` or `auth.json`. Custom provider keys go to `models.json`; `PiConfig.Inspect` reports only whether a key is stored. `Package` runs `pi install`, `pi remove`, and `pi update` after an explicit user action.
 
 ## pi executable
 
@@ -255,7 +260,9 @@ After the user trusts the project, the start arguments include `--approve`. pi t
 - Rules in `permissions.rules` run first in deny, ask, allow order. Smart checks destructive shell, sensitive and protected reads, outside-workspace paths, interpreter code, and change tools. Calls are refused when no UI is available.
 - Session grants stay in memory. Always allow appends an exact grant to `permission-grants.jsonl` through `PIS_GRANTS_FILE`.
 - Plan mode keeps read-only tools active, limits `write`, `edit`, and `multi_edit` to `PIS_PLAN_FILE`, checks shell commands against a read-only allowlist, and stores state in a `pis-plan` entry.
-- Goal state lives in a `pis-goal` entry. Guard, plan, goal, and surface package detection lives in `internal/guard`.
+- Goal state lives in a `pis-goal` entry. A goal can have a token budget and a shell finish check. The bridge tracks usage from assistant messages, sends a wrap-up turn at the budget, and runs the finish check at agent settle.
+- Stream rules check assistant text and tool calls. A rule sends a reminder or aborts the run and sends the rule message as a follow-up. The bridge registers one leading `(?i)` flag for case-insensitive matching.
+- The bridge also runs prompt loops, prewalk model handoff, the advisor reviewer, compaction thresholds, handoff checkpoints, and bulk content elision. Guard, plan, goal, and surface package detection lives in `internal/guard`.
 
 Plan mode is a rule guard, not a security boundary: an approved script or an unknown extension tool can still change files. ADR-009, ADR-010, and ADR-025 record this boundary. Details of each check are in [Feature implementation](features.md#approvals-plan-mode-and-goals).
 

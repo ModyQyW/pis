@@ -49,7 +49,9 @@ pi loads extensions when a session starts.
 
 After you change an extension, close the session and open it again. The specific load behavior depends on the extension documentation.
 
-PiS does not install extensions and does not keep a second extension list.
+PiS does not keep a second extension list. Settings → Pi configuration → Extensions and Skills have **Browse packages** and **Browse skill packages**. The browser searches the npm registry. **Install** runs `pi install`, **Remove** runs `pi remove`, and **Update packages** runs `pi update`. pi changes the installed files; PiS reloads pi configuration after each action.
+
+See [Skills](/guide/skills) for skill folders.
 
 ## Extensions with specific support
 
@@ -70,8 +72,9 @@ the generic tool card and RPC dialog path.
 The two goal packages declare the same tools. pi does not start when both are enabled. Settings shows a warning. Remove one with `pi remove`.
 
 The bundled `pis-bridge` adds only `pis-*` commands and namespaced tools:
-session tree, plan mode, goals, review, named agents, memory, LSP, DAP, and
-approvals. It does not take a common command name.
+session tree, plan mode, goals, budgets, loops, prewalk, advisor, stream rules,
+compaction checks, review, named agents, memory, LSP, DAP, structural editing,
+archive and SQLite reads, and approvals. It does not take a common command name.
 
 This table lists the integrations that PiS handles by name. It is not a
 compatibility guarantee for every extension version. Read the release notes
@@ -122,14 +125,17 @@ File location:
 ~/Library/Application Support/PiS/extensions/pis-bridge-<version>/index.ts
 ```
 
-It registers only `pis-*` names and two bridge tool names:
+It registers only `pis-*` names and namespaced tools:
 
 - `/pis-navigate`: session tree navigation.
 - `/pis-plan`: plan mode.
 - `/pis-review`: review mode.
-- `/pis-goal`: goal mode.
-- `review_complete`, `pis_agent`, `pis_memory_save`, `pis_memory_search`, `pis_memory_forget`, `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, `pis_lsp_diagnostics`, and `pis_debug`.
-- `pis:plan`, `pis:guard`, and `pis:review`: status keys.
+- `/pis-goal`: goal mode, including `budget` and `check`.
+- `/pis-prewalk`: model handoff after the first edit.
+- `/pis-loop`, `/pis-ratchet`, and `/pis-autoresearch`: prompt loops.
+- `/pis-handoff` and `/pis-shake`: handoff checkpoint and bulk content drop.
+- `review_complete`, `pis_agent`, `pis_memory_save`, `pis_memory_search`, `pis_memory_forget`, `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, `pis_lsp_diagnostics`, `pis_debug`, `pis_conflicts`, `pis_notebook`, `pis_ast_edit`, `pis_archive`, and `pis_sqlite`.
+- `pis:plan`, `pis:guard`, `pis:review`, `pis:prewalk`, `pis:advisor`, and `pis:loop`: status keys.
 
 It does not take common names from other extensions. It will not hide an extension you installed.
 

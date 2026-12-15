@@ -130,9 +130,16 @@ The Files tab lists project files.
 
 The preview shows file content. Text files can be copied.
 
-- A file larger than 512 KB is truncated.
-- A binary file shows only its size.
+- Text files are limited to 512 KB; a larger file is truncated.
+- Images, audio, and video display inline up to 25 MB.
+- PDF files show extracted text when `pdftotext` is available. A PDF with no text layer shows a notice that it may be scanned.
+- Office files (`.docx`, `.xlsx`, `.pptx`) show extracted text.
+- An archive lists its entries; click a text member to read it.
+- A SQLite database lists its tables and sample rows. The file opens read-only.
+- Other binary files show only their size.
 - The Open button opens the file with the default system application.
+
+To read a web page, open the command palette (`⌘K`) and select **Preview web page…**. Enter an `http` or `https` URL. PiS fetches public addresses only and shows the title and text. It refuses loopback and private network addresses.
 
 The file list comes from Git. Without Git, PiS walks the project directory and skips common build and dependency directories.
 

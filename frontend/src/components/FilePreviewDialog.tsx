@@ -7,6 +7,7 @@ import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
 
 import { api } from "../lib/api";
+import type { ArchiveEntry, FileView } from "../mygo";
 
 export function FilePreviewDialog({
   open,
@@ -19,27 +20,31 @@ export function FilePreviewDialog({
   workspace: string;
   path: string;
 }) {
-  const [text, setText] = useState("");
-  const [meta, setMeta] = useState<{ truncated: boolean; binary: boolean; size: number } | null>(
-    null,
-  );
+  const [view, setView] = useState<FileView | null>(null);
+  const [member, setMember] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !path) return;
+    if (open) setMember("");
+  }, [open, path]);
+
+  useEffect(() => {
+    if (!open || (!path && !member)) return;
     let alive = true;
     setLoading(true);
     setError(null);
-    api
-      .readFile(workspace, path)
-      .then((v) => {
+    const isUrl = /^https?:\/\//i.test(path);
+    const target = member ? `${path}!${member}` : path;
+    (isUrl && !member ? api.fetchURL(target) : api.previewFile(workspace, target))
+      .then((next) => {
         if (!alive) return;
-        setText(v.text);
-        setMeta({ truncated: v.truncated, binary: v.binary, size: v.size });
+        setView(next);
       })
       .catch((err) => {
-        if (alive) setError(err instanceof Error ? err.message : String(err));
+        if (!alive) return;
+        setView(null);
+        setError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -47,9 +52,33 @@ export function FilePreviewDialog({
     return () => {
       alive = false;
     };
-  }, [open, workspace, path]);
+  }, [open, workspace, path, member]);
 
-  const fullPath = `${workspace.replace(/\/$/, "")}/${path}`;
+  const isUrl = /^https?:\/\//i.test(path);
+  const fullPath = isUrl ? path : `${workspace.replace(/\/$/, "")}/${path}`;
+  const text = view?.text ?? "";
+  const kind = view?.kind ?? "text";
+  const entries = view?.entries ?? [];
+  let notice = "";
+  if (view?.notice === "media-too-large") {
+    notice = t("Media is too large to preview ({kb} KB). Open it in the system viewer.", {
+      kb: Math.round((view.size ?? 0) / 1024),
+    });
+  } else if (view?.notice === "no-text") {
+    notice = t("No text found in this document.");
+  } else if (view?.notice === "pdf-scanned") {
+    notice = t("No text layer found. The PDF may be scanned.");
+  } else if (view?.notice === "no-tables") {
+    notice = t("No tables.");
+  } else if (view?.notice === "tables-omitted") {
+    notice = t("More than 20 tables; later tables are omitted.");
+  }
+  const displayText = text && notice ? `${text}\n\n${notice}` : notice || text;
+
+  const openMember = (entry: ArchiveEntry) => {
+    if (entry.name.endsWith("/")) return;
+    setMember(entry.name);
+  };
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -57,14 +86,24 @@ export function FilePreviewDialog({
         <DialogOverlay />
         <DialogSurface width="xl">
           <DialogHeader
-            title={<span className="truncate font-mono">{path}</span>}
-            description={`${t("Read-only preview")}${meta?.truncated ? ` · ${t("truncated")}` : ""}`}
+            title={
+              <span className="truncate font-mono">{member ? `${path}!${member}` : path}</span>
+            }
+            description={`${t("Read-only preview")}${
+              kind && kind !== "text" ? ` · ${t(kind)}` : ""
+            }${view?.truncated ? ` · ${t("truncated")}` : ""}`}
             closeLabel={t("Close preview")}
             actions={
               <>
+                {member ? (
+                  <Button variant="outline" size="xs" onClick={() => setMember("")}>
+                    {t("Back to archive")}
+                  </Button>
+                ) : null}
                 <Button
                   variant="outline"
                   size="xs"
+                  disabled={!text}
                   onClick={async () => {
                     try {
                       await navigator.clipboard.writeText(text);
@@ -77,10 +116,12 @@ export function FilePreviewDialog({
                   <Clipboard size={11} />
                   {t("Copy")}
                 </Button>
-                <Button variant="outline" size="xs" onClick={() => void api.reveal(fullPath)}>
-                  <FolderOpen size={11} />
-                  {t("Open")}
-                </Button>
+                {!isUrl ? (
+                  <Button variant="outline" size="xs" onClick={() => void api.reveal(fullPath)}>
+                    <FolderOpen size={11} />
+                    {t("Open")}
+                  </Button>
+                ) : null}
               </>
             }
           />
@@ -92,13 +133,55 @@ export function FilePreviewDialog({
               </div>
             ) : error ? (
               <div className="px-3 py-12 text-center text-label text-danger">{error}</div>
-            ) : meta?.binary ? (
+            ) : !view ? null : kind === "image" && view.dataUrl ? (
+              <img
+                src={view.dataUrl}
+                alt={path}
+                className="mx-auto max-h-[65vh] max-w-full rounded-md object-contain"
+              />
+            ) : kind === "video" && view.dataUrl ? (
+              <video
+                src={view.dataUrl}
+                controls
+                aria-label={path}
+                className="mx-auto max-h-[65vh] max-w-full"
+              />
+            ) : kind === "audio" && view.dataUrl ? (
+              <audio
+                src={view.dataUrl}
+                controls
+                aria-label={path}
+                className="mx-auto w-full max-w-xl"
+              />
+            ) : kind === "archive" ? (
+              <div>
+                <ul className="divide-y divide-border rounded-lg border border-border">
+                  {entries.map((entry) => (
+                    <li key={entry.name}>
+                      <button
+                        type="button"
+                        disabled={entry.name.endsWith("/")}
+                        onClick={() => openMember(entry)}
+                        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-60"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-mono text-micro">
+                          {entry.name}
+                        </span>
+                        <span className="shrink-0 text-micro tabular-nums text-faint">
+                          {entry.size} B
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : view.binary ? (
               <div className="px-3 py-12 text-center text-label text-faint">
-                {t("Binary file")} · {Math.round((meta.size ?? 0) / 1024)} KB
+                {t("Binary file")} · {Math.round((view.size ?? 0) / 1024)} KB
               </div>
             ) : (
               <pre className="whitespace-pre-wrap break-words font-mono code-text-dense leading-[1.6] text-subtle">
-                {text}
+                {displayText}
               </pre>
             )}
           </div>

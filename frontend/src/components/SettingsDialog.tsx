@@ -29,6 +29,7 @@ import { MemorySettings } from "./MemorySettings";
 import { PiConfigPanel, type PiConfigSection } from "./PiConfigDialog";
 import { RolesSettings } from "./RolesSettings";
 import { UsageSettings } from "./UsageSettings";
+import { WorkflowSettings, type WorkflowSection } from "./WorkflowSettings";
 import { SectionLabel } from "./ui/section-label";
 import { Select } from "./ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -117,6 +118,120 @@ const SECTIONS: SettingsSection[] = [
     group: "general",
     label: "Goal",
     keywords: ["Goal", "pi-goal-x", "pi-codex-goal", "objective"],
+  },
+  {
+    id: "prewalk",
+    group: "general",
+    label: "Prewalk",
+    keywords: [
+      "Prewalk",
+      "planning model",
+      "first edit",
+      "model switch",
+      "Switch model after the first edit",
+      "Target model or role",
+      "Save prewalk",
+    ],
+  },
+  {
+    id: "advisor",
+    group: "general",
+    label: "Advisor",
+    keywords: [
+      "Advisor",
+      "reviewer model",
+      "watch",
+      "turn",
+      "Run an advisor model",
+      "Advisor role",
+      "When to review",
+      "Review every N turns",
+      "What to watch",
+      "Save advisor",
+    ],
+  },
+  {
+    id: "voice",
+    group: "general",
+    label: "Voice",
+    keywords: [
+      "Voice",
+      "dictation",
+      "speech",
+      "microphone",
+      "shortcut",
+      "Enable dictation and spoken replies",
+      "Dictation shortcut",
+      "Speech voice",
+      "Speak assistant replies",
+      "Save voice",
+    ],
+  },
+  {
+    id: "compaction",
+    group: "general",
+    label: "Compaction",
+    keywords: [
+      "Compaction",
+      "threshold",
+      "context",
+      "mid-turn",
+      "handoff",
+      "Compact at token threshold",
+      "Check the threshold after each tool call",
+      "Save compaction",
+    ],
+  },
+  {
+    id: "streamRules",
+    group: "general",
+    label: "Stream rules",
+    keywords: [
+      "Stream rules",
+      "ttsr",
+      "pattern",
+      "block",
+      "remind",
+      "drift",
+      "Add rule",
+      "Save stream rules",
+      "Rule name",
+      "Rule scope",
+      "Rule action",
+      "Rule pattern",
+      "Rule message",
+      "Correction for the model",
+    ],
+  },
+  {
+    id: "keybindings",
+    group: "general",
+    label: "Keybindings",
+    keywords: [
+      "Keybindings",
+      "shortcuts",
+      "keyboard",
+      "vim",
+      "normal mode",
+      "Vim keys in the prompt (Esc for normal mode)",
+      "Reset defaults",
+      "Save keybindings",
+    ],
+  },
+  {
+    id: "profiles",
+    group: "general",
+    label: "Profiles",
+    keywords: [
+      "Profiles",
+      "agent folder",
+      "sessions",
+      "credentials",
+      "switch",
+      "New profile name",
+      "Create and switch",
+      "Switch",
+    ],
   },
   {
     id: "roles",
@@ -625,13 +740,15 @@ export function SettingsDialog({
 
   const docsBase = boot.locale === "zh" ? "https://pis.modyqyw.top/zh" : "https://pis.modyqyw.top";
 
-  const savePref = async (p: Parameters<typeof api.setPreferences>[0]) => {
+  const savePref = async (p: Parameters<typeof api.setPreferences>[0]): Promise<boolean> => {
     setBusy(true);
     try {
       await api.setPreferences(p);
       onReload();
+      return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1738,6 +1855,57 @@ export function SettingsDialog({
                             </span>
                           </CheckboxField>
                         </div>
+                      </FormSection>
+                    ) : null}
+
+                    {(
+                      [
+                        "prewalk",
+                        "advisor",
+                        "voice",
+                        "compaction",
+                        "streamRules",
+                        "keybindings",
+                        "profiles",
+                      ] as WorkflowSection[]
+                    ).includes(section as WorkflowSection) ? (
+                      <FormSection
+                        title={tr(
+                          {
+                            prewalk: "Prewalk",
+                            advisor: "Advisor",
+                            voice: "Voice",
+                            compaction: "Compaction",
+                            streamRules: "Stream rules",
+                            keybindings: "Keybindings",
+                            profiles: "Profiles",
+                          }[section as WorkflowSection],
+                        )}
+                        description={tr(
+                          {
+                            prewalk:
+                              "Plan with a strong model, then switch to a cheaper model after the first edit.",
+                            advisor:
+                              "Attach a reviewer model that reads the run and sends short notes.",
+                            voice:
+                              "Dictate prompts and speak replies with the browser speech engine.",
+                            compaction:
+                              "Set a token threshold and mid-turn checks, and control how bulk content leaves the context.",
+                            streamRules:
+                              "Watch streamed text or tool calls for a pattern, then remind or block.",
+                            keybindings:
+                              "Change page shortcuts and turn on Vim keys in the prompt editor.",
+                            profiles:
+                              "Keep separate pi agent folders for sessions, credentials, and settings.",
+                          }[section as WorkflowSection],
+                        )}
+                      >
+                        <WorkflowSettings
+                          section={section as WorkflowSection}
+                          boot={boot}
+                          onReload={onReload}
+                          savePref={savePref}
+                        />
                       </FormSection>
                     ) : null}
 

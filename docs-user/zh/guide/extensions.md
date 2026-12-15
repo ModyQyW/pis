@@ -42,7 +42,9 @@ PiS 不删除扩展文件。此对话框不能禁用自动发现的扩展；请�
 
 修改扩展后，关闭会话并重新打开。具体加载行为以扩展文档为准。
 
-PiS 不安装扩展，也不维护第二份扩展列表。
+PiS 不维护第二份扩展列表。「设置 → pi 配置 → 扩展」和「技能」提供「浏览包」和「浏览技能包」。浏览器搜索 npm registry。「安装」运行 `pi install`，「移除」运行 `pi remove`，「更新包」运行 `pi update`。pi 修改已安装的文件；PiS 在每次操作后重新加载 pi 配置。
+
+技能目录见[技能](/zh/guide/skills)。
 
 ## 有专门适配的扩展
 
@@ -61,7 +63,7 @@ PiS 为以下扩展 API 提供专门显示。其他扩展使用通用工具卡�
 
 两个目标包声明了相同的工具。同时启用时 pi 无法启动。设置会显示警告。用 `pi remove` 删除其中一个。
 
-内置 `pis-bridge` 只添加 `pis-*` 命令和带命名空间的工具：会话树、计划模式、目标、审查、具名代理、记忆、LSP、DAP 和审批，不占用通用命令名。
+内置 `pis-bridge` 只添加 `pis-*` 命令和带命名空间的工具：会话树、计划模式、目标、预算、循环、Prewalk、顾问、流规则、压缩检查、审查、具名代理、记忆、LSP、DAP、结构化编辑、压缩包和 SQLite 读取，以及审批，不占用通用命令名。
 
 此表列出 PiS 按名称处理的集成，不是对每个扩展版本的兼容保证。扩展修改 RPC 接口时，请阅读其发布说明。
 
@@ -110,14 +112,17 @@ PiS 自带一个小的 bridge 扩展，用来补齐 RPC 缺口。
 ~/Library/Application Support/PiS/extensions/pis-bridge-<版本>/index.ts
 ```
 
-它只注册 `pis-*` 名称和两个 bridge 工具名：
+它只注册 `pis-*` 名称和带命名空间的工具：
 
 - `/pis-navigate`：会话树导航。
 - `/pis-plan`：计划模式。
 - `/pis-review`：审查模式。
-- `/pis-goal`：目标模式。
-- `review_complete`、`pis_agent`、`pis_memory_save`、`pis_memory_search`、`pis_memory_forget`、`pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename`、`pis_lsp_diagnostics` 和 `pis_debug`。
-- `pis:plan`、`pis:guard` 和 `pis:review`：状态键。
+- `/pis-goal`：目标模式，含 `budget` 和 `check`。
+- `/pis-prewalk`：第一次编辑后的模型切换。
+- `/pis-loop`、`/pis-ratchet` 和 `/pis-autoresearch`：提示循环。
+- `/pis-handoff` 和 `/pis-shake`：交接检查点和批量内容丢弃。
+- `review_complete`、`pis_agent`、`pis_memory_save`、`pis_memory_search`、`pis_memory_forget`、`pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename`、`pis_lsp_diagnostics`、`pis_debug`、`pis_conflicts`、`pis_notebook`、`pis_ast_edit`、`pis_archive` 和 `pis_sqlite`。
+- `pis:plan`、`pis:guard`、`pis:review`、`pis:prewalk`、`pis:advisor` 和 `pis:loop`：状态键。
 
 它不注册其他扩展常用的通用名称。你安装的扩展不会被它遮蔽。
 

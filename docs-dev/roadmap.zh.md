@@ -6,7 +6,7 @@
 
 ## 范围与方法
 
-比较日期：2026-12-15（PiS 0.0.31）。需求 R-01 到 R-09 已实现，列在下方。R-10 不做。来源：
+比较日期：2026-12-15（PiS 0.0.32）。需求 R-01 到 R-09 和 R-11 到 R-22 已实现，列在下方。R-10 不做。来源：
 
 - omp 文档：<https://omp.sh/docs>，全文见 <https://omp.sh/llms-full.txt>。
 - pi 文档：<https://docs.pi.dev/latest>。
@@ -33,7 +33,7 @@
 
 ## 已完成需求
 
-没有未完成的 P0 需求。本表记录 R-01 到 R-09 的实现方式和限制。
+没有未完成的 P0 或 P1 需求。本表记录 R-01 到 R-09 和 R-11 到 R-22 的实现方式和限制。
 
 | ID | 需求 | 实现与限制 |
 |---|---|---|
@@ -46,23 +46,22 @@
 | R-07 | 记忆 | 一个本地 JSONL 存储，支持会话开始注入、`pis_memory_*` 工具，以及设置中的添加、搜索、置顶、编辑和忘记。没有其他后端和语义索引。`internal/memory`、`internal/bridge/bridge.ts` |
 | R-08 | 语言服务器与调试适配器 | LSP 定义、引用、重命名和诊断，以及 DAP 启动、断点、继续、调用栈、变量和停止的 bridge 工具。服务器和适配器必须已安装；PiS 不内置，也没有代码智能界面。`internal/bridge/lsp.ts`、`internal/bridge/dap.ts` |
 | R-09 | 审批规则 | 按工具的 allow/ask/deny 规则、shell 和路径 glob、精确保存授权、受保护路径，并在提示中写明命中的规则。目录限制使用路径规则；保存的授权精确到工具加命令或路径，不是目录授权。`internal/permissions`、`internal/bridge/bridge.ts` |
+| R-11 | 目标预算与循环 | 目标有 token 预算和 shell 完成检查。`/pis-loop` 按次数、时长或条件重复提示；`/pis-ratchet` 和 `/pis-autoresearch` 增加 gate 和指标循环。`internal/bridge/workflows.ts` |
+| R-12 | Prewalk | 规划轮次之后，在第一次成功编辑后切换模型。目标是角色或模型，默认 `smol`。`internal/bridge/workflows.ts` |
+| R-13 | 顾问 | 审查模型读取最近 20 条消息和可选的 `WATCHDOG.md`。它每轮或代理结束时运行，最多发送两条意见。它不编辑文件。`internal/bridge/workflows.ts` |
+| R-14 | 语音 | 听写和朗读回复使用 Web Speech API。听写键和声音是设置项。支持取决于 webview。`frontend/src/lib/voice.ts` |
+| R-15 | 计划审查 | 计划批准对话框可以编辑计划、添加评论和选择执行模型。评论加入执行提示。`frontend/src/components/PlanReviewDialog.tsx` |
+| R-16 | 结构化编辑 | bridge 工具编辑 notebook 单元格、解决编号冲突块、运行 `ast-grep` 搜索或替换。`pis_archive` 和 `pis_sqlite` 读取压缩包和数据库。`internal/bridge/tools_extra.ts` |
+| R-17 | 读取格式与预览 | 预览显示图片、音频、视频、PDF 文本、Office 文本、压缩包条目、SQLite 表和网页文本。网页预览只允许 HTTP(S) 和公共地址。`internal/files/formats.go` |
+| R-18 | 压缩控制 | 带焦点文本压缩；`/pis-handoff` 保存结构化检查点；`/pis-shake` 不调用模型即丢弃大块输出、图片或思考。阈值和中途检查是设置项。`internal/bridge/workflows.ts` |
+| R-19 | 流规则 | 文本和工具规则发送提醒，或中止运行并发送规则消息。允许一个位于开头的 `(?i)`。`internal/settings`、`internal/bridge/workflows.ts` |
+| R-20 | 会话操作 | 安排提示、归档旧会话、命名配置、打包、解包、脱敏，以及导入 Claude 或 Codex 会话。配置保存独立的 pi agent 目录。`internal/sessions/ops.go`、`internal/app/session_ops.go` |
+| R-21 | 扩展生态 | 在 npm registry 浏览包和技能，通过 pi 安装或移除包，并更新所有包。Pi 配置仍列出已加载资源。`internal/piconf/catalog.go`、`internal/piconf/packages.go` |
+| R-22 | 快捷键 | 在设置中改应用快捷键，输入框支持 Vim 普通和插入模式。快捷键覆盖需要主修饰键。`frontend/src/lib/keybindings.ts`、`frontend/src/lib/vim.ts` |
 
 ## P1 需求
 
-| ID | 功能与描述 | 参照 | 层级 | PiS 现状 |
-|---|---|---|---|---|
-| R-11 | **目标预算与循环。** 给目标加 token 预算和完成检查。按次数、时长或条件重复提示。运行 ratchet 和 autoresearch 循环。 | `omp.sh/docs/goal` | PiS | 每个会话一个目标，无预算。`internal/guard/goal.go` |
-| R-12 | **Prewalk。** 强模型规划并做第一次修改，会话随后切到更便宜的模型。 | `omp.sh/docs/prewalk` | PiS | 无。 |
-| R-13 | **Advisor。** 接入审查模型，读实时运行并写意见。控制发言时机和关注点。 | `omp.sh/docs/advisor` | PiS | 无。 |
-| R-14 | **语音。** 与代理对话，听写提示，播放回复。可选听写键和音色。 | `omp.sh/docs/voice` | PiS | 无。 |
-| R-15 | **计划审查。** 批准前对计划评论和修改。选择执行计划的模型。 | `omp.sh/docs/plan` | PiS | 计划模式保存计划文件，执行前询问；计划在记录中只读。不能评论、修改或选择执行模型。`internal/bridge/bridge.ts`、`frontend/src/app/App.tsx` |
-| R-16 | **结构化编辑。** 按语法形状搜索替换。编辑 notebook 单元格。读取压缩包和数据库。通过编号块解决冲突。 | `omp.sh/docs/editing` | pi | 文本编辑卡片和 diff。 |
-| R-17 | **读取格式与预览。** 读取和预览 PDF、Office、压缩包、图片、视频、SQLite 和网页。 | `omp.sh/docs/files` | both | 只能预览文本。`internal/files` |
-| R-18 | **压缩控制。** 带焦点文本压缩。生成结构化交接检查点。不调模型就丢弃大块输出。设置阈值和中途检查。 | `omp.sh/docs/context` | PiS | Compact 操作、自动压缩开关和上下文拆分面板。没有焦点文本、交接检查点、直接丢弃大块输出、阈值和中途检查。`frontend/src/components/Composer.tsx`、`frontend/src/components/ModelPickerDialog.tsx` |
-| R-19 | **流规则。** 模型跑偏时打断流。规则可看文本或工具调用，提醒或阻断。 | `omp.sh/docs/ttsr` | PiS | 无。 |
-| R-20 | **会话操作。** 定时提示。清理旧会话。命名配置档。跨机器迁移、脱敏、导入其他代理的会话。 | `omp.sh/docs/sessions` | PiS | 搜索、导出 HTML、移到废纸篓。 |
-| R-21 | **扩展生态。** 在应用内浏览和安装插件与技能。列出每个已加载资源及其来源。 | `omp.sh/docs/plugins`、`omp.sh/docs/skills` | PiS | 设置列出 pi 加载的技能、扩展和 pi 包，含路径和来源，可用文本添加路径或包。不能在应用内浏览、安装、更新或移除已安装文件。`frontend/src/components/PiConfigDialog.tsx` |
-| R-22 | **快捷键。** 改快捷键。输入框支持 Vim 键。 | `omp.sh/docs/keybindings` | PiS | 固定原生菜单。 |
+没有未完成的 P1 需求。
 
 ## P2 需求
 
@@ -94,7 +93,7 @@
 
 - 终端界面、Tern 和其他纯终端功能。PiS 是桌面窗口。
 - omp 的 CLI、SDK、RPC 和 ACP。pi 已提供这些接口。PiS 是 pi 的客户端，不是第二个运行时。
-- 保存凭据、保留第二套会话存储。见[决策记录](decisions.zh.md)。
+- 在第二套存储中保存凭据，或保留第二套会话数据库。配置使用 pi 自己的 agent 目录。见[决策记录](decisions.zh.md)。
 - 安装或更新已装的 pi。PiS 只启动它，从不修改它。
 - 密钥脱敏、环境密钥加载、凭据加密和离线模式（R-10）。PiS 把凭据留在 pi。过滤模型流量会重复 pi 的职责。
 

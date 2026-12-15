@@ -52,6 +52,8 @@ import {
   type UpdateStatus,
   type Workspace,
   type Worktree,
+  type CatalogItem,
+  type Schedule,
 } from "../mygo";
 
 /** True when the page is running inside the mygo shell. */
@@ -212,6 +214,45 @@ export const api = {
     if (!insideShell && MOCK) return (await loadMock()).mockTranscript(path);
     return Sessions.readAt(path, leafId);
   },
+  async packSession(path: string): Promise<string> {
+    if (!insideShell) return `${path}.tar.gz`;
+    return Sessions.pack(path);
+  },
+  async unpackSession(workspace: string): Promise<string> {
+    if (!insideShell) return "";
+    return Sessions.unpack(workspace);
+  },
+  async importSession(workspace: string): Promise<string> {
+    if (!insideShell) return "";
+    return Sessions.import(workspace);
+  },
+  async redactSession(path: string): Promise<string> {
+    if (!insideShell) return path.replace(/\.jsonl$/i, ".redacted.jsonl");
+    return Sessions.redact(path);
+  },
+  async collectSessions(workspace: string, olderDays = 30): Promise<string[]> {
+    if (!insideShell) return [];
+    return Sessions.collect(workspace, olderDays);
+  },
+  async schedules(): Promise<Schedule[]> {
+    if (!insideShell) return [];
+    return Sessions.schedules();
+  },
+  async addSchedule(
+    sessionFile: string,
+    workspace: string,
+    message: string,
+    dueAt: string,
+  ): Promise<Schedule> {
+    if (!insideShell) {
+      return { id: "mock", sessionFile, workspace, message, dueAt };
+    }
+    return Sessions.addSchedule(sessionFile, workspace, message, dueAt);
+  },
+  async cancelSchedule(id: string): Promise<void> {
+    if (!insideShell) return;
+    await Sessions.cancelSchedule(id);
+  },
   async getTree(id: string): Promise<unknown> {
     if (!insideShell && MOCK) return (await loadMock()).mockTree();
     return Agent.getTree(id);
@@ -293,8 +334,9 @@ export const api = {
     if (!insideShell) return;
     await Agent.respondUI(sessionId, resp);
   },
-  async compactSession(id: string): Promise<unknown> {
+  async compactSession(id: string, focus?: string): Promise<unknown> {
     if (!insideShell) return null;
+    if (focus?.trim()) return Agent.compactWithFocus(id, focus.trim());
     return Agent.compact(id);
   },
   async getModels(id: string): Promise<Model[]> {
@@ -390,9 +432,21 @@ export const api = {
     if (!insideShell) return;
     await PiConfig.addPackage(source);
   },
-  async piConfigRemovePackage(source: string): Promise<void> {
+  async piConfigCatalog(query: string): Promise<CatalogItem[]> {
+    if (!insideShell) return [];
+    return PiConfig.catalog(query);
+  },
+  async piConfigInstallPackage(source: string): Promise<void> {
     if (!insideShell) return;
-    await PiConfig.removePackage(source);
+    await PiConfig.installPackage(source);
+  },
+  async piConfigUninstallPackage(source: string): Promise<void> {
+    if (!insideShell) return;
+    await PiConfig.uninstallPackage(source);
+  },
+  async piConfigUpdatePackages(): Promise<void> {
+    if (!insideShell) return;
+    await PiConfig.updatePackages();
   },
   async gitStatus(workspace: string): Promise<Status> {
     if (!insideShell && MOCK) return (await loadMock()).mockGitStatus();
@@ -491,9 +545,27 @@ export const api = {
         size: 42,
         truncated: false,
         binary: false,
+        kind: "text",
       };
     }
     return Files.read(workspace, path, 512 * 1024);
+  },
+  async previewFile(workspace: string, path: string): Promise<FileView> {
+    if (!insideShell) return api.readFile(workspace, path);
+    return Files.preview(workspace, path, 512 * 1024);
+  },
+  async fetchURL(url: string): Promise<FileView> {
+    if (!insideShell) {
+      return {
+        path: url,
+        text: `Preview of ${url}`,
+        size: 0,
+        truncated: false,
+        binary: false,
+        kind: "text",
+      };
+    }
+    return Files.fetchURL(url);
   },
   async searchFiles(workspace: string, query: string, limit = 12): Promise<Hit[]> {
     if (!insideShell) {
@@ -514,6 +586,14 @@ export const api = {
   async applyRole(id: string, role: string): Promise<Model> {
     if (!insideShell && MOCK) return (await loadMock()).mockModels()[0]!;
     return Agent.applyRole(id, role);
+  },
+  async profiles(): Promise<string[]> {
+    if (!insideShell) return ["default"];
+    return Desktop.profiles();
+  },
+  async setProfile(name: string): Promise<void> {
+    if (!insideShell) return;
+    await Desktop.setProfile(name);
   },
   async todayUsage(): Promise<UsageToday> {
     if (!insideShell) {

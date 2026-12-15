@@ -83,6 +83,18 @@ Actions:
 
 `debugpy`, `lldb-dap`, and `node` adapters work through an explicit configuration. PiS does not install any adapter.
 
+## Editing and read tools
+
+The bridge also registers tools that help the model change structured files and read archives or databases:
+
+- `pis_conflicts` lists, reads, and resolves numbered merge-conflict blocks in one file.
+- `pis_notebook` lists, reads, edits, and inserts Jupyter notebook cells without editing raw JSON.
+- `pis_ast_edit` searches or replaces code by AST shape with `ast-grep`. It previews by default and writes only when `apply` is true. It needs the `ast-grep` command.
+- `pis_archive` lists zip and tar entries and reads one text member.
+- `pis_sqlite` lists tables, shows the schema, and runs read-only `SELECT` queries.
+
+These tools change workspace files only when the model asks them to. Approvals apply to the same tool calls as other tools.
+
 ## Limits
 
 - The tools need a server or adapter on `PATH`, or an explicit command.

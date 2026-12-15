@@ -2,6 +2,28 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.32 (2026-12-15)
+
+- Add session operations. Schedule a prompt for later, pack a session into a `.tar.gz` archive, unpack a PiS session archive, redact a session copy, import a Claude or Codex session, and archive closed sessions older than 30 days. Unpack and import write a new session file and do not edit the source.
+- Add named profiles. Each profile keeps its own pi agent folder with its own sessions, credentials, and pi settings. New sessions use the active profile; open sessions keep their start profile.
+- Add plan review. Edit the plan, add comments for the implementation, and choose the implementation model before you approve.
+- Add prewalk, advisor, goal budgets and finish checks, prompt loops, and ratchet and autoresearch loops.
+- Add compaction control. Compact with focus text, save a structured handoff checkpoint, and drop bulk tool output, images, or thinking without a model call. Set a threshold and mid-turn checks.
+- Add stream rules for assistant text and tool calls. A rule sends a reminder or stops the run and sends the rule message.
+- Add voice dictation and spoken replies through the browser speech engine, custom keybindings, and Vim prompt mode.
+- Add structural editing tools: notebook cells, numbered conflict blocks, and `ast-grep` search or replace. Add archive and read-only SQLite tools.
+- Add file previews for images, audio, video, PDF text, Office text, archive entries, SQLite tables, and web page text. Web preview allows HTTP(S) public addresses only.
+- Add an extension catalog. Search the npm registry for packages and skills, install or remove packages through pi, and update all packages.
+- Smart approvals now also check a conflict-resolution tool call that changes a file.
+- Prewalk now switches the model after the first edit succeeds, not before the edit runs.
+- A restored goal that was paused now stays paused. Before this, it could restart without your action.
+- Settings from version 7 now migrate cleanly to version 8 and keep default workflow values.
+- A redacted session copy can no longer overwrite the source session file.
+- Keybinding overrides now need a primary modifier and a key. An empty value resets the action to its default.
+- File preview now checks the real path of a symbolic link, so a link inside the project cannot read outside it.
+- Voice dictation now toggles once when you use its shortcut.
+- Settings search finds the new workflow sections, and their controls follow the shared dialog style.
+
 ## 0.0.31 (2026-12-15)
 
 - Stage, unstage, commit, and revert now treat each file name as a literal path. Before this, a name with `[`, `*`, or `?` could select another file.

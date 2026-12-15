@@ -42,6 +42,10 @@ let settings: Settings = {
   ],
   spendCap: 0,
   memory: { enabled: false },
+  prewalk: { enabled: false },
+  advisor: { enabled: false },
+  voice: { enabled: false },
+  compaction: { thresholdTokens: 0, midTurn: false },
 };
 
 /** Clears the saved grants in the browser preview. */

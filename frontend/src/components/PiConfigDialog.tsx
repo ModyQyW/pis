@@ -35,6 +35,7 @@ import type {
   Resource,
   Snapshot as PiConfigSnapshot,
 } from "../mygo";
+import { CatalogBrowser } from "./CatalogBrowser";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 const THINKING_LEVELS = ["", "off", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -301,7 +302,7 @@ export function PiConfigPanel({
     if (!removingPackage) return;
     setBusy(true);
     try {
-      await api.piConfigRemovePackage(removingPackage);
+      await api.piConfigUninstallPackage(removingPackage);
       setRemovingPackage(null);
       await reloadAndConfirm();
       toast.success(t("Package removed"));
@@ -796,6 +797,7 @@ export function PiConfigPanel({
                     iconTip={t("A skill is instructions pi loads on demand.")}
                   />
                 </div>
+                <CatalogBrowser kind="skills" onChanged={reloadAndConfirm} />
               </FormSection>
             ) : null}
 
@@ -883,6 +885,7 @@ export function PiConfigPanel({
                     <p className="mt-2 text-label text-faint">{t("No packages configured.")}</p>
                   )}
                 </div>
+                <CatalogBrowser kind="extensions" onChanged={reloadAndConfirm} />
               </FormSection>
             ) : null}
 
@@ -981,7 +984,7 @@ export function PiConfigPanel({
         open={removingPackage !== null}
         onOpenChange={(next) => !next && setRemovingPackage(null)}
         title={t("Remove package")}
-        message={t("Remove {source} from pi's package list? Installed files stay on disk.", {
+        message={t("Remove {source} and its installed files with pi?", {
           source: removingPackage ?? "",
         })}
         confirmLabel={t("Remove")}

@@ -1,12 +1,16 @@
 import * as DropdownMenu from "@/components/ui/menu-compat";
 import {
   CircleEllipsis,
-  Minimize2,
+  Clock,
   Download,
+  Eraser,
+  FileUp,
   FolderOpen,
   GitBranch,
   ListTree,
+  Minimize2,
   Pencil,
+  Scissors,
   Trash2,
 } from "lucide-react";
 
@@ -17,6 +21,12 @@ export function SessionActions({
   onClone,
   onTree,
   onCompact,
+  onCompactFocus,
+  onHandoff,
+  onShake,
+  onSchedule,
+  onPack,
+  onRedact,
   onExport,
   onReveal,
   onClose,
@@ -26,6 +36,12 @@ export function SessionActions({
   onClone: () => void;
   onTree: () => void;
   onCompact: () => void;
+  onCompactFocus: () => void;
+  onHandoff: () => void;
+  onShake: () => void;
+  onSchedule: () => void;
+  onPack: () => void;
+  onRedact: () => void;
   onExport: () => void;
   onReveal: () => void;
   onClose: () => void;
@@ -60,7 +76,25 @@ export function SessionActions({
           <Item icon={Minimize2} onSelect={onCompact}>
             {t("Compact context")}
           </Item>
+          <Item icon={Scissors} onSelect={onCompactFocus}>
+            {t("Compact with focus…")}
+          </Item>
+          <Item icon={Eraser} onSelect={onHandoff}>
+            {t("Handoff checkpoint…")}
+          </Item>
+          <Item icon={FileUp} onSelect={onShake}>
+            {t("Drop bulk output…")}
+          </Item>
           <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          <Item icon={Clock} onSelect={onSchedule}>
+            {t("Schedule prompt…")}
+          </Item>
+          <Item icon={Download} onSelect={onPack}>
+            {t("Pack session…")}
+          </Item>
+          <Item icon={Download} onSelect={onRedact}>
+            {t("Redact session copy")}
+          </Item>
           <Item icon={Download} onSelect={onExport}>
             {t("Export as HTML…")}
           </Item>

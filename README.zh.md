@@ -11,13 +11,13 @@ PiS 是基于 [mygo](https://mygo.run)、以 [pi](https://pi.dev) 为引擎的�
 
 ![PiS 空状态](docs-user/public/images/empty.png)
 
-PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 RPC 运行 pi。PiS 自带 pi 的独立包，所以新安装无需单独配置 pi 即可开始会话；模型、凭据、会话、技能、提示模板、包和扩展仍由 pi 保存。已装的兼容 pi 优先启动；内置副本作为后备。PiS 不保留第二份配置，也不安装第二套 agent runtime。只有你在应用中保存更改后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。
+PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 RPC 运行 pi。PiS 自带 pi 的独立包，所以新安装无需单独配置 pi 即可开始会话；模型、凭据、会话、技能、提示模板、包和扩展仍由 pi 保存。已装的兼容 pi 优先启动；内置副本作为后备。PiS 不安装第二套 agent runtime，默认也不保留第二份配置。可选的命名配置保存独立的 pi agent 目录。只有你在应用中保存更改后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`；只有你解包或导入会话时，PiS 才写新的会话文件。
 
-## 状态（2026-12-14）
+## 状态（2026-12-15）
 
-V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索和桌面外壳均可用。
+V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作和桌面外壳均可用。
 
-当前公开版本是 **[0.0.31](https://github.com/ModyQyW/pis/releases/tag/v0.0.31)**。更新 feed 指向 `0.0.31`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.32](https://github.com/ModyQyW/pis/releases/tag/v0.0.32)**。更新 feed 指向 `0.0.32`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 
@@ -31,7 +31,10 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 - **项目信任**：加载项目级 pi 资源前显示明确对话框。pi 自己的信任存储只读，不写入。
 - **审批**：可选 Smart / Ask all / Allow all 策略，支持一次、会话内和已保存的授权，以及按工具的 allow/ask/deny 规则，不自动拒绝。检测到 `cc-safety-net`、`pi-permission-system` 等审批 guard 时，PiS 的内置 guard 默认关闭，除非在设置中启用。`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox` 这类沙箱单独识别：它们限制访问范围，但不做审批，因此内置审批保持开启。
 - **计划模式**：只读探索和计划。常见修改类工具和 shell 命令会被阻止。它是工作流保护，不是沙箱。
-- **目标**：每个会话一个持续目标，保留在系统上下文中并显示在输入区上方。设置可选择内置目标、检测到的 `pi-goal-x` 或 `pi-codex-goal` 包，或关闭。两个包不能同时运行。
+- **目标**：每个会话一个持续目标，保留在系统上下文中并显示在输入区上方。设置可选择内置目标、检测到的 `pi-goal-x` 或 `pi-codex-goal` 包，或关闭。两个包不能同时运行。内置目标可以有 token 预算、shell 完成检查、提示循环、ratchet 和 autoresearch 循环。
+- **工作流**：Prewalk 模型切换、顾问审查、流规则、压缩阈值和中途检查、带焦点压缩、交接检查点、批量内容丢弃、带评论和执行模型选择的计划审查、语音听写和朗读、自定义快捷键，以及输入框 Vim 模式。
+- **会话操作和配置**：安排提示、打包、解包、脱敏、导入 Claude 或 Codex 会话、归档旧会话，以及保存独立 pi agent 目录的命名配置。
+- **读取格式和编辑工具**：预览图片、音频、视频、PDF 文本、Office 文本、压缩包条目、SQLite 表和公共网页。bridge 增加 notebook 单元格编辑、冲突解决、AST 编辑、压缩包读取和只读 SQLite 查询工具。
 - **更改与文件**：Git 分支和状态、逐文件统一 diff、复制 patch、文件和 hunk 暂存、hunk 丢弃、逐文件还原到 HEAD 并确认、提交暂存文件或用临时索引只提交选中文件、显示文件、文件列表和只读预览。
 - **审查**：审查工作区、某次提交、某个分支以来的更改或 PR/MR 差异，审查时不改文件。问题带文件和行号，结束时给出结论。
 - **源代码管理**：通过已登录的 `gh` 或 `glab` CLI 读取拉取/合并请求和议题，显示检查，检出 PR 分支，新建和编辑 PR，并启动审查。PiS 不保存 token。
@@ -40,6 +43,7 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 - **记忆**：可选本地笔记在会话开始时注入；可以在设置或提示中添加、搜索、置顶和忘记。
 - **代码智能**：安装对应服务器或适配器后，提供 LSP 定义、引用、重命名、诊断，以及一个 DAP 调试工具。
 - **电脑和浏览器控制**：检测 `@amaster.ai/pi-computer-use`、`@nredd/pi-computer-use`、`@amaster.ai/pi-browser-use`、`pi-browser-use` 和 `pi-browser-use-lite`。设置列出每个包并提供文档链接。Smart 审批在改变屏幕或浏览器的调用前询问；计划模式阻止这类调用，保持只读调用可用。
+- **扩展目录**：在 npm registry 搜索 pi 包和技能，通过 pi 安装或移除包，并更新所有包。
 - **pi 配置**：查看 pi 加载的默认值、自定义提供商和模型、技能、扩展、包和 MCP 服务器，并在配置变化时确认。可以修改启动默认值、兼容提供商及其模型、技能和扩展路径、包来源。设置提供分区列表和搜索；提供商和模型字段可搜索，模型弹窗按提供商过滤。只有你保存时，写入才进入 pi 自己的文件；已保存的 API 密钥不会读回。
 - **MCP 与工作树**：管理用户级和项目级 MCP 条目（添加、启用、删除；高级字段留在 `mcp.json`），以及列出、创建、打开和移除 Git 工作树。移除有未提交文件的工作树会被拒绝；强制移除需要第二次确认。
 - **会话搜索和计划**：命令面板全文搜索会话分支；Plan 标签读取 pi 的 todo 状态，具名代理运行显示在 Agents 对话框中；`ask_user_question` 显示为内联卡片，并标出已选答案。

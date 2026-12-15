@@ -20,6 +20,27 @@ The setting is in Settings > Text and input. The composer shows the current key 
 
 While pi runs, Enter adds the message to the current run. The hint shows "Enter queues · Esc stops".
 
+## Vim prompt mode
+
+Turn on Vim keys in the prompt in Settings → Keybindings to use Vim modes in the composer.
+
+- Press `Esc` to enter normal mode. The composer shows Normal.
+- Press `i` to return to insert mode.
+- Normal mode supports `h`, `j`, `k`, `l`, arrows, `0`, `$`, `w`, `b`, `x`, `D`, `dd`, `i`, `a`, `I`, `A`, `o`, and `O`.
+
+Esc in normal mode stays in the composer and does not stop the run.
+
+## Dictation and spoken replies
+
+Turn on Voice in Settings to use the browser speech engine. Support depends on the webview.
+
+- Click the microphone button, or press the dictation shortcut, to start dictation.
+- Speak the prompt. The recognized text replaces the draft.
+- Click the button again to stop dictation.
+- When Spell replies is on, PiS reads each finished assistant reply aloud.
+
+See [Settings](/guide/settings).
+
 ## Stop a run
 
 A running session shows a square stop button.
@@ -112,6 +133,14 @@ The bottom right of the composer shows the context usage percentage. Click it to
 
 After compaction, the transcript shows a summary. Old messages stay on disk. pi uses the summary for the older context.
 
+The session actions menu also has:
+
+- Compact with focus…: enter instructions about what to keep, then compact.
+- Handoff checkpoint…: compact into a structured handoff checkpoint and save it under the PiS data folder `handoffs/`.
+- Drop bulk output…: drop large tool output, images, or thinking blocks from the active context without a model call. The last four messages stay unchanged.
+
+Settings → Compaction sets a token threshold and mid-turn checks.
+
 ## Plan toggle
 
 The Plan button below the composer switches plan mode.
@@ -138,6 +167,20 @@ The Goal button sets one objective for the session.
 - With Off, the button is not shown.
 
 Open the button to read the objective, replace it, or clear it.
+
+For the built-in goal, you can type these commands in the composer:
+
+- `/pis-goal budget <tokens|off>` sets a token budget. At the budget, pi sends a wrap-up turn.
+- `/pis-goal check <command|off>` sets a shell finish check. When the check exits 0 at the end of a run, the goal completes.
+- `/pis-loop [--count N] [--for 1h] [--until <cmd>] [--while <cmd>] <prompt>` repeats a prompt. `/pis-loop off` stops it.
+- `/pis-ratchet <gate command> [prompt]` repeats until the gate exits 0.
+- `/pis-autoresearch <benchmark command> [prompt]` repeats while the numeric benchmark result improves.
+
+## Prewalk and advisor
+
+Prewalk switches to a cheaper model after the first successful edit. Start with the Prewalk setting or `/pis-prewalk`; stop with `/pis-prewalk off`.
+
+An advisor can review the run and add short notes in the transcript. Turn it on in Settings → Advisor.
 
 ## Send button
 

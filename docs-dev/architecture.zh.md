@@ -27,8 +27,8 @@ flowchart LR
 | `internal/agents` | 具名代理定义和运行记录 |
 | `internal/app` | 项目、设置、信任、通知、会话服务、本地回环代理端点 |
 | `internal/auth` | `pi auth login` 的 pty 终端 |
-| `internal/bridge` | 内置 pi 扩展：审批、规则、计划模式、目标、审查、代理、记忆、LSP/DAP 工具 |
-| `internal/files` | 文件列表、搜索、只读预览 |
+| `internal/bridge` | 内置 pi 扩展：审批、规则、计划模式、目标、预算、循环、Prewalk、顾问、流规则、压缩、审查、代理、记忆、LSP/DAP、编辑、压缩包和 SQLite 工具 |
+| `internal/files` | 文件列表、搜索，以及文本、媒体、PDF、Office、压缩包、SQLite 和网页的只读预览 |
 | `internal/forge` | 通过已登录的 `gh` 或 `glab` CLI 读取和执行 PR/MR 与 issue 操作 |
 | `internal/gitx` | Git 状态、diff、暂存、提交、还原、工作树、审查差异 |
 | `internal/guard` | 检测审批、计划、目标和界面控制包 |
@@ -36,10 +36,10 @@ flowchart LR
 | `internal/mcp` | `mcp.json` 读取和原子写入 |
 | `internal/memory` | 本地追加式 JSONL 记忆日志 |
 | `internal/permissions` | 权限规则解析和已保存授权 |
-| `internal/piconf` | pi 设置、模型、提供商、技能、扩展和包的读取与原子写入 |
+| `internal/piconf` | pi 设置、模型、提供商、技能、扩展、包的读取与原子写入，npm 包目录和 pi 包命令 |
 | `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
 | `internal/sandbox` | pi 进程的 macOS seatbelt 写入边界 |
-| `internal/sessions` | 会话 JSONL 读取、摘要、搜索 |
+| `internal/sessions` | 会话 JSONL 读取、摘要、搜索、打包、解包、脱敏、导入和收集 |
 | `internal/settings` | 应用设置和 schema 迁移 |
 | `internal/shellpath` | 登录 shell 的 `PATH` |
 | `internal/trust` | 项目信任资源和 pi 信任记录读取 |
@@ -203,11 +203,16 @@ PiS 拥有：
 
 - `settings.json`、`window-state.json`、本地草稿和最后会话键。
 - 内置 bridge 扩展及其生成的版本目录。
-- 代理定义和运行、记忆日志、用量账本和已保存权限授权。
+- 代理定义和运行、记忆日志、用量账本、已保存权限授权、会话计划和会话归档目录。
+- 命名配置目录 `<data>/profiles/<name>/`。每个目录是一个 pi agent 目录：pi 在其中保存会话、凭据和设置。
 
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。
 
-PiS 不写 pi 的 `trust.json`、`auth.json` 或会话内容。自定义提供商密钥写入 `models.json`；`PiConfig.Inspect` 只报告是否已保存密钥。
+PiS 读取会话文件用于显示、搜索和预览。用户执行会话操作时，PiS 可以在会话目录中写入新文件：`Unpack` 安装打包的归档，`Import` 转换 Claude 或 Codex 会话，`Redact` 写入脱敏副本，`Pack` 写入归档。源会话保持不变。`Collect` 把超过 30 天的已关闭会话移到 `<data>/sessions-archive/`，但保留最新的五个会话和打开中的会话。`SessionsService` 要求解包和导入使用已知工作区，并检查目标位于会话目录内。
+
+命名配置在启动和用户切换时把 `PI_CODING_AGENT_DIR` 设为其目录。默认配置使用 pi 的普通 agent 目录。打开中的会话保持启动时的配置。
+
+PiS 不写 pi 的 `trust.json` 或 `auth.json`。自定义提供商密钥写入 `models.json`；`PiConfig.Inspect` 只报告是否已保存密钥。`Package` 只在明确用户操作后运行 `pi install`、`pi remove` 和 `pi update`。
 
 ## pi 可执行文件
 
@@ -254,7 +259,9 @@ PiS 把决定和已确认资源集合的指纹一起保存。当前集合不同�
 - `permissions.rules` 中的规则按 deny、ask、allow 顺序先匹配。Smart 检查破坏性 shell、敏感和受保护读取、工作区外路径、解释器代码和修改类工具。没有 UI 时拒绝调用。
 - 会话授权保存在内存中。总是允许通过 `PIS_GRANTS_FILE` 把精确授权追加到 `permission-grants.jsonl`。
 - 计划模式保留只读工具，把 `write`、`edit` 和 `multi_edit` 限制到 `PIS_PLAN_FILE`，按只读白名单检查 shell 命令，并把状态保存在 `pis-plan` 条目中。
-- 目标状态保存在 `pis-goal` 条目中。审批、计划、目标和界面控制包的检测在 `internal/guard`。
+- 目标状态保存在 `pis-goal` 条目中。目标可以有 token 预算和 shell 完成检查。bridge 从助手消息记录用量，在预算用完时发送总结轮次，并在代理结算时运行完成检查。
+- 流规则检查助手文本和工具调用。规则可以发送提醒，也可以中止运行并发送规则消息作为后续输入。bridge 支持一个位于开头的 `(?i)` 标志，用于忽略大小写。
+- bridge 还运行提示循环、Prewalk 模型切换、顾问审查、压缩阈值、交接检查点和批量内容省略。审批、计划、目标和界面控制包的检测在 `internal/guard`。
 
 计划模式是规则保护，不是安全边界：已批准的脚本或未知扩展工具仍可能修改文件。ADR-009、ADR-010 和 ADR-025 记录了这个边界。每种检查的细节见[功能实现](features.zh.md#审批计划模式目标和界面控制)。
 

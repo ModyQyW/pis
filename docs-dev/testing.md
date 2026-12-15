@@ -23,9 +23,9 @@ go test ./internal/...
 
 | Layer | Command | Coverage |
 |---|---|---|
-| Frontend unit | `bun run test` | Chat store, transcript, diff, review parsing, i18n, questions, todos, subagents, focus rings, session selection |
-| bridge | `bun run test:bridge` | Approval policies, rules and grants, plan mode, paths, goals, surfaces, review, memory, agent tool, LSP, DAP |
-| Go unit | `go test ./internal/...` | Services, settings, sessions, Git, forge, guard, permissions, sandbox, memory, agents, auth, process |
+| Frontend unit | `bun run test` | Chat store, transcript, diff, review parsing, i18n, questions, todos, subagents, focus rings, session selection, keybindings, Vim |
+| bridge | `bun run test:bridge` | Approval policies, rules and grants, plan mode, paths, goals, surfaces, review, memory, agent tool, LSP, DAP, workflows, structural editing, archives, SQLite |
+| Go unit | `go test ./internal/...` | Services, settings, session operations, profiles, Git, forge, guard, permissions, sandbox, memory, agents, auth, process, file formats, package catalog |
 | Real pi | `PIS_INTEGRATION=1 ...` | RPC start, bridge load, state, session reads |
 | Manual QA | `bun run dev` | Interface, tools, approvals, layout, and cross-platform behavior |
 
@@ -34,7 +34,7 @@ go test ./internal/...
 1. `gofmt` check on tracked Go files.
 2. Go build, vet, and test, excluding packages in `node_modules`.
 3. Vite+ format, lint, and type checks (`bun run check:web`).
-4. `bun run test:bridge`, which runs `internal/bridge/bridge.test.ts`, `lsp.test.ts`, and `dap.test.ts`.
+4. `bun run test:bridge`, which runs all test files under `internal/bridge`.
 5. Frontend Vitest.
 6. Production frontend build.
 7. User documentation build.
@@ -53,6 +53,7 @@ The config is `frontend/vitest.config.ts`. The environment is jsdom. Tests are i
 - `lib/subagents.test.ts`: subagent call and result pairing.
 - `lib/session-selection.test.ts`: pruning bulk-delete selection.
 - `lib/focus-ring.test.ts`: no `outline-none` with focus-visible outline classes in `.tsx`.
+- `lib/keybindings.test.ts` and `lib/vim.test.ts`: shortcut matching and Vim prompt mode.
 
 Test at the behavior boundary, mock IPC, and cover failure and data-loss paths. There is no component DOM test framework; check interaction-heavy UI in a browser by hand.
 
@@ -63,7 +64,9 @@ Test at the behavior boundary, mock IPC, and cover failure and data-loss paths. 
 - Destructive shell, sensitive and protected reads, outside-workspace paths, inline interpreter code, script files, command substitution, destructive `find`/`fd`, and redirects.
 - Rules and grants: deny > ask > allow, shell and path matches, case-insensitive matching, saved grants.
 - Plan mode: allowed read-only shell, blocked mutations, writable plan file, plan completion.
-- Goal state, computer and browser surface tools, review mode, memory tools, and the `pis_agent` tool.
+- Goal state, goal budget and finish check, loops, prewalk, advisor, stream rules, compaction, and handoff.
+- Computer and browser surface tools, review mode, memory tools, and the `pis_agent` tool.
+- Structural editing tools: conflict blocks, notebook cells, AST edit, archive members, and read-only SQLite.
 
 `internal/bridge/lsp.test.ts` and `dap.test.ts` use fake language servers and debug adapters. `bun run test:bridge` runs them with the main bridge tests.
 
@@ -77,10 +80,10 @@ Coverage by package:
 
 - `agent`: delta coalescing, record limits, stderr drain, spend cap per run, session reuse by file, roles, usage ledger.
 - `agents`: definition store and validation, handler token check, run settlement and process close.
-- `app`: project path normalization, recent deduplication, trust storage, preferences validation, rule and grant handling, external URL schemes, discovery retry, guard policy.
+- `app`: project path normalization, recent deduplication, trust storage, preferences validation, rule and grant handling, external URL schemes, discovery retry, guard policy, session operations, schedules, and profiles.
 - `auth`: pty input, output, UTF-8 handling, and exit.
 - `bridge`: versioned extension files and source checks.
-- `files`: file ranking, symlink boundaries, FIFO rejection.
+- `files`: file ranking, symlink boundaries, FIFO rejection, media, PDF, Office, archive, SQLite, and web preview.
 - `forge`: fake `gh` and `glab` executables for detect, list, view, checks, diff, checkout, create, update, and errors.
 - `gitx`: status, rename stats, diff, revert, literal pathspecs, worktree lifecycle, staging, hunk patches, review targets, temporary-index commit.
 - `guard`: approval, plan, goal, and surface package detection.
@@ -88,11 +91,11 @@ Coverage by package:
 - `mcp`: merge, override, add, enable, remove, unknown field preservation, duplicate name rejection.
 - `memory`: append, update, forget, pin, search, malformed lines, torn tail, concurrent appends.
 - `permissions`: rule parsing, limits, grants file.
-- `piconf`: reads, key redaction, atomic writes, unknown field preservation, skill discovery, corrupt-file write refusal.
+- `piconf`: reads, key redaction, atomic writes, unknown field preservation, skill discovery, corrupt-file write refusal, npm catalog search, and pi package command arguments.
 - `piinfo`: version parsing, supported range, discovery order.
 - `sandbox`: profile rules and a real `/bin/sh` write inside and outside the project.
-- `sessions`: active branch, nested subagent exclusion, newest-window search, summary cache refresh.
-- `settings`: defaults, damaged file backup, migration, validation, roles, presets, spend, trust clearing on schema version 7.
+- `sessions`: active branch, nested subagent exclusion, newest-window search, summary cache refresh, pack, unpack, redact, import, and collect.
+- `settings`: defaults, damaged file backup, migration, validation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, stream rule validation, and keybinding validation.
 - `shellpath`: login shell PATH lookup.
 - `trust`: resource detection, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.
 
@@ -139,6 +142,9 @@ Use real pi and a disposable project. Check:
 - Source control: list PRs/MRs and issues, details, checks, checkout, create and edit.
 - Settings: all sections search and open; comboboxes filter; Appearance and Notifications are separate; pi, models, skills, extensions, packages, and MCP write after user action and hide stored keys.
 - Settings → Plan mode, Goal, Approvals, Sandbox, Computer control, and Browser control list sources with badges, documentation links, and disabled uninstalled rows. Sandbox asks before it turns on and a new chat runs under `sandbox-exec`.
+- Settings → Prewalk, Advisor, Voice, Compaction, Stream rules, Keybindings, and Profiles save and reload. Invalid stream patterns and keybindings show an error. Vim mode works in the composer. Dictation and spoken replies work when the webview supports the Web Speech API.
+- Plan review: edit the plan, add comments, choose an implementation model, and start. Session actions: schedule a prompt, pack, redact, import, and archive old sessions. Profiles: switch the active profile and start a new session.
+- Files: preview PDF, Office, archive, SQLite, image, video, and web page. Structural tools: notebook edit, conflict resolution, AST preview and apply, archive read, SQLite query.
 - Agents: define, start in parallel, watch output, steer, stop. Memory: add, search, pin, edit, forget. Models and roles, and Usage and spend pages behave as labeled.
 - Worktrees: create, open, remove, dirty-removal confirmation.
 - Sidebar tree, search, project actions, bulk delete to Trash, and keyboard focus.
@@ -163,6 +169,12 @@ Browser mode uses mock data. It does not replace a real pi test.
 ## Release verification
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
+
+### 0.0.32 (2026-12-15)
+
+- `bun run check`: pass. Go format, build, vet, and tests; Vite+ 114 files; bridge 89 tests in 5 files; Vitest 53 tests in 12 files; frontend and docs builds (38 pages).
+- New tests cover session pack, unpack, redact, import, collect, schedules, profiles, v8 settings migration, stream rule and keybinding validation, stream tool search-only behavior, workflow features, structural editing tools, file preview formats, and package catalog search.
+- Update from 0.0.31, Windows/Linux runtime QA, and packaged desktop QA: skipped. No installed previous version or test machines.
 
 ### 0.0.31 (2026-12-15)
 

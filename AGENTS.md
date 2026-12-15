@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PiS is a desktop shell for [pi](https://pi.dev): a Go app built on [mygo](https://mygo.run) hosts a React UI and runs `pi` over JSONL RPC. PiS prefers a compatible installed pi and ships pi's standalone package as a fallback. It stores no credentials and keeps no second session or configuration store.
+PiS is a desktop shell for [pi](https://pi.dev): a Go app built on [mygo](https://mygo.run) hosts a React UI and runs `pi` over JSONL RPC. PiS prefers a compatible installed pi and ships pi's standalone package as a fallback. By default, it stores no credentials and keeps no second session or configuration store. A named profile keeps its own pi agent folder under PiS data when you create it.
 
 This file is the agent entry point. The engineering record is in [`docs-dev/`](docs-dev/): [architecture](docs-dev/architecture.md), [development](docs-dev/development.md), [testing](docs-dev/testing.md), [UX](docs-dev/ux.md), [design system](docs-dev/design-system.md), and [release](docs-dev/release.md). The user guide is [`docs-user/`](docs-user/). Format: <https://agents.md/>.
 
@@ -41,8 +41,10 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 
 - `main.go` binds services with `mygo.BindAs`; `frontend/src/mygo.ts` mirrors that surface. Every exported Go method is callable by the renderer, so keep the IPC surface small and validate inputs at the boundary.
 - The bundled pi lives in the app's resource directory as `pi/`. Its executable and runtime files are unmodified; the build removes upstream documentation files. `internal/piinfo` prefers a compatible installed pi and uses the bundled copy as the fallback. An explicit path in Settings wins, and `Use built-in` forces the bundled copy.
-- `internal/agent` starts one `pi --mode rpc` child per open session. `internal/bridge` is a bundled pi extension for session tree, plan mode, goals, and approvals.
-- PiS reads pi session JSONL. It writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app, atomically and while preserving unknown fields. It never writes pi `trust.json`, `auth.json`, or session content. Do not add credential storage or logging; a custom provider key goes to pi's `models.json` and is never returned to the page or logs.
+- `internal/agent` starts one `pi --mode rpc` child per open session. `internal/bridge` is a bundled pi extension for session tree, plan mode, goals, budgets, loops, prewalk, advisor, stream rules, compaction checks, approvals, review, agents, memory, code intelligence, structural editing, and archive/database reads.
+- PiS reads pi session JSONL. It writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app, atomically and while preserving unknown fields. It never writes pi `trust.json` or `auth.json`. With an explicit user session action, it writes new session files in the session directory: an unpacked archive, an imported session, a redacted copy, or a packed archive. `Collect` moves old closed sessions to the PiS session archive folder. A source session file stays unchanged, except for Trash deletion or an archive move. Do not add credential storage or logging; a custom provider key goes to pi's `models.json` and is never returned to the page or logs.
+- A named profile sets `PI_CODING_AGENT_DIR` to `<data>/profiles/<name>/`; the default profile uses pi's normal agent folder. PiS applies the profile at launch and when the user switches it. New sessions use the active profile; open sessions keep their start profile. `settings.Profile` must pass `ValidProfileName`.
+- `internal/piconf` searches the npm registry for pi packages after an explicit search, and runs `pi install`, `pi remove`, and `pi update` only after an explicit user action. The installer output comes from pi; PiS does not change installed files.
 - pi must be `>= 1.6 < 2`; the app checks this and shows a warning otherwise.
 - Project trust gates project-local pi resources. PiS stores its own trust decision and never writes pi's trust file.
 - Smart approvals and plan mode are guardrails, not a sandbox; do not describe them as one.
@@ -62,8 +64,9 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 
 ## Settings
 
-- `internal/settings/settings.go` owns the schema (`Version`) and migration in `merge`.
+- `internal/settings/settings.go` owns the schema (`Version` 8) and migration in `merge`. Version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles.
 - Adding a setting: add the field and default, bump `Version` when older files cannot have it, migrate older versions in `merge`, and add a test. Optional preference fields in `internal/app/service.go` are pointers so "unset" stays distinct.
+- Stream rule patterns must compile as Go `regexp` and as a JavaScript `RegExp` subset. `ValidateStreamRules` accepts one leading `(?i)` and rejects Go-only syntax. Keybinding overrides need a primary modifier and a key; an empty combo resets the action to its default.
 - Keep palette ids in `settings.Palette.Valid()` and `frontend/src/lib/types.ts` (`PALETTES`/`paletteOf`). `frontend/src/mygo.ts` intentionally types them as `string`.
 
 ## Documentation

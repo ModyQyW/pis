@@ -59,7 +59,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 `SettingsDialog.tsx` 包含分区表、搜索、通用分区和 Pi 配置分区。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。搜索匹配当前语言的分区标题和关键词，并打开第一个结果。设置使用 Base UI 的 `Select`、`Combobox` 和 `Checkbox`，不使用浏览器原生控件。
 
-`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。当前 schema 版本是 `settings.Version`（7）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定。`SetPreferences` 校验范围、规则文本、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
+`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。当前 schema 版本是 `settings.Version`（8）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入 Prewalk、顾问、语音、压缩、流规则、快捷键、Vim 模式和配置。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
 
 设置 → pi 可执行文件显示版本和来源。自动查找依次尝试设置、`PIS_PI`、`PATH` 中兼容的 `pi`、常见位置和内置副本。`Use built-in` 保存 `piBundled`，把内置副本放到 `PATH` 之前。`Use path` 固定一个绝对路径；之后 PiS 显示该路径的错误，不自动切换。
 
@@ -149,7 +149,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 角色、预设和费用
 
-`settings.Version` 7 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关），以及已信任项目的 `trustResources` 指纹。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
+`settings.Version` 8 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的已信任项目 `trustResources` 指纹，以及版本 8 的工作流字段。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
 
 `Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。其他角色只保存，不路由。
 
@@ -225,6 +225,56 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 `CommandPalette` 防抖 180 ms，并合并命令操作和会话结果。输入时立即清除旧结果，搜索未完成时 Enter 忽略会话结果。
 
 测试：`internal/sessions/sessions_test.go`。
+
+## 会话操作和配置
+
+`internal/sessions/ops.go` 和 `internal/app/session_ops.go` 增加会话操作：
+
+- `Schedules` 读写 `<data>/schedules.json`。`AddSchedule` 保存提示、会话文件、工作区和本地时间格式 `YYYY-MM-DDTHH:MM` 的到期时间。调度器每 15 秒检查一次，在会话打开且空闲时发送提示。
+- `Pack` 写 tar.gz 归档，包含会话 JSONL 和文件头。`Unpack` 读取归档，并在会话目录中用新 UUID 写新会话文件。`Redact` 写副本，把已知密钥形状和敏感 JSON 键替换为 `[REDACTED]`。`Import` 读取 Claude 或 Codex 会话文件，并把消息转换为新的 pi 会话。
+- `Collect` 把超过 30 天的已关闭会话移到 `<data>/sessions-archive/`，但保留工作区最新的五个会话和打开中的会话。
+- `SessionsService` 要求解包和导入使用已知工作区，并检查目标位于会话目录内。
+- `Profiles` 列出默认配置和 `<data>/profiles/` 下的配置目录。`SetProfile` 校验名称，必要时创建目录，保存设置，并为新 pi 进程设置 `PI_CODING_AGENT_DIR`。
+
+测试：`internal/sessions/ops_test.go`、`internal/app/session_ops_test.go`。
+
+## 工作流功能
+
+`internal/bridge/workflows.ts` 在 pi 内注册命令和钩子：
+
+- 目标预算和检查：`/pis-goal budget <tokens|off>` 和 `/pis-goal check <command|off>`。bridge 把助手消息的用量加入 `pis-goal` 条目，在预算用完时发送总结轮次，在代理结算时运行检查。带检查的目标会继续轮次直到检查通过；没有检查或预算的目标只作为提示指导。
+- 循环：`/pis-loop` 按 `--count`、`--for` 时长、`--until` 或 `--while` 重复提示；`/pis-ratchet <gate> [prompt]` 重复直到 gate 退出码为 0，四次失败后停止；`/pis-autoresearch <benchmark> [prompt]` 在数值指标改善时重复，两次停滞之后停止。`/pis-loop off` 停止循环。
+- Prewalk：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。
+- 顾问：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条消息和 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。
+- 压缩：`/pis-compact`（带焦点文本）和 `/pis-shake [elide|images|thinking]` 在不调用模型的情况下，从当前上下文丢弃大量工具输出、图片块或思考块。`/pis-handoff [focus]` 生成结构化检查点并压缩，把摘要保存到 `<planDir>/handoffs/`。`compaction` 设置设置 token 阈值和中途检查。
+- 流规则：`streamRules` 设置保存文本或工具规则。规则发送提醒，或中止运行并把规则消息作为下一条用户消息发送。bridge 支持一个位于开头的 `(?i)` 标志。
+
+测试：`internal/bridge/workflows.test.ts`、`internal/bridge/bridge.test.ts`。
+
+## 结构化编辑和读取格式
+
+`internal/bridge/tools_extra.ts` 注册：
+
+- `pis_conflicts`：列出、读取和解决编号的合并冲突块。
+- `pis_notebook`：列出、读取、编辑和插入 Jupyter notebook 单元格。
+- `pis_ast_edit`：用 `ast-grep` 按语法形状搜索或替换代码。默认只预览；`apply: true` 才写入。
+- `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。
+- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。
+
+`internal/files/formats.go` 把 `Preview` 扩展到文本以外：
+
+- 图片、音频和视频返回最多 25 MB 的 data URL。
+- Office 文件读取 docx、xlsx 和 pptx 中的文本。
+- PDF 预览在 `pdftotext` 可用时使用它；没有文本层的 PDF 会提示可能为扫描件。
+- 压缩包列出条目；`archive.zip!member` 读取一个成员为文本。
+- SQLite 以只读方式打开，并列出表和样例行。
+- `FetchURL` 读取 HTTP(S) 页面，只在 DNS 解析后访问公共地址，去掉标记，并返回文本和标题。
+
+测试：`internal/bridge/tools_extra.test.ts`、`internal/files/formats_test.go`。
+
+## 扩展目录
+
+`internal/piconf/catalog.go` 在用户查询后搜索 npm registry 中的 pi 包，返回名称、版本、描述、来源和安装状态。`Packages` 在明确用户操作后以固定超时运行 `pi install`、`pi remove` 和 `pi update`。设置 → 包和技能中的 `CatalogBrowser` 使用两种目录。测试：`internal/piconf/catalog_test.go`、`internal/piconf/packages_test.go`。
 
 ## 更新和发布
 

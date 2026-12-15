@@ -1,6 +1,9 @@
 import {
   AlertCircle,
+  Clock,
   Copy,
+  Eraser,
+  FileUp,
   FolderOpen,
   FolderGit2,
   GitBranch,
@@ -13,6 +16,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Scissors,
   Server,
   Settings2,
   ShieldAlert,
@@ -32,26 +36,33 @@ import { Toaster, toast } from "../lib/toast";
 
 import { BrandMark } from "../components/BrandMark";
 import { CommandPalette, type PaletteAction } from "../components/CommandPalette";
+import { CompactDialog, type CompactMode } from "../components/CompactDialog";
 import { Composer } from "../components/Composer";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { DialogDock } from "../components/DialogDock";
 import { EmptyState } from "../components/EmptyState";
 import { ExtensionStatusRail } from "../components/ExtensionStatusRail";
+import { FilePreviewDialog } from "../components/FilePreviewDialog";
 import { MCPDialog } from "../components/MCPDialog";
 import { ModelPickerDialog } from "../components/ModelPickerDialog";
 import { PiConfigDialog } from "../components/PiConfigDialog";
+import { PlanReviewDialog } from "../components/PlanReviewDialog";
 import { RenameDialog } from "../components/RenameDialog";
 import { RightPanel } from "../components/RightPanel";
 import { SessionActions } from "../components/SessionActions";
 import { SessionTranscript } from "../components/SessionTranscript";
+import { ScheduleDialog } from "../components/ScheduleDialog";
 import { SessionTreeDialog } from "../components/SessionTreeDialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { TrustDialog } from "../components/TrustDialog";
+import { WebPreviewDialog } from "../components/WebPreviewDialog";
 import { WorktreeDialog } from "../components/WorktreeDialog";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { api, insideShell } from "../lib/api";
 import { setLocale, t } from "../lib/i18n";
+import { actionForEvent, effectiveBindings, formatCombo } from "../lib/keybindings";
+import { speakText } from "../lib/voice";
 import { indexEntries, withLive } from "../lib/transcript";
 import type { Info as TrustInfo, Summary } from "../mygo";
 import { LAST_SESSION_KEY, useChat } from "../store/chat";
@@ -101,6 +112,11 @@ export function App() {
     sessionKey: string;
     plan: string;
   } | null>(null);
+  const [compactDialog, setCompactDialog] = useState<{ mode: CompactMode } | null>(null);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [webPreviewOpen, setWebPreviewOpen] = useState(false);
+  const [collectConfirm, setCollectConfirm] = useState(false);
   const [trustInfo, setTrustInfo] = useState<TrustInfo | null>(null);
   const trustResolver = useRef<((choice: { decided: boolean; trusted: boolean }) => void) | null>(
     null,
@@ -117,6 +133,10 @@ export function App() {
   const sessions = useChat((s) => s.sessions);
   const activeKey = useChat((s) => s.activeKey);
   const active = activeKey ? (sessions[activeKey] ?? null) : null;
+  const bindings = useMemo(
+    () => effectiveBindings(boot?.settings.keybindings),
+    [boot?.settings.keybindings],
+  );
   const displayWorkspace = useMemo(() => {
     if (!active?.cwd) return selected;
     return (
@@ -163,6 +183,41 @@ export function App() {
       transcript && active ? withLive(transcript, active.live, active.runs, active.truncated) : [],
     [transcript, active?.live, active?.runs, active?.truncated],
   );
+  const spokenRef = useRef<{ session: string; id: string } | null>(null);
+  useEffect(() => {
+    const voice = boot?.settings.voice;
+    if (
+      !voice?.enabled ||
+      !voice.speakReplies ||
+      !active ||
+      active.status === "loading" ||
+      active.streaming
+    )
+      return;
+    let last: Extract<(typeof items)[number], { kind: "assistant" }> | null = null;
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      const item = items[i];
+      if (item?.kind === "assistant") {
+        last = item;
+        break;
+      }
+    }
+    if (!spokenRef.current || spokenRef.current.session !== activeKey) {
+      spokenRef.current = { session: activeKey ?? "", id: last?.id ?? "" };
+      return;
+    }
+    if (!last || spokenRef.current.id === last.id) return;
+    const text = last.blocks
+      .filter(
+        (block): block is Extract<(typeof last.blocks)[number], { kind: "text" }> =>
+          block.kind === "text",
+      )
+      .map((block) => block.text)
+      .join("\n");
+    if (!text.trim()) return;
+    spokenRef.current = { session: activeKey ?? "", id: last.id };
+    speakText(text, voice.voice);
+  }, [active, activeKey, boot?.settings.voice, items]);
 
   // A completed plan is a hard boundary: PiS asks before anything runs it. It
   // asks once per plan: a cancelled prompt must not return on the next event,
@@ -715,6 +770,80 @@ export function App() {
     }
   }, []);
 
+  const handleCompactFocus = useCallback(async (focus: string) => {
+    const id = useChat.getState().activeSession()?.appId;
+    if (!id) {
+      toast(t("No live session to compact"));
+      return;
+    }
+    try {
+      await api.compactSession(id, focus);
+      toast.success(t("Context compacted"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Compaction failed"));
+      throw err;
+    }
+  }, []);
+
+  const handleHandoff = useCallback(async (focus: string) => {
+    const session = useChat.getState().activeSession();
+    if (!session?.appId) {
+      toast(t("Open a live session first"));
+      return;
+    }
+    try {
+      await api.prompt({
+        sessionId: session.appId,
+        message: focus ? `/pis-handoff ${focus}` : "/pis-handoff",
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  }, []);
+
+  const handleShake = useCallback(async (mode: "elide" | "images" | "thinking") => {
+    const session = useChat.getState().activeSession();
+    if (!session?.appId) {
+      toast(t("Open a live session first"));
+      return;
+    }
+    try {
+      await api.prompt({ sessionId: session.appId, message: `/pis-shake ${mode}` });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  }, []);
+
+  const handlePack = useCallback(async () => {
+    const session = useChat.getState().activeSession();
+    if (!session?.path) {
+      toast(t("Open a saved session before packing"));
+      return;
+    }
+    try {
+      const dest = await api.packSession(session.path);
+      if (dest) toast.success(t("Session packed"), { description: dest });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
+  const handleRedact = useCallback(async () => {
+    const session = useChat.getState().activeSession();
+    if (!session?.path) {
+      toast(t("Open a saved session before redacting"));
+      return;
+    }
+    try {
+      const dest = await api.redactSession(session.path);
+      toast.success(t("Redacted copy written"), { description: dest });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
   const handleClone = useCallback(async () => {
     const key = useChat.getState().activeKey;
     if (!key) return;
@@ -792,6 +921,55 @@ export function App() {
       toast.error(err instanceof Error ? err.message : String(err));
     }
   }, []);
+
+  const handleImportSession = useCallback(async () => {
+    if (!selected) {
+      toast(t("Open a project first"));
+      return;
+    }
+    try {
+      const path = await api.importSession(selected.path);
+      if (!path) return;
+      toast.success(t("Session imported"));
+      await refreshProjectSessions();
+      const summary = await api.summarySession(path);
+      await handleOpenSummary(summary);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, [handleOpenSummary, refreshProjectSessions, selected]);
+
+  const handleUnpackSession = useCallback(async () => {
+    if (!selected) {
+      toast(t("Open a project first"));
+      return;
+    }
+    try {
+      const path = await api.unpackSession(selected.path);
+      if (!path) return;
+      toast.success(t("Session unpacked"));
+      await refreshProjectSessions();
+      const summary = await api.summarySession(path);
+      await handleOpenSummary(summary);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, [handleOpenSummary, refreshProjectSessions, selected]);
+
+  const handleCollectSessions = useCallback(async () => {
+    if (!selected) return;
+    try {
+      const moved = await api.collectSessions(selected.path, 30);
+      toast.success(
+        t(moved.length === 1 ? "Archived {count} session" : "Archived {count} sessions", {
+          count: moved.length,
+        }),
+      );
+      await refreshProjectSessions();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, [refreshProjectSessions, selected]);
 
   const runMenu = useCallback(
     (command: MenuCommand["command"]) => {
@@ -872,41 +1050,27 @@ export function App() {
         }
         return;
       }
-      const mod = e.metaKey || e.ctrlKey;
-      if (!mod) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") {
-        e.preventDefault();
-        setPaletteOpen(true);
-      } else if (key === "b") {
-        e.preventDefault();
-        toggleSidebar();
-      } else if (key === "g" && e.shiftKey) {
-        e.preventDefault();
-        toggleRight();
-      } else if (key === "t" && e.shiftKey) {
-        e.preventDefault();
-        setTreeOpen(true);
-      } else if (key === "c" && e.shiftKey) {
-        e.preventDefault();
-        void handleCompact();
-      } else if (key === "m" && e.shiftKey) {
-        e.preventDefault();
-        setModelPickerOpen(true);
-      } else if (e.key === ",") {
-        e.preventDefault();
-        setSettingsOpen(true);
-      } else if (key === "n") {
-        e.preventDefault();
-        void handleNewChat();
-      } else if (key === "o") {
-        e.preventDefault();
-        void handleOpenProject();
-      }
+      const action = actionForEvent(e, bindings);
+      if (!action) return;
+      const target = e.target as HTMLElement | null;
+      const editable =
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (editable && !e.metaKey && !e.ctrlKey && !e.altKey) return;
+      e.preventDefault();
+      if (action === "commandPalette") setPaletteOpen(true);
+      else if (action === "toggleSidebar") toggleSidebar();
+      else if (action === "toggleRight") toggleRight();
+      else if (action === "sessionTree") setTreeOpen(true);
+      else if (action === "compact") void handleCompact();
+      else if (action === "modelPicker") setModelPickerOpen(true);
+      else if (action === "settings") setSettingsOpen(true);
+      else if (action === "newChat") void handleNewChat();
+      else if (action === "openProject") void handleOpenProject();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [handleNewChat, handleOpenProject, handleCompact, stop]);
+  }, [bindings, handleNewChat, handleOpenProject, handleCompact, stop, toggleRight, toggleSidebar]);
 
   const chooseTheme = useCallback(async (next: Theme) => {
     setTheme(next);
@@ -934,7 +1098,7 @@ export function App() {
         label: "New chat",
         group: "Session",
         icon: Plus,
-        shortcut: "⌘N",
+        shortcut: formatCombo(bindings.newChat),
         run: () => void handleNewChat(),
       },
       {
@@ -942,7 +1106,7 @@ export function App() {
         label: "Open project…",
         group: "Workspace",
         icon: FolderOpen,
-        shortcut: "⌘O",
+        shortcut: formatCombo(bindings.openProject),
         run: () => void handleOpenProject(),
       },
       {
@@ -957,7 +1121,7 @@ export function App() {
         label: "Session tree…",
         group: "Session",
         icon: GitBranch,
-        shortcut: "⌘⇧T",
+        shortcut: formatCombo(bindings.sessionTree),
         run: () => setTreeOpen(true),
       },
       {
@@ -972,8 +1136,71 @@ export function App() {
         label: "Compact context",
         group: "Session",
         icon: Minimize2,
-        shortcut: "⌘⇧C",
+        shortcut: formatCombo(bindings.compact),
         run: () => void handleCompact(),
+      },
+      {
+        id: "compact-focus",
+        label: "Compact with focus…",
+        group: "Session",
+        icon: Scissors,
+        run: () => setCompactDialog({ mode: "compact" }),
+      },
+      {
+        id: "handoff",
+        label: "Handoff checkpoint…",
+        group: "Session",
+        icon: Eraser,
+        run: () => setCompactDialog({ mode: "handoff" }),
+      },
+      {
+        id: "shake",
+        label: "Drop bulk output…",
+        group: "Session",
+        icon: FileUp,
+        run: () => setCompactDialog({ mode: "shake" }),
+      },
+      {
+        id: "schedule",
+        label: "Schedule prompt…",
+        group: "Session",
+        icon: Clock,
+        run: () => setScheduleOpen(true),
+      },
+      {
+        id: "pack",
+        label: "Pack session…",
+        group: "Session",
+        icon: Copy,
+        run: () => void handlePack(),
+      },
+      {
+        id: "redact",
+        label: "Redact session copy",
+        group: "Session",
+        icon: Copy,
+        run: () => void handleRedact(),
+      },
+      {
+        id: "import-session",
+        label: "Import session from another agent…",
+        group: "Session",
+        icon: FileUp,
+        run: () => void handleImportSession(),
+      },
+      {
+        id: "unpack-session",
+        label: "Unpack session archive…",
+        group: "Session",
+        icon: FileUp,
+        run: () => void handleUnpackSession(),
+      },
+      {
+        id: "collect-sessions",
+        label: "Archive old sessions",
+        group: "Session",
+        icon: Clock,
+        run: () => setCollectConfirm(true),
       },
       {
         id: "rename",
@@ -1001,7 +1228,7 @@ export function App() {
         label: "Model & thinking…",
         group: "Preferences",
         icon: Sparkles,
-        shortcut: "⌘⇧M",
+        shortcut: formatCombo(bindings.modelPicker),
         run: () => setModelPickerOpen(true),
       },
       {
@@ -1037,7 +1264,7 @@ export function App() {
         label: "Open settings",
         group: "Preferences",
         icon: Settings2,
-        shortcut: "⌘,",
+        shortcut: formatCombo(bindings.settings),
         run: () => setSettingsOpen(true),
       },
       {
@@ -1045,7 +1272,7 @@ export function App() {
         label: "Toggle sidebar",
         group: "View",
         icon: PanelLeft,
-        shortcut: "⌘B",
+        shortcut: formatCombo(bindings.toggleSidebar),
         run: toggleSidebar,
       },
       {
@@ -1053,8 +1280,15 @@ export function App() {
         label: "Toggle changes panel",
         group: "View",
         icon: PanelRight,
-        shortcut: "⌘⇧G",
+        shortcut: formatCombo(bindings.toggleRight),
         run: toggleRight,
+      },
+      {
+        id: "preview-url",
+        label: "Preview web page…",
+        group: "View",
+        icon: FileUp,
+        run: () => setWebPreviewOpen(true),
       },
       {
         id: "pi",
@@ -1115,7 +1349,22 @@ export function App() {
           ]
         : []),
     ];
-  }, [boot, load, handleClone, handleCompact, handleNewChat, handleOpenProject]);
+  }, [
+    bindings,
+    boot,
+    load,
+    handleClone,
+    handleCollectSessions,
+    handleCompact,
+    handleImportSession,
+    handleNewChat,
+    handleOpenProject,
+    handlePack,
+    handleRedact,
+    handleUnpackSession,
+    toggleRight,
+    toggleSidebar,
+  ]);
 
   if (fatal) {
     return (
@@ -1247,6 +1496,12 @@ export function App() {
                 onClone={() => void handleClone()}
                 onTree={() => setTreeOpen(true)}
                 onCompact={() => void handleCompact()}
+                onCompactFocus={() => setCompactDialog({ mode: "compact" })}
+                onHandoff={() => setCompactDialog({ mode: "handoff" })}
+                onShake={() => setCompactDialog({ mode: "shake" })}
+                onSchedule={() => setScheduleOpen(true)}
+                onPack={() => void handlePack()}
+                onRedact={() => void handleRedact()}
                 onExport={() => void handleExport()}
                 onReveal={() => void handleReveal()}
                 onClose={() => void useChat.getState().close(active.key)}
@@ -1410,6 +1665,9 @@ export function App() {
                       "create-goal")
                     : undefined
               }
+              vimMode={boot.settings.vimMode ?? false}
+              voiceEnabled={boot.settings.voice.enabled}
+              dictationKey={boot.settings.voice.dictationKey ?? ""}
               goal={active?.statuses["pis:goal"]}
               onSetGoal={(goal) => {
                 void (async () => {
@@ -1501,6 +1759,32 @@ export function App() {
         }}
       />
       <MCPDialog open={mcpOpen} onOpenChange={setMCPOpen} workspace={displayWorkspace?.path} />
+      <FilePreviewDialog
+        open={previewUrl !== null}
+        onOpenChange={(next) => {
+          if (!next) setPreviewUrl(null);
+        }}
+        workspace=""
+        path={previewUrl ?? ""}
+      />
+      <WebPreviewDialog
+        open={webPreviewOpen}
+        onOpenChange={setWebPreviewOpen}
+        onPreview={setPreviewUrl}
+      />
+      <ConfirmDialog
+        open={collectConfirm}
+        onOpenChange={setCollectConfirm}
+        title={t("Archive old sessions?")}
+        message={t(
+          "Sessions older than 30 days move to the archive folder. The newest five sessions and open sessions stay in place.",
+        )}
+        confirmLabel={t("Archive sessions")}
+        onConfirm={async () => {
+          setCollectConfirm(false);
+          await handleCollectSessions();
+        }}
+      />
       <WorktreeDialog
         open={worktreeOpen}
         onOpenChange={setWorktreeOpen}
@@ -1607,33 +1891,55 @@ export function App() {
           if (target) await handleRemoveProject(target);
         }}
       />
-      <ConfirmDialog
+      <PlanReviewDialog
         open={planApproval !== null}
         onOpenChange={(next) => {
           if (!next) setPlanApproval(null);
         }}
-        title={t("Start implementing this plan?")}
-        message={t(
-          "Plan mode stops and the session runs the plan. Review it in the transcript first; Cancel keeps planning read-only.",
-        )}
-        confirmLabel={t("Implement plan")}
-        onConfirm={async () => {
+        plan={planApproval?.plan ?? ""}
+        sessionId={
+          planApproval ? useChat.getState().sessions[planApproval.sessionKey]?.appId : undefined
+        }
+        onImplement={async ({ plan, comments, model }) => {
           const target = planApproval;
-          setPlanApproval(null);
           if (!target) return;
           const key = target.sessionKey;
           if (!key) return;
           const session = useChat.getState().sessions[key];
           try {
+            if (session?.appId && model) {
+              await api.setModel(session.appId, model.provider, model.id);
+            }
             // Leave plan mode first: the guard blocks writes while it is on.
             if (session?.appId && session.statuses["pis:plan"] === "plan") {
               await api.prompt({ sessionId: session.appId, message: "/pis-plan off" });
             }
-            await useChat.getState().send(key, "Implement the plan.");
+            const body = comments
+              ? `Implement the plan below. Comments:\n${comments}\n\n${plan}`
+              : `Implement the plan below:\n\n${plan}`;
+            await useChat.getState().send(key, body);
+            setPlanApproval(null);
           } catch (err) {
             toast.error(err instanceof Error ? err.message : String(err));
+            throw err;
           }
         }}
+      />
+      <CompactDialog
+        open={compactDialog !== null}
+        onOpenChange={(next) => {
+          if (!next) setCompactDialog(null);
+        }}
+        mode={compactDialog?.mode ?? "compact"}
+        onCompact={handleCompactFocus}
+        onHandoff={handleHandoff}
+        onShake={handleShake}
+      />
+      <ScheduleDialog
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        sessionFile={active?.path}
+        workspace={active?.cwd ?? selected?.path ?? ""}
       />
       <SessionTreeDialog
         open={treeOpen}

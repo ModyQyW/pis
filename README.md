@@ -16,20 +16,22 @@ PiS is a small native shell around a rich web UI. It runs pi over RPC. PiS
 ships pi's standalone package, so a new install starts a session without a
 separate pi setup, and models, credentials, sessions, skills, prompt templates,
 packages, and extensions stay in pi. A compatible installed pi starts first;
-the bundled copy is the fallback. PiS keeps no
-second configuration and no second agent runtime. It writes pi's
-`settings.json`, `models.json`, and `mcp.json` only after you save a change in
-the app.
+the bundled copy is the fallback. PiS keeps no second agent runtime and, by
+default, no second configuration. An optional named profile keeps a separate
+pi agent folder. It writes pi's `settings.json`, `models.json`, and `mcp.json`
+only after you save a change in the app, and it writes a new session file only
+when you unpack or import a session.
 
-## Status (2026-12-14)
+## Status (2026-12-15)
 
 V1 is implemented and packaged for macOS arm64 validation; the release workflow
 builds macOS, Windows, and Linux artifacts for both amd64 and arm64. Core sessions,
 streaming Markdown, extensions, approvals, plan mode, review, source control,
 changes, model roles, usage, agents, memory, code intelligence, MCP
-configuration, worktrees, session search, and the desktop shell work.
-Current public release: **[0.0.31](https://github.com/ModyQyW/pis/releases/tag/v0.0.31)**.
-The update feed resolves to `0.0.31`. The release and
+configuration, worktrees, session search, workflow features, session
+operations, and the desktop shell work.
+Current public release: **[0.0.32](https://github.com/ModyQyW/pis/releases/tag/v0.0.32)**.
+The update feed resolves to `0.0.32`. The release and
 update feed are public. macOS is ad-hoc signed, so Gatekeeper requires a
 one-time approval. English is the default. Chinese is available in Settings.
 See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
@@ -68,7 +70,20 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
 - **Goal**: one standing objective per session, kept in the system context and
   shown above the composer. Settings selects the built-in goal, a detected
   `pi-goal-x` or `pi-codex-goal` package, or Off. The two packages cannot run
-  together.
+  together. A built-in goal can have a token budget, a shell finish check,
+  prompt loops, ratchet and autoresearch loops.
+- **Workflow**: prewalk model handoff, an advisor reviewer, stream rules,
+  compaction thresholds and mid-turn checks, focused compaction, handoff
+  checkpoints, bulk content drop, plan review with comments and an
+  implementation model, voice dictation and spoken replies, custom keybindings,
+  and Vim prompt mode.
+- **Session operations and profiles**: schedule prompts, pack, unpack, redact,
+  import Claude or Codex sessions, archive old sessions, and keep named
+  profiles with separate pi agent folders.
+- **Read formats and editing tools**: preview images, audio, video, PDF text,
+  Office text, archive entries, SQLite tables, and public web pages. The bridge
+  adds notebook cell edit, conflict resolution, AST edit, archive read, and
+  read-only SQLite query tools.
 - **Computer and browser control**: detect `@amaster.ai/pi-computer-use`,
   `@nredd/pi-computer-use`, `@amaster.ai/pi-browser-use`, `pi-browser-use`,
   and `pi-browser-use-lite`. Settings lists each package with a documentation
@@ -92,6 +107,8 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   added, searched, pinned, or forgotten from Settings or the prompt.
 - **Code intelligence**: LSP definition, references, rename, and diagnostics,
   plus a DAP debugger tool, when the matching server or adapter is installed.
+- **Extension catalog**: search the npm registry for pi packages and skills,
+  install or remove a package through pi, and update all packages.
 - **Pi configuration**: review the defaults, custom providers and models,
   skills, extensions, packages, and MCP servers pi loads, and confirm them when
   they change. Edit startup defaults, compatible providers and their models,
