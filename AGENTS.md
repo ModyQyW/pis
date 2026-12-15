@@ -30,6 +30,7 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 - Layout only: when the question is layout, spacing, or copy, use `bun run dev:web` alone. Do not start the desktop window for a check that needs no real pi session; the window is intrusive.
 - Desktop window: every Go or embedded-file change makes `bun run dev` rebuild and restart the app, which reopens the window in front. Finish Go edits first, then start `bun run dev` once and verify. Do not iterate on Go files while the desktop window is open.
 - The pre-commit hook runs the full gate. Do not bypass a failed format, lint, type, or test check.
+- After each push, confirm the CI run for the pushed commit with `gh run list` and `gh run view <run>`. Do not report completion while that run is pending or failing. Fix failed jobs and rerun the checks.
 
 ## Generated files
 
