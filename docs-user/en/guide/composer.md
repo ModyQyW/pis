@@ -35,8 +35,8 @@ Esc in normal mode stays in the composer and does not stop the run.
 Turn on Voice in Settings to use the browser speech engine. Support depends on the webview.
 
 - Click the microphone button, or press the dictation shortcut, to start dictation.
-- Speak the prompt. The recognized text replaces the draft.
-- Click the button again to stop dictation.
+- Speak the prompt. PiS adds the recognized text to the end of the draft.
+- Click the button again to stop dictation. Dictation also stops when you switch chats or turn off Voice.
 - When Spell replies is on, PiS reads each finished assistant reply aloud.
 
 See [Settings](/guide/settings).

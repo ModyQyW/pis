@@ -694,10 +694,10 @@ rely on another guard extension (not available to every user).
 
 **Decision.**
 
-- Session operations never edit the source session file in place. `Pack` writes an archive; `Redact` writes a redacted copy; `Unpack` and `Import` write a new session file with a fresh UUID in the session directory; `Collect` moves old closed sessions to `<data>/sessions-archive/`. Unpack and import require a known workspace. `SessionsService` checks that the destination stays in the session directory.
-- A named profile sets `PI_CODING_AGENT_DIR` to `<data>/profiles/<name>/`. PiS applies it at launch and when the user switches it. New sessions use the active profile; open sessions keep the profile they started with. Profile names are limited to lowercase letters, numbers, `_`, and `-`.
-- File previews read a fixed limit per type. Web preview fetches only HTTP(S) URLs and rejects loopback and private addresses after DNS resolution. SQLite preview opens the file read-only.
-- Structural editing runs inside pi: `pis_notebook` edits notebook JSON, `pis_conflicts` reads conflict markers, `pis_ast_edit` wraps `ast-grep` and previews unless `apply` is true, `pis_archive` reads archive members, and `pis_sqlite` runs read-only queries.
+- Session operations never edit the source session file in place. `Pack` writes an archive; `Redact` writes a redacted copy; `Unpack` and `Import` write a new session file with a fresh UUID in the session directory; `Collect` moves old closed sessions to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder. Unpack and import require a known workspace.
+- A named profile sets `PI_CODING_AGENT_DIR` to `<data>/profiles/<name>/agent/`. PiS applies it at launch and when the user switches it. New sessions use the active profile; open sessions keep the profile they started with. Profile names are limited to lowercase letters, numbers, `_`, and `-`.
+- File previews read a fixed limit per type. Web preview fetches only HTTP(S) URLs and rejects loopback and private addresses after DNS resolution. SQLite preview opens the file with `-safe -noinit -readonly`.
+- Structural editing runs inside pi: `pis_notebook` edits notebook JSON, `pis_conflicts` reads conflict markers, `pis_ast_edit` wraps `ast-grep` and previews unless `apply` is true, `pis_archive` reads archive members, and `pis_sqlite` runs queries with `-safe -noinit -readonly`.
 - Stream rules must compile as Go `regexp` and as a JavaScript `RegExp` subset with one leading `(?i)`. The settings validator rejects other Go-only syntax before the bridge loads the rule.
 - Package install, update, and removal call `pi install`, `pi update`, and `pi remove` after an explicit user action. The catalog search reads the npm registry. PiS does not change installed package files.
 

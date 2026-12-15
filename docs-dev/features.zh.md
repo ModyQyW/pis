@@ -79,7 +79,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 `internal/trust.Inspect` 根据这些资源计算项目信任状态：
 
 - 项目根目录的 `.pi/settings.json`、`mcp.json`、`extensions`、`skills`、`prompts` 和 `themes`。
-- 项目根目录的 `.pi/SYSTEM.md`、`.pi/APPEND_SYSTEM.md` 以及 `SYSTEM.md` / `APPEND_SYSTEM.md`。
+- `.pi/SYSTEM.md` 和 `.pi/APPEND_SYSTEM.md`。
 - 项目根目录及每个祖先目录的 `.agents/skills`，排除用户自己的 `~/.agents/skills`。
 
 决定顺序：PiS 保存的决定、pi `trust.json` 中最近的祖先记录、未决定（显示对话框）。信任决定保存用户确认的资源指纹。当前资源不同时，PiS 把项目视为未决定，再次显示对话框并说明资源已变化。已信任的项目启动 pi 时带 `--approve`。PiS 不写 pi 信任文件。项目 `sessionDir` 只在信任后使用；未信任项目使用用户和标准 pi 会话目录。
@@ -151,7 +151,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 `settings.Version` 8 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的已信任项目 `trustResources` 指纹，以及版本 8 的工作流字段。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
 
-`Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。其他角色只保存，不路由。
+`Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。Prewalk 默认使用 `smol`，顾问使用 `advisor`，没有时回退到 `slow`。bridge 通过 `PIS_ROLE_MODELS` 接收所有已配置的角色模型，因此 `/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置角色。`vision`、`commit` 和 `judge` 只保存，不路由。
 
 管理器把每次结算的运行写入应用数据目录的 `usage.jsonl`；`TodayUsage` 只累加今天的条目。费用上限在每条助手消息后检查；报告费用达到上限时，管理器中止运行并发出 `spend-cap`。`agent_settled` 清除上限标志，因此每次运行都有自己的上限。pi 不提供套餐限制、速度等级或账号。
 
@@ -187,14 +187,14 @@ bridge 通过 `PIS_MEMORY_FILE` 读写同一文件。会话启动时，`pis_memo
 
 `internal/piconf` 读取和写入 pi 用户配置：
 
-- `Inspect` 读取 `settings.json` 默认值和资源、`models.json` 提供方（支持 JSONC 注释和尾随逗号）、发现的技能目录、pi 会加载的扩展目录、包来源以及合并的 MCP 服务器。用户服务器无需工作区即可读取；项目服务器带信任状态。信任前只列出项目路径而不读取；项目默认值单独报告。
+- `Inspect` 读取 `settings.json` 默认值和资源、`models.json` 提供方（支持 JSONC 注释和尾随逗号）、发现的技能目录、pi 会加载的扩展目录、包来源以及合并的 MCP 服务器。项目条目使用来源 `project`。信任前只列出项目路径而不读取；项目默认值单独报告。
 - 用户级配置的指纹驱动确认提示条。
 - `Models` 运行 `pi --list-models` 并解析提供方和模型列。
 - `SetDefaults`、`SaveProvider`、`RemoveProvider`、`AddPath`、`RemovePath`、`AddPackage` 和 `RemovePackage` 在 `<file>.lock` 锁下原子写入 pi 的 `settings.json` 或 `models.json`。文件在锁内读取。未知字段和每模型字段保留。
 - `Inspect` 只返回 `apiKeySet` 和 `apiKeyEnv`；已存密钥不会到达页面。保存的密钥写入 `models.json`，下次编辑时输入框为空。
-- 包声明只写入，不安装；pi 在会话启动时安装。
+- `InstallPackage`、`UninstallPackage` 和 `UpdatePackages` 在用户明确操作后，从临时中性目录运行 `pi install`、`pi remove` 和 `pi update`。
 
-`internal/mcp` 读取用户和项目 `mcp.json`。`List` 合并两者；项目条目只能覆盖 `enabled`、`exposure` 和 `toolExposure`。`Add` 拒绝已有名称并写入简单条目。`SetEnabled` 只修改 `enabled`；`Remove` 从所选文件删除条目。写入保留未知顶层键并原子完成。`MCPDialog` 允许空工作区，列出用户条目，编辑用户级条目，并隐藏项目选项。
+`internal/mcp` 读取用户和项目 `mcp.json`。`List` 合并两者；项目条目覆盖同名的用户条目。项目条目没有 `command`、`url` 或 `type` 时，连接字段来自用户条目。`Add` 拒绝已有名称并写入简单条目。`SetEnabled` 只修改 `enabled`；`Remove` 从所选文件删除条目。写入保留未知顶层键并原子完成。`MCPDialog` 允许空工作区，列出用户条目，编辑用户级条目，并隐藏项目选项。
 
 测试：`internal/piconf/piconf_test.go`、`internal/mcp/mcp_test.go`、`internal/jsonx/jsonx_test.go`。
 
@@ -230,11 +230,11 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 `internal/sessions/ops.go` 和 `internal/app/session_ops.go` 增加会话操作：
 
-- `Schedules` 读写 `<data>/schedules.json`。`AddSchedule` 保存提示、会话文件、工作区和本地时间格式 `YYYY-MM-DDTHH:MM` 的到期时间。调度器每 15 秒检查一次，在会话打开且空闲时发送提示。
-- `Pack` 写 tar.gz 归档，包含会话 JSONL 和文件头。`Unpack` 读取归档，并在会话目录中用新 UUID 写新会话文件。`Redact` 写副本，把已知密钥形状和敏感 JSON 键替换为 `[REDACTED]`。`Import` 读取 Claude 或 Codex 会话文件，并把消息转换为新的 pi 会话。
-- `Collect` 把超过 30 天的已关闭会话移到 `<data>/sessions-archive/`，但保留工作区最新的五个会话和打开中的会话。
-- `SessionsService` 要求解包和导入使用已知工作区，并检查目标位于会话目录内。
-- `Profiles` 列出默认配置和 `<data>/profiles/` 下的配置目录。`SetProfile` 校验名称，必要时创建目录，保存设置，并为新 pi 进程设置 `PI_CODING_AGENT_DIR`。
+- `Schedules` 读写 `<data>/schedules.json`，到期时间使用 RFC 3339。调度器每 2 秒检查一次，在会话打开且空闲时发送到期提示。发送失败最多重试三次。损坏的文件会重命名为 `schedules.json.corrupt-<nano>`，然后 PiS 以空列表启动。写入失败时回滚内存列表。
+- `Pack` 写 tar.gz 归档，包含会话 JSONL 和文件头。`Unpack` 读取归档，并在会话目录中用新 UUID 写新会话文件；超过 128 MB 的文件会失败。`Redact` 写副本，把已知密钥形状和敏感 JSON 键替换为 `[REDACTED]`。`Import` 读取 Claude 或 Codex 会话文件，并把消息转换为新的 pi 会话。
+- `Collect` 把超过 30 天的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`，但保留工作区最新的五个会话和打开中的会话。
+- `SessionsService` 要求解包和导入使用已知工作区。新会话文件在活动会话目录中使用生成的 UUID 名称。
+- `Profiles` 列出默认配置和 `<data>/profiles/` 下的配置目录。`SetProfile` 校验名称，必要时创建 `<data>/profiles/<name>/agent/`，保存设置，并为新 pi 进程设置 `PI_CODING_AGENT_DIR`。
 
 测试：`internal/sessions/ops_test.go`、`internal/app/session_ops_test.go`。
 
@@ -242,12 +242,12 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 `internal/bridge/workflows.ts` 在 pi 内注册命令和钩子：
 
-- 目标预算和检查：`/pis-goal budget <tokens|off>` 和 `/pis-goal check <command|off>`。bridge 把助手消息的用量加入 `pis-goal` 条目，在预算用完时发送总结轮次，在代理结算时运行检查。带检查的目标会继续轮次直到检查通过；没有检查或预算的目标只作为提示指导。
-- 循环：`/pis-loop` 按 `--count`、`--for` 时长、`--until` 或 `--while` 重复提示；`/pis-ratchet <gate> [prompt]` 重复直到 gate 退出码为 0，四次失败后停止；`/pis-autoresearch <benchmark> [prompt]` 在数值指标改善时重复，两次停滞之后停止。`/pis-loop off` 停止循环。
-- Prewalk：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。
-- 顾问：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条消息和 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。
-- 压缩：`/pis-compact`（带焦点文本）和 `/pis-shake [elide|images|thinking]` 在不调用模型的情况下，从当前上下文丢弃大量工具输出、图片块或思考块。`/pis-handoff [focus]` 生成结构化检查点并压缩，把摘要保存到 `<planDir>/handoffs/`。`compaction` 设置设置 token 阈值和中途检查。
-- 流规则：`streamRules` 设置保存文本或工具规则。规则发送提醒，或中止运行并把规则消息作为下一条用户消息发送。bridge 支持一个位于开头的 `(?i)` 标志。
+- 目标预算和检查：`/pis-goal budget <tokens|off>` 和 `/pis-goal check <command|off>`。bridge 把助手消息的用量加入 `pis-goal` 条目，在预算用完时发送总结轮次，在代理结算时运行检查。检查退出码为 0 时目标完成，退出码为 1 时继续目标，其他退出码暂停目标。没有检查或预算的目标只作为提示指导。
+- 循环：`/pis-loop` 按 `--count`、`--for` 时长、`--until` 或 `--while` 重复提示。同时设置 `--until` 和 `--while` 时，bridge 检查两个条件。`/pis-ratchet <gate> [prompt]` 重复直到 gate 退出码为 0，四次失败后停止；`/pis-autoresearch <benchmark> [prompt]` 在数值指标改善时重复，两次停滞之后停止。`/pis-loop off` 停止循环。
+- Prewalk：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。`/pis-prewalk <目标>` 接受角色、`@角色` 或 `provider/model[:thinking]`；`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。
+- 顾问：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条消息和最多 4000 字节的 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。
+- 压缩：会话的「压缩」操作带可选焦点文本运行 pi 的压缩；`/pis-shake [elide|images|thinking]` 在不调用模型的情况下，从当前上下文丢弃大量工具输出、图片块或思考块。`/pis-handoff [focus]` 生成结构化检查点并压缩，把摘要保存到 `<planDir>/handoffs/`。`compaction` 设置设置 token 阈值和中途检查。
+- 流规则：`streamRules` 设置保存文本或工具规则。规则发送提醒，或中止运行并把规则消息作为下一条用户消息发送。模式必须非空，并使用 JavaScript 兼容的正则表达式子集；bridge 支持一个位于开头的 `(?i)` 标志。
 
 测试：`internal/bridge/workflows.test.ts`、`internal/bridge/bridge.test.ts`。
 
@@ -256,10 +256,10 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 `internal/bridge/tools_extra.ts` 注册：
 
 - `pis_conflicts`：列出、读取和解决编号的合并冲突块。
-- `pis_notebook`：列出、读取、编辑和插入 Jupyter notebook 单元格。
-- `pis_ast_edit`：用 `ast-grep` 按语法形状搜索或替换代码。默认只预览；`apply: true` 才写入。
-- `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。
-- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。
+- `pis_notebook`：列出、读取、编辑和插入 Jupyter notebook 单元格。读取和编辑需要明确传入非负整数 `index`。
+- `pis_ast_edit`：用 `ast-grep` 按语法形状搜索或替换代码。默认只预览；`apply: true` 才写入。匹配范围重叠的文件会被跳过。
+- `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。读取最多返回 64 KiB，并拒绝以 `-` 开头或包含 `..` 的成员。
+- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。`sqlite3` 使用 `-safe -noinit -readonly` 运行；`readfile()` 和 `writefile()` 不可用。
 
 `internal/files/formats.go` 把 `Preview` 扩展到文本以外：
 
@@ -267,7 +267,7 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 - Office 文件读取 docx、xlsx 和 pptx 中的文本。
 - PDF 预览在 `pdftotext` 可用时使用它；没有文本层的 PDF 会提示可能为扫描件。
 - 压缩包列出条目；`archive.zip!member` 读取一个成员为文本。
-- SQLite 以只读方式打开，并列出表和样例行。
+- Notebook 和 PDF 预览在预览大小限制处停止。SQLite 使用 `-safe -noinit -readonly` 打开，并列出表和样例行。
 - `FetchURL` 读取 HTTP(S) 页面，只在 DNS 解析后访问公共地址，去掉标记，并返回文本和标题。
 
 测试：`internal/bridge/tools_extra.test.ts`、`internal/files/formats_test.go`。

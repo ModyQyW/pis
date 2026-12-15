@@ -41,11 +41,11 @@ Existing settings keep Amber after an upgrade. If an older settings file has no 
 
 Language has three choices:
 
-- Automatic (default): follow the system language at launch. English and Chinese are supported; another system language uses English. Native menus follow too.
+- Automatic (default): follow the system language at launch. English and Chinese are supported; another system language uses English. Native menu labels stay in English.
 - English.
 - 中文 (Chinese).
 
-The setting is saved in `settings.json` as `language` with the values `auto`, `en`, or `zh`. Native menus follow the app language.
+The setting is saved in `settings.json` as `language` with the values `auto`, `en`, or `zh`. The PiS window follows the app language. Native menu labels stay in English.
 
 Chinese interface example:
 
@@ -273,7 +273,7 @@ Voice uses the browser speech engine. Support depends on the webview.
 - Enter an optional system voice name. Empty uses the default voice.
 - Click Save voice.
 
-The composer shows a microphone button. A dictation prompt replaces the draft with speech text. A reply is read after it finishes.
+The composer shows a microphone button. PiS adds speech text to the end of the draft. Dictation stops when you switch chats or turn off Voice. A reply is read after it finishes.
 
 ## Compaction
 
@@ -436,7 +436,7 @@ pi data is in the pi directory:
 ~/.pi/agent/
 ```
 
-PiS does not copy pi's sessions or credentials by default. A named profile keeps its own pi agent folder under `<data>/profiles/<name>/`. PiS writes pi's `settings.json`, `models.json`, and `mcp.json` only when you save a change in the app.
+PiS does not copy pi's sessions or credentials by default. A named profile keeps its own pi agent folder under `<data>/profiles/<name>/agent/`. PiS writes pi's `settings.json`, `models.json`, and `mcp.json` only when you save a change in the app.
 
 PiS local state also includes:
 

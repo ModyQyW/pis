@@ -375,10 +375,10 @@
 
 **决定。**
 
-- 会话操作不原地编辑源会话文件。`Pack` 写归档；`Redact` 写脱敏副本；`Unpack` 和 `Import` 在会话目录中用新 UUID 写新会话文件；`Collect` 把旧的已关闭会话移到 `<data>/sessions-archive/`。解包和导入要求已知工作区。`SessionsService` 检查目标位于会话目录内。
-- 命名配置把 `PI_CODING_AGENT_DIR` 设为 `<data>/profiles/<name>/`。PiS 在启动和用户切换时应用它。新会话使用活动配置；打开中的会话保持启动时的配置。配置名只含小写字母、数字、`_` 和 `-`。
-- 文件预览按类型读取固定上限。网页预览只获取 HTTP(S) URL，并在 DNS 解析后拒绝回环和私有地址。SQLite 预览以只读方式打开文件。
-- 结构化编辑在 pi 内运行：`pis_notebook` 编辑 notebook JSON，`pis_conflicts` 读取冲突标记，`pis_ast_edit` 封装 `ast-grep` 且默认只预览（`apply` 为 true 才写），`pis_archive` 读取归档成员，`pis_sqlite` 运行只读查询。
+- 会话操作不原地编辑源会话文件。`Pack` 写归档；`Redact` 写脱敏副本；`Unpack` 和 `Import` 在会话目录中用新 UUID 写新会话文件；`Collect` 把旧的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`。解包和导入要求已知工作区。
+- 命名配置把 `PI_CODING_AGENT_DIR` 设为 `<data>/profiles/<name>/agent/`。PiS 在启动和用户切换时应用它。新会话使用活动配置；打开中的会话保持启动时的配置。配置名只含小写字母、数字、`_` 和 `-`。
+- 文件预览按类型读取固定上限。网页预览只获取 HTTP(S) URL，并在 DNS 解析后拒绝回环和私有地址。SQLite 预览使用 `-safe -noinit -readonly` 打开文件。
+- 结构化编辑在 pi 内运行：`pis_notebook` 编辑 notebook JSON，`pis_conflicts` 读取冲突标记，`pis_ast_edit` 封装 `ast-grep` 且默认只预览（`apply` 为 true 才写），`pis_archive` 读取归档成员，`pis_sqlite` 使用 `-safe -noinit -readonly` 运行查询。
 - 流规则必须同时能被 Go `regexp` 和 JavaScript `RegExp` 子集编译，可带一个位于开头的 `(?i)`。设置校验器在 bridge 加载规则前拒绝其他 Go 专属语法。
 - 包安装、更新和移除在明确用户操作后调用 `pi install`、`pi update` 和 `pi remove`。目录搜索读取 npm registry。PiS 不修改已安装的包文件。
 

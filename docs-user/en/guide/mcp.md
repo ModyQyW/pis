@@ -17,9 +17,8 @@ pi reads two files:
 
 Rules:
 
-- A project entry overrides a user entry with the same name.
-- Project configuration loads only after the project is trusted.
-- A project entry can contain only fields such as `enabled`, and inherit connection details from the user entry.
+- pi loads project configuration only after you trust the project.
+- A project entry replaces a user entry with the same name. If the project entry has no `command`, `url`, or `type`, the connection fields come from the user entry.
 - PiS does not delete unknown fields when it edits a file.
 
 PiS does not connect to servers and does not store MCP credentials. PiS links to pi's [MCP documentation](https://pi.dev/docs/latest/mcp) in the MCP settings and dialog.

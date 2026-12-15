@@ -142,9 +142,11 @@ pi 可以在上下文接近上限时自动压缩。
 | `plan` | 打开计划模式时 |
 | `task` | 具名代理运行时 |
 | `review` | 启动审查时 |
-| `smol`、`slow`、`vision`、`commit`、`advisor`、`judge` | 已保存，供以后接入；当前功能未使用 |
+| `smol` | Prewalk 在第一次编辑后默认切换到它 |
+| `advisor` | 顾问审查使用它，`slow` 作为后备 |
+| `vision`、`commit`、`judge` | 已保存，供以后接入；当前功能未使用 |
 
-角色保存在 PiS 设置，不在 pi 设置中。pi TUI 看不到这些角色。
+角色保存在 PiS 设置，不在 pi 设置中。pi TUI 看不到这些角色。`/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置模型的角色。
 
 ### 预设
 

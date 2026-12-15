@@ -204,12 +204,12 @@ PiS owns:
 
 - `settings.json`, `window-state.json`, local drafts, and the last-session key.
 - The bundled bridge extension and its generated version folder.
-- Agent definitions and runs, the memory log, the usage ledger, saved permission grants, session schedules, and the session archive folder.
-- Named profile folders at `<data>/profiles/<name>/`. Each folder is a pi agent directory: pi stores its sessions, credentials, and settings there.
+- Agent definitions and runs, the memory log, the usage ledger, saved permission grants, and session schedules.
+- Named profile folders at `<data>/profiles/<name>/agent/`. Each `agent` folder is a pi agent directory: pi stores its sessions, credentials, and settings there.
 
 PiS writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app. Writes are atomic and keep fields PiS does not edit. When you delete a session, PiS moves the file to the system Trash.
 
-PiS reads session files for display, search, and preview. A user session action can write new session files in the session directory: `Unpack` installs a packed archive, `Import` converts a Claude or Codex session, `Redact` writes a redacted copy, and `Pack` writes an archive. The source session stays unchanged. `Collect` moves closed sessions older than 30 days to `<data>/sessions-archive/`, except the newest five sessions and open sessions. `SessionsService` requires a known workspace for unpack and import, and checks that the destination stays inside the session directory.
+PiS reads session files for display, search, and preview. A user session action can write new session files in the session directory: `Unpack` installs a packed archive, `Import` converts a Claude or Codex session, `Redact` writes a redacted copy, and `Pack` writes an archive. The source session stays unchanged. `Collect` moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder, except the newest five sessions and open sessions. `SessionsService` requires a known workspace for unpack and import.
 
 A named profile sets `PI_CODING_AGENT_DIR` to its folder at launch and when the user switches it. The default profile uses pi's normal agent folder. Open sessions keep the profile they started with.
 
@@ -237,7 +237,6 @@ Resources:
 
 - `.pi/settings.json`, `mcp.json`, `extensions`, `skills`, `prompts`, and `themes` in the project root.
 - `.pi/SYSTEM.md` and `.pi/APPEND_SYSTEM.md`.
-- `SYSTEM.md` and `APPEND_SYSTEM.md` in the project root.
 - `.agents/skills` in the project root and every ancestor.
 - The user's own `~/.agents/skills` is excluded.
 

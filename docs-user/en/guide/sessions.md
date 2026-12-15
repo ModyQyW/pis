@@ -145,7 +145,7 @@ Open the session actions menu and select Schedule prompt….
 2. Type the due time in local `YYYY-MM-DDTHH:MM` form.
 3. Click Schedule.
 
-The session must be saved and open. PiS checks schedules every 15 seconds and sends the prompt when the session is open and idle. The dialog lists saved schedules; click Cancel to remove one. PiS stores schedules in `schedules.json` in the app data folder.
+The session must be saved and open. PiS checks schedules every 2 seconds and sends the prompt when the session is open and idle. The dialog lists saved schedules; click Cancel to remove one. PiS stores schedules in `schedules.json` in the app data folder.
 
 ## Copy or move a session
 
@@ -158,7 +158,7 @@ Open the command palette (`⌘K`) for these actions:
 
 - **Unpack session archive…** installs a PiS session archive as a new session in the open project.
 - **Import session from another agent…** reads a Claude or Codex session file and creates a new pi session in the open project.
-- **Archive old sessions** moves closed sessions older than 30 days to the PiS `sessions-archive` folder. The newest five sessions of the project and open sessions stay in place.
+- **Archive old sessions** moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder. The newest five sessions of the project and open sessions stay in place.
 
 PiS writes a new session file for unpack and import. It does not edit the source archive or the imported file.
 
@@ -167,7 +167,7 @@ PiS writes a new session file for unpack and import. It does not edit the source
 Settings → Profiles keeps separate pi agent folders. Each profile has its own sessions, credentials, and pi settings.
 
 - The `default` profile uses the standard pi agent folder.
-- A named profile uses `<data>/profiles/<name>/`.
+- A named profile uses `<data>/profiles/<name>/agent/`.
 - Profile names use lowercase letters, numbers, `-`, and `_`.
 
 Select a profile to make it active. New sessions use the active profile. An open session keeps the profile it started with. A new pi process uses the active profile after you switch it.

@@ -203,12 +203,12 @@ PiS 拥有：
 
 - `settings.json`、`window-state.json`、本地草稿和最后会话键。
 - 内置 bridge 扩展及其生成的版本目录。
-- 代理定义和运行、记忆日志、用量账本、已保存权限授权、会话计划和会话归档目录。
-- 命名配置目录 `<data>/profiles/<name>/`。每个目录是一个 pi agent 目录：pi 在其中保存会话、凭据和设置。
+- 代理定义和运行、记忆日志、用量账本、已保存权限授权和会话计划。
+- 命名配置目录 `<data>/profiles/<name>/agent/`。每个 `agent` 目录是一个 pi agent 目录：pi 在其中保存会话、凭据和设置。
 
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。
 
-PiS 读取会话文件用于显示、搜索和预览。用户执行会话操作时，PiS 可以在会话目录中写入新文件：`Unpack` 安装打包的归档，`Import` 转换 Claude 或 Codex 会话，`Redact` 写入脱敏副本，`Pack` 写入归档。源会话保持不变。`Collect` 把超过 30 天的已关闭会话移到 `<data>/sessions-archive/`，但保留最新的五个会话和打开中的会话。`SessionsService` 要求解包和导入使用已知工作区，并检查目标位于会话目录内。
+PiS 读取会话文件用于显示、搜索和预览。用户执行会话操作时，PiS 可以在会话目录中写入新文件：`Unpack` 安装打包的归档，`Import` 转换 Claude 或 Codex 会话，`Redact` 写入脱敏副本，`Pack` 写入归档。源会话保持不变。`Collect` 把超过 30 天的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`，但保留最新的五个会话和打开中的会话。`SessionsService` 要求解包和导入使用已知工作区。
 
 命名配置在启动和用户切换时把 `PI_CODING_AGENT_DIR` 设为其目录。默认配置使用 pi 的普通 agent 目录。打开中的会话保持启动时的配置。
 
@@ -236,7 +236,6 @@ PiS 不写 pi 的 `trust.json` 或 `auth.json`。自定义提供商密钥写入 
 
 - 项目根目录的 `.pi/settings.json`、`mcp.json`、`extensions`、`skills`、`prompts`、`themes`。
 - `.pi/SYSTEM.md` 和 `.pi/APPEND_SYSTEM.md`。
-- 项目根目录的 `SYSTEM.md` 和 `APPEND_SYSTEM.md`。
 - 项目根目录和所有上级目录的 `.agents/skills`。
 - 用户自己的 `~/.agents/skills` 被排除。
 

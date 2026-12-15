@@ -6,7 +6,7 @@ This page records the capability gaps against omp and the improvements PiS needs
 
 ## Scope and method
 
-Comparison date: 2026-12-15 (PiS 0.0.32). Requirements R-01 to R-09 and R-11 to R-22 are implemented and listed below. R-10 is not planned. Sources:
+Comparison date: 2026-12-15 (PiS 0.0.33). Requirements R-01 to R-09 and R-11 to R-22 are implemented and listed below. R-10 is not planned. Sources:
 
 - omp documentation: <https://omp.sh/docs> and its full text at <https://omp.sh/llms-full.txt>.
 - pi documentation: <https://docs.pi.dev/latest>.
@@ -40,7 +40,7 @@ No P0 or P1 requirement is open. This table records how R-01 to R-09 and R-11 to
 | R-01 | Review mode | Reviews a working diff, a commit, a branch range, or a PR/MR diff. Review mode blocks edits, requires findings on changed lines, and records a verdict. Findings stay in the dialog and are not posted to the forge. `internal/bridge/bridge.ts`, `frontend/src/components/ReviewDialog.tsx` |
 | R-02 | Commit and staging | File and hunk staging, hunk discard, and a commit dialog. Commit uses the real index or a temporary index for selected files, so other staged and unstaged work remains. PiS does not track which lines the agent wrote; select hunks. `internal/gitx`, `frontend/src/components/DiffDialog.tsx`, `frontend/src/components/CommitDialog.tsx` |
 | R-03 | GitHub and GitLab | Source control lists issues and PRs/MRs, shows details and checks, checks out a PR, creates and edits a PR, and starts a review of a PR diff through the user's `gh` or `glab` sign-in. It does not create issues or start CI. `internal/forge`, `frontend/src/components/ForgeDialog.tsx` |
-| R-04 | Model roles and presets | Ten roles with fallback chains and picker presets. Default, plan, task, and review are routed; the other roles are stored but not routed. `internal/settings`, `internal/agent`, `frontend/src/components/SettingsDialog.tsx` |
+| R-04 | Model roles and presets | Ten roles with fallback chains and picker presets. Default, plan, task, review, smol, and advisor are routed; vision, commit, and judge are stored for later routing. `/pis-prewalk` and `/pis-prewalk @role` can select any role that has a model. `internal/settings`, `internal/agent`, `internal/bridge/bridge.ts`, `frontend/src/components/SettingsDialog.tsx` |
 | R-05 | Cost and plan usage | Per-run cost cap and a local ledger for today's cost, tokens, and runs. pi reports cost and does not provide plan limits, reset times, speed tiers, or accounts, so PiS does not show or switch them. `internal/agent`, `frontend/src/components/SettingsDialog.tsx` |
 | R-06 | Subagent control | Named agents with instructions, tools, and a model; parallel runs with output, steer, stop, and nested runs through `pis_agent`. Child sessions run with approvals off because they have no approval surface. `internal/agents`, `internal/app/agents_api.go`, `frontend/src/components/AgentsDialog.tsx` |
 | R-07 | Memory | One local JSONL store with session-start injection, the `pis_memory_*` tools, and Settings add, search, pin, edit, and forget. No alternate backend and no semantic index. `internal/memory`, `internal/bridge/bridge.ts` |

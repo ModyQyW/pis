@@ -153,9 +153,11 @@ Active roles:
 | `plan` | Plan mode turns on |
 | `task` | A named agent runs |
 | `review` | A review starts |
-| `smol`, `slow`, `vision`, `commit`, `advisor`, `judge` | Stored for later routing; no feature uses them yet |
+| `smol` | Prewalk switches to it by default after the first edit |
+| `advisor` | Advisor reviews use it, with `slow` as the fallback |
+| `vision`, `commit`, `judge` | Stored for later routing; no feature uses them yet |
 
-Roles are stored in PiS settings, not pi settings. The pi TUI does not see them.
+Roles are stored in PiS settings, not pi settings. The pi TUI does not see them. `/pis-prewalk <role>` and `/pis-prewalk @role` select any role that has a model.
 
 ### Presets
 

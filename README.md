@@ -30,8 +30,8 @@ streaming Markdown, extensions, approvals, plan mode, review, source control,
 changes, model roles, usage, agents, memory, code intelligence, MCP
 configuration, worktrees, session search, workflow features, session
 operations, and the desktop shell work.
-Current public release: **[0.0.32](https://github.com/ModyQyW/pis/releases/tag/v0.0.32)**.
-The update feed resolves to `0.0.32`. The release and
+Current public release: **[0.0.33](https://github.com/ModyQyW/pis/releases/tag/v0.0.33)**.
+The update feed resolves to `0.0.33`. The release and
 update feed are public. macOS is ad-hoc signed, so Gatekeeper requires a
 one-time approval. English is the default. Chinese is available in Settings.
 See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
@@ -252,8 +252,8 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
 - PiS does not record which lines the agent wrote. Select hunks yourself before
   a partial commit.
 - Model roles are stored in PiS settings, not pi settings, so the pi TUI does
-  not share them. Default, plan, task, and review are active; the other roles
-  are stored for later routing.
+  not share them. Default, plan, task, review, smol, and advisor are active;
+  vision, commit, and judge are stored for later routing.
 - The spend cap uses the cost pi reports. It does not read provider plan
   limits, reset times, or accounts, and the ledger starts at zero on this
   release.

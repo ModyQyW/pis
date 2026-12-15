@@ -2,6 +2,26 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.33 (2026-12-15)
+
+- Stop a pi process pipe race from losing the last output and exit diagnostics.
+- Reserve a session ID, file, and bridge path before spawn, so two starts cannot share one pi process. Clean up a failed start.
+- Put an unsent prompt back in the composer after a send or plan rejection. Keep text and attachments typed while a send is pending.
+- Keep attachments chosen before the first message in the new chat.
+- Stop a session start when bridge setup fails.
+- Resolve symbolic links before guard checks for Smart approvals and LSP rename. Block paths outside the workspace and protected paths.
+- Let `**` in permission path globs match zero folders. Stop smart approvals from allowing protected writes through PowerShell, git, `fd --exec`, or redirection syntax.
+- Open SQLite in read-only safe mode for previews and the `pis_sqlite` tool. Limit archive and SQLite reads, skip overlapping `ast-grep` matches, and require a notebook index for `pis_notebook`.
+- Canonicalize missing denied paths in the sandbox, and keep the mode of tool-written files.
+- Reject empty stream rule patterns and Go-only regular expression syntax. Validate workflow fields when settings open and save.
+- Fix guard auto-load, project trust with null entries, usage ledger writes, thinking level events, and agent run cleanup races.
+- Wait for the session to become idle before a scheduled prompt runs. Cancel a schedule that fails to save, and back up a corrupt schedule file.
+- Reject a session archive above 128 MB and cap line reads. Keep structured secrets redacted, and preserve conversation order.
+- Run package install, update, and remove from a neutral folder, and keep unknown provider fields when a key is cleared.
+- Make review work with staged changes on a repository with no commit, and check untracked symbolic links.
+- Fix model role routing to the bridge, prewalk edit tracking, goal check exit codes, loop flags and conditions, and the watchdog cap.
+- Fix login events during early output, dictation lifecycle, stale forge results, Vim `w` and `dd`, duplicate dialog responses, shortcut hints, and Chinese labels.
+
 ## 0.0.32 (2026-12-15)
 
 - Add session operations. Schedule a prompt for later, pack a session into a `.tar.gz` archive, unpack a PiS session archive, redact a session copy, import a Claude or Codex session, and archive closed sessions older than 30 days. Unpack and import write a new session file and do not edit the source.

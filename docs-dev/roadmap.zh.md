@@ -6,7 +6,7 @@
 
 ## 范围与方法
 
-比较日期：2026-12-15（PiS 0.0.32）。需求 R-01 到 R-09 和 R-11 到 R-22 已实现，列在下方。R-10 不做。来源：
+比较日期：2026-12-15（PiS 0.0.33）。需求 R-01 到 R-09 和 R-11 到 R-22 已实现，列在下方。R-10 不做。来源：
 
 - omp 文档：<https://omp.sh/docs>，全文见 <https://omp.sh/llms-full.txt>。
 - pi 文档：<https://docs.pi.dev/latest>。
@@ -40,7 +40,7 @@
 | R-01 | 审查模式 | 审查工作区、某次提交、分支范围或 PR/MR 差异。审查模式阻止修改，要求问题对应到改动的行，记录结论。问题保留在对话框中，不发到代码托管平台。`internal/bridge/bridge.ts`、`frontend/src/components/ReviewDialog.tsx` |
 | R-02 | 提交与暂存 | 文件和 hunk 暂存、hunk 丢弃和提交对话框。提交使用真实暂存区，或用临时索引只提交选中文件，其他已暂存和未暂存工作留在原处。PiS 不识别哪些行由代理写入；需要选择 hunk。`internal/gitx`、`frontend/src/components/DiffDialog.tsx`、`frontend/src/components/CommitDialog.tsx` |
 | R-03 | GitHub 与 GitLab | 源代码管理列出 issue 和 PR/MR，显示详情和检查，检出 PR，新建和编辑 PR，并通过用户的 `gh` 或 `glab` 登录对 PR 差异启动审查。不能新建 issue，也不能启动 CI。`internal/forge`、`frontend/src/components/ForgeDialog.tsx` |
-| R-04 | 模型角色与预设 | 十个角色、后备链和选择器预设。default、plan、task 和 review 已接入；其他角色只保存，不路由。`internal/settings`、`internal/agent`、`frontend/src/components/SettingsDialog.tsx` |
+| R-04 | 模型角色与预设 | 十个角色、后备链和选择器预设。default、plan、task、review、smol 和 advisor 已接入；vision、commit 和 judge 只保存，供以后接入。`/pis-prewalk` 和 `/pis-prewalk @角色` 可以选择任一已配置模型的角色。`internal/settings`、`internal/agent`、`internal/bridge/bridge.ts`、`frontend/src/components/SettingsDialog.tsx` |
 | R-05 | 成本与套餐用量 | 单次运行费用上限和本地账本，显示今天的费用、token 和运行次数。费用由 pi 报告；pi 不提供套餐限制、重置时间、速度等级或账号，因此 PiS 不显示也不切换这些内容。`internal/agent`、`frontend/src/components/SettingsDialog.tsx` |
 | R-06 | 子代理控制 | 具名代理包含指令、工具和模型；支持并行运行、输出、引导、停止，以及通过 `pis_agent` 再开代理。子会话没有审批界面，因此关闭审批运行。`internal/agents`、`internal/app/agents_api.go`、`frontend/src/components/AgentsDialog.tsx` |
 | R-07 | 记忆 | 一个本地 JSONL 存储，支持会话开始注入、`pis_memory_*` 工具，以及设置中的添加、搜索、置顶、编辑和忘记。没有其他后端和语义索引。`internal/memory`、`internal/bridge/bridge.ts` |

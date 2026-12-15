@@ -79,7 +79,7 @@ Tests: `internal/settings/settings_test.go`, `internal/settings/settings_v6_test
 `internal/trust.Inspect` computes project trust state from these resources:
 
 - `.pi/settings.json`, `mcp.json`, `extensions`, `skills`, `prompts`, and `themes` in the project root.
-- `.pi/SYSTEM.md`, `.pi/APPEND_SYSTEM.md`, and `SYSTEM.md` / `APPEND_SYSTEM.md` in the project root.
+- `.pi/SYSTEM.md` and `.pi/APPEND_SYSTEM.md`.
 - `.agents/skills` in the project root and every ancestor, excluding the user's `~/.agents/skills`.
 
 Decision order: the saved PiS decision, the nearest ancestor record in pi `trust.json`, then undecided (show the dialog). A trusted decision stores the fingerprint of the resources the user confirmed. If the current resources differ, PiS treats the project as undecided and shows the dialog again with a changed notice. A trusted project starts pi with `--approve`. PiS never writes the pi trust file. A project `sessionDir` is used only after trust; untrusted projects use the user and standard pi session directories.
@@ -151,7 +151,7 @@ Tests: `internal/forge/forge_test.go`, `internal/gitx/review_test.go`, `internal
 
 `settings.Version` 8 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), the version 7 `trustResources` fingerprints for trusted projects, and the version 8 workflow fields. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
 
-`Agent.ApplyRole` tries each model in order. The manager applies `default` at start; the frontend applies `plan` when plan mode turns on and `review` when a review starts; named agents start with `task`. Other roles are stored but not routed.
+`Agent.ApplyRole` tries each model in order. The manager applies `default` at start; the frontend applies `plan` when plan mode turns on and `review` when a review starts; named agents start with `task`. Prewalk uses `smol` by default, and the advisor uses `advisor` then `slow`. The bridge receives all configured role models in `PIS_ROLE_MODELS`, so `/pis-prewalk <role>` and `/pis-prewalk @role` can pick any configured role. `vision`, `commit`, and `judge` are stored but not routed.
 
 The manager writes each settled run to `usage.jsonl` in the app data folder; `TodayUsage` sums today's entries. The spend cap is checked after each assistant message; when the reported cost reaches the cap, the manager aborts the run and emits `spend-cap`. `agent_settled` clears the cap flag, so each run has its own cap. pi does not expose plan limits, speed tiers, or accounts.
 
@@ -187,14 +187,14 @@ Tests: `internal/bridge/lsp.test.ts`, `internal/bridge/dap.test.ts`.
 
 `internal/piconf` reads and writes pi user configuration:
 
-- `Inspect` reads `settings.json` defaults and resources, `models.json` providers (JSONC comments and trailing commas supported), discovered skill folders, extension folders pi would load, package sources, and merged MCP servers. User servers read without a workspace; project servers carry trust state. Before trust, project paths are listed without reading; project defaults are reported separately.
+- `Inspect` reads `settings.json` defaults and resources, `models.json` providers (JSONC comments and trailing commas supported), discovered skill folders, extension folders pi would load, package sources, and merged MCP servers. Project entries use source `project`. Before trust, project paths are listed without reading; project defaults are reported separately.
 - A fingerprint of the user-level configuration drives the confirmation banner.
 - `Models` runs `pi --list-models` and parses provider and model columns.
 - `SetDefaults`, `SaveProvider`, `RemoveProvider`, `AddPath`, `RemovePath`, `AddPackage`, and `RemovePackage` write pi's `settings.json` or `models.json` atomically under `<file>.lock`. The file is read inside the lock. Unknown fields and per-model fields are preserved.
 - `Inspect` returns only `apiKeySet` and `apiKeyEnv`; a stored key never reaches the page. A saved key goes to `models.json`, and the input stays blank on the next edit.
-- Package declarations are written, not installed; pi installs them at session start.
+- `InstallPackage`, `UninstallPackage`, and `UpdatePackages` run `pi install`, `pi remove`, and `pi update` from a neutral temporary directory after an explicit user action.
 
-`internal/mcp` reads user and project `mcp.json` files. `List` merges them; a project entry can override only `enabled`, `exposure`, and `toolExposure`. `Add` rejects an existing name and writes a simple entry. `SetEnabled` changes only `enabled`; `Remove` deletes the entry from the selected file. Writes keep unknown top-level keys and are atomic. `MCPDialog` accepts an empty workspace, lists user entries, edits user-level entries, and hides the project option.
+`internal/mcp` reads user and project `mcp.json` files. `List` merges them; a project entry replaces a user entry with the same name. When the project entry has no `command`, `url`, or `type`, the transport fields come from the user entry. `Add` rejects an existing name and writes a simple entry. `SetEnabled` changes only `enabled`; `Remove` deletes the entry from the selected file. Writes keep unknown top-level keys and are atomic. `MCPDialog` accepts an empty workspace, lists user entries, edits user-level entries, and hides the project option.
 
 Tests: `internal/piconf/piconf_test.go`, `internal/mcp/mcp_test.go`, `internal/jsonx/jsonx_test.go`.
 
@@ -230,11 +230,11 @@ Tests: `internal/sessions/sessions_test.go`.
 
 `internal/sessions/ops.go` and `internal/app/session_ops.go` add session operations:
 
-- `Schedules` reads and writes `<data>/schedules.json`. `AddSchedule` saves a prompt, a session file, a workspace, and a due time in local `YYYY-MM-DDTHH:MM` form. The scheduler checks every 15 seconds and sends the prompt when the session is open and idle.
-- `Pack` writes a tar.gz archive with the session JSONL and its header. `Unpack` reads an archive and writes a new session file with a fresh UUID in the session directory. `Redact` writes a copy with known secret shapes and sensitive JSON keys replaced by `[REDACTED]`. `Import` reads a Claude or Codex session file and converts its messages into a new pi session.
-- `Collect` moves closed sessions older than 30 days to `<data>/sessions-archive/`, except the newest five sessions of the workspace and open sessions.
-- `SessionsService` requires a known workspace for unpack and import and checks that the destination stays inside the session directory.
-- `Profiles` lists the default profile and the profile folders under `<data>/profiles/`. `SetProfile` validates the name, creates the folder when needed, saves the setting, and sets `PI_CODING_AGENT_DIR` for new pi processes.
+- `Schedules` reads and writes `<data>/schedules.json` with RFC 3339 due times. The scheduler checks every 2 seconds and sends a due prompt when the session is open and idle. A failed send retries three times. A corrupt file is renamed to `schedules.json.corrupt-<nano>` before PiS starts with an empty list. Failed writes roll back the in-memory list.
+- `Pack` writes a tar.gz archive with the session JSONL and its header. `Unpack` reads an archive and writes a new session file with a fresh UUID in the session directory; files over 128 MB fail. `Redact` writes a copy with known secret shapes and sensitive JSON keys replaced by `[REDACTED]`. `Import` reads a Claude or Codex session file and converts its messages into a new pi session.
+- `Collect` moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` under the active pi agent folder, except the newest five sessions of the workspace and open sessions.
+- `SessionsService` requires a known workspace for unpack and import. The new session file uses a generated UUID name in the active session directory.
+- `Profiles` lists the default profile and the profile folders under `<data>/profiles/`. `SetProfile` validates the name, creates `<data>/profiles/<name>/agent/` when needed, saves the setting, and sets `PI_CODING_AGENT_DIR` for new pi processes.
 
 Tests: `internal/sessions/ops_test.go`, `internal/app/session_ops_test.go`.
 
@@ -242,12 +242,12 @@ Tests: `internal/sessions/ops_test.go`, `internal/app/session_ops_test.go`.
 
 `internal/bridge/workflows.ts` registers commands and hooks inside pi:
 
-- Goal budget and check: `/pis-goal budget <tokens|off>` and `/pis-goal check <command|off>`. The bridge adds usage from assistant messages to the `pis-goal` entry, sends a wrap-up turn at the budget, and runs the check at agent settle. A goal with a check continues the turn until the check passes; a goal without a check or budget stays as prompt guidance.
-- Loops: `/pis-loop` repeats a prompt by `--count`, `--for` duration, `--until`, or `--while`; `/pis-ratchet <gate> [prompt]` repeats until the gate exits 0 and stops after four failures; `/pis-autoresearch <benchmark> [prompt]` repeats while the numeric metric improves and stops after two stalls. `/pis-loop off` stops a loop.
-- Prewalk: the `prewalk` setting picks a role or `provider/model[:thinking]` target (default `smol`). After a planning turn, the bridge switches the session model after the first successful edit. `/pis-prewalk off` cancels; `/pis-prewalk restart` re-arms.
-- Advisor: the `advisor` setting picks a role or model, a mode (`turn` or `agent-end`), an interval, and watch text. The bridge reads the last 20 messages plus `<workspace>/WATCHDOG.md`, calls the advisor model, and sends at most two `nit:`, `concern:`, or `blocker:` notes.
-- Compaction: `/pis-compact` (focus text) and `/pis-shake [elide|images|thinking]` drop bulk tool output, image blocks, or thinking blocks from the active context without a model call. `/pis-handoff [focus]` compacts with a structured checkpoint and saves the summary under `<planDir>/handoffs/`. The `compaction` setting sets a token threshold and mid-turn checks.
-- Stream rules: the `streamRules` setting holds text or tool rules. A rule sends a reminder or aborts the run and sends the rule message as the next user message. The bridge registers one leading `(?i)` flag.
+- Goal budget and check: `/pis-goal budget <tokens|off>` and `/pis-goal check <command|off>`. The bridge adds usage from assistant messages to the `pis-goal` entry, sends a wrap-up turn at the budget, and runs the check at agent settle. A check exit code of 0 completes the goal, exit code 1 continues the goal, and any other exit code pauses the goal. A goal without a check or budget stays as prompt guidance.
+- Loops: `/pis-loop` repeats a prompt by `--count`, `--for` duration, `--until`, or `--while`. When both `--until` and `--while` are set, the bridge checks both. `/pis-ratchet <gate> [prompt]` repeats until the gate exits 0 and stops after four failures; `/pis-autoresearch <benchmark> [prompt]` repeats while the numeric metric improves and stops after two stalls. `/pis-loop off` stops a loop.
+- Prewalk: the `prewalk` setting picks a role or `provider/model[:thinking]` target (default `smol`). After a planning turn, the bridge switches the session model after the first successful edit. `/pis-prewalk <target>` accepts a role, `@role`, or `provider/model[:thinking]`; `/pis-prewalk off` cancels; `/pis-prewalk restart` re-arms.
+- Advisor: the `advisor` setting picks a role or model, a mode (`turn` or `agent-end`), an interval, and watch text. The bridge reads the last 20 messages plus at most 4000 bytes of `<workspace>/WATCHDOG.md`, calls the advisor model, and sends at most two `nit:`, `concern:`, or `blocker:` notes.
+- Compaction: the session Compact action runs pi's compaction with optional focus text; `/pis-shake [elide|images|thinking]` drops bulk tool output, image blocks, or thinking blocks from the active context without a model call. `/pis-handoff [focus]` compacts with a structured checkpoint and saves the summary under `<planDir>/handoffs/`. The `compaction` setting sets a token threshold and mid-turn checks.
+- Stream rules: the `streamRules` setting holds text or tool rules. A rule sends a reminder or aborts the run and sends the rule message as the next user message. Patterns must be non-empty and use the JavaScript-compatible regular expression subset; the bridge registers one leading `(?i)` flag.
 
 Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 
@@ -256,10 +256,10 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 `internal/bridge/tools_extra.ts` registers:
 
 - `pis_conflicts`: list, read, and resolve numbered merge-conflict blocks.
-- `pis_notebook`: list, read, edit, and insert Jupyter notebook cells.
-- `pis_ast_edit`: search or replace code by AST shape with `ast-grep`. Preview is the default; `apply: true` writes.
-- `pis_archive`: list zip and tar entries and read one text member.
-- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries.
+- `pis_notebook`: list, read, edit, and insert Jupyter notebook cells. Read and edit require an explicit non-negative integer `index`.
+- `pis_ast_edit`: search or replace code by AST shape with `ast-grep`. Preview is the default; `apply: true` writes. A file with overlapping matches is skipped.
+- `pis_archive`: list zip and tar entries and read one text member. Reads stop at 64 KiB and reject members that start with `-` or contain `..`.
+- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -noinit -readonly`; `readfile()` and `writefile()` are unavailable.
 
 `internal/files/formats.go` extends `Preview` beyond text:
 
@@ -267,7 +267,7 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 - Office files read text from docx, xlsx, and pptx.
 - PDF preview uses `pdftotext` when available; a PDF without a text layer reports that it may be scanned.
 - Archives list entries; `archive.zip!member` reads one member as text.
-- SQLite opens read-only and lists tables with sample rows.
+- Notebook and PDF previews stop at the preview size limit. SQLite opens with `-safe -noinit -readonly` and lists tables with sample rows.
 - `FetchURL` reads an HTTP(S) page, follows only public addresses after DNS resolution, strips markup, and returns text and title.
 
 Tests: `internal/bridge/tools_extra.test.ts`, `internal/files/formats_test.go`.

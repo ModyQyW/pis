@@ -17,7 +17,7 @@ PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 R
 
 V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作和桌面外壳均可用。
 
-当前公开版本是 **[0.0.32](https://github.com/ModyQyW/pis/releases/tag/v0.0.32)**。更新 feed 指向 `0.0.32`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.33](https://github.com/ModyQyW/pis/releases/tag/v0.0.33)**。更新 feed 指向 `0.0.33`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 
@@ -139,7 +139,7 @@ mygo 窗口（Go，系统 WebView）
 - Markdown 中的远程图片会自动加载。模型输出或导入的会话可能发起网络请求。链接仍然只有点击后才会打开。见 [`docs-dev/decisions.zh.md`](docs-dev/decisions.zh.md) 的 ADR-019。
 - Smart 审批和计划模式是启发式规则，不是沙箱。需要真实边界时使用 OS、容器或 pi 自己的隔离。
 - PiS 不记录哪些行由代理写入。部分提交前需要手动选择 hunk。
-- 模型角色保存在 PiS 设置，不在 pi 设置中，因此 pi TUI 不共享这些角色。default、plan、task、review 已接入；其他角色已保存，供以后接入。
+- 模型角色保存在 PiS 设置，不在 pi 设置中，因此 pi TUI 不共享这些角色。default、plan、task、review、smol 和 advisor 已接入；vision、commit 和 judge 已保存，供以后接入。
 - 费用上限使用 pi 报告的费用。它不读取提供商套餐限制、重置时间或账号；账本从本次发布开始记录。
 - 具名代理启动的 pi 会话关闭审批，因为子会话没有审批界面。它们可能运行父会话会询问的命令。只对可信工作启动代理。
 - 记忆是 PiS 数据目录中的明文 JSONL 文件。它在会话开始时进入提示，不加密。
