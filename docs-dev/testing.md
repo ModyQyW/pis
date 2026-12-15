@@ -186,6 +186,14 @@ Browser mode uses mock data. It does not replace a real pi test.
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
 
+### 0.0.35 (2026-12-16)
+
+- `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 135 files and lints 123 files; bridge 91 tests in 5 files; Vitest 58 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
+- New tests cover child agent web tools and worktree cleanup, Codex MCP import fields and literal escaping, repository settings, security scans, session actions, MCP login and reload, extension toggles, and config import.
+- Release workflow `49572702259`: all jobs passed (draft, quality, macOS, Linux, Windows, verify). Release `v0.0.35` is published and latest with 23 assets and no delta files.
+- Plan review fresh-session model fallback: typecheck and build passed. A manual desktop click-through was not run because the flow needs a completed plan and a model call.
+- Update from 0.0.34, manual Windows/Linux desktop QA, and packaged desktop QA: skipped. No installed previous version or test machines.
+
 ### 0.0.34 (2026-12-15)
 
 - `bun run check`: pass. Go format, build, vet, and tests; Vite+ 134 files formatted and 122 linted; i18n coverage and 480 docs links; bridge 89 tests in 5 files; Vitest 58 tests in 12 files; frontend and docs builds (38 pages).

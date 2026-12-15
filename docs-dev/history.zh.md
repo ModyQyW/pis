@@ -28,7 +28,7 @@ V1 从 Go/React 外壳发展到真实 pi 会话、流式 Markdown、工具卡片
 
 ## 当前状态
 
-- 0.0.34 是当前公开版本。0.0.35 正在准备。
+- 0.0.35 是当前公开版本。
 - macOS arm64 是主要手动验证平台。CI 在 macOS、Windows 和 Linux 上运行运行时自检；Windows 和 Linux 的完整手动桌面 QA 仍有限。
 - 没有 Apple 签名 secret 时，macOS 使用 ad-hoc 签名，未公证。设置 secret 后，发布 workflow 可以签名并公证应用。Windows 安装包未签名。
 - 更新使用 GitHub Releases 和 Ed25519 密钥，下载完整归档（无增量）。`scripts/test-installed-update.sh` 检查本地已签名更新。
