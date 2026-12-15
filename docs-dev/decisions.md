@@ -2,10 +2,9 @@
 
 [English](decisions.md) | [简体中文](decisions.zh.md)
 
-Status: **accepted 2026-11-22** after the round-1 grilling answers (all A).
-The Q6 extension-conflict constraint applies to ADR-008, ADR-009, and ADR-010.
+Status: accepted.
 
-Format is a lightweight ADR: context, decision, consequences, alternatives.
+Format is a lightweight ADR: context, decision, consequences, alternatives. The Q6 extension-conflict constraint applies to ADR-008, ADR-009, and ADR-010.
 
 ---
 
@@ -74,12 +73,15 @@ extensions/settings do not load and no prompt appears. Reproduced.
 **Decision.** The app reads pi's `trust.json` and detects trust-requiring
 resources. If undecided and resources exist, show a native/web trust dialog
 listing what will load. Persist the app's decision. Pass `--approve` only when
-trusted; otherwise pass nothing. Never write pi's `trust.json`. Re-prompt if the
-project's trust-requiring resources change.
+trusted; otherwise pass nothing. Never write pi's `trust.json`. Store the
+fingerprint of the confirmed resource set with the decision; if the set changes,
+ask again.
 
 **Consequences.** Trust is explicit and visible. A project trusted in the CLI is
-honored; a project trusted in our app is not written back to pi's store. The app
-must restart a session after a trust change.
+honored; a project trusted in our app is not written back to pi's store. A new
+or removed trust-requiring resource needs a new decision. Settings version 7
+clears earlier decisions because they recorded no resource set. The app must
+restart a session after a trust change.
 
 ---
 
@@ -88,10 +90,12 @@ must restart a session after a trust change.
 **Context.** pi session JSONL, auth, models, settings, and packages are shared
 with the CLI. Writing them behind pi's back risks corruption and incompatibility.
 
-**Decision.** Never write pi session JSONL, `auth.json`, `models.json`, or
-`settings.json`. Use pi commands for mutation (prompt, fork, rename, compact,
-install, auth). Read session JSONL only for a display cache. App state lives in
-`PathUserData` (recent workspaces, trust decisions, UI preferences, permissions).
+**Decision.** Never write pi session JSONL, `auth.json`, or `trust.json`. Use
+pi commands for session mutation (prompt, fork, rename, compact, auth). Read
+session JSONL only as a display cache. App state lives in `PathUserData` (recent
+workspaces, trust decisions, UI preferences, permissions, agent data). ADR-020
+later allows explicit user actions in PiS to write pi's `mcp.json`,
+`settings.json`, and `models.json`; pi installs packages and loads the result.
 
 **Consequences.** CLI and app stay compatible. Some actions require a session
 restart. Delete session via trash after closing the process.
@@ -232,10 +236,9 @@ Markdown with its official code (Shiki), KaTeX math, CJK, and Mermaid plugins.
 `diff` for patch parsing. Lucide icons.
 
 **Consequences.** Fast iteration, accessible primitives, good ecosystem. The
-Markdown renderer is a lazy chunk (1.75 MB, 580 KB gzip) with a 634 KB main
-chunk (198 KB gzip). Production builds omit source maps. The transcript is
-memoized per row and virtualized; streaming Markdown is deferred so token
-updates do not force a full re-render.
+Markdown renderer and syntax chunks load on demand. Production builds omit
+source maps. The transcript is memoized per row and virtualized; streaming
+Markdown is deferred so token updates do not force a full re-render.
 
 **Alternatives.** Radix plus a second primitive layer (rejected: two design
 systems); hand-rolled Markdown (rejected: table/math/diagram/code maintenance);
@@ -276,7 +279,7 @@ mtime/size. No database dependency in v1.
 | App bundle excluding pi | < 30 MB |
 | Session switch (cached) | < 100 ms |
 
-Measured on the delivery machine. Regressions are recorded in `testing.md`.
+Measured on the delivery machine; re-measure when a change affects a budget.
 
 **Consequences.** Drives architecture (fast JSONL, delta coalescing,
 virtualization). We measure before claiming.
@@ -493,7 +496,9 @@ session directories, the plan file, `TMPDIR`, `/dev`, and the build caches
 under `~/Library/Caches`, `~/.bun`, and `~/go`. Reads, credentials, and the
 network stay open. The profile is written to a temp file and removed when the
 process exits or fails to start. The setting is refused where no sandbox
-exists, and an open chat keeps the boundary it started with.
+exists, and an open chat keeps the boundary it started with. ADR-027 adds deny
+rules after the allow list for program folders that run outside the sandbox and
+starts `/usr/bin/sandbox-exec` by absolute path.
 
 **Consequences.** A stray write outside the project fails with `Operation not
 permitted`. A build that writes a cache outside the allow list also fails, so

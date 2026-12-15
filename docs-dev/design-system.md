@@ -98,7 +98,7 @@ Product-specific surfaces (tool cards, diff, approval dock, extension rail, chan
 - Single-choice buttons expose `aria-pressed`.
 - Global focus: 2 px `--focus-ring` outline with a 2 px offset. Do not remove it.
 - Never put `outline-none` on a focusable element. In Tailwind v4 it sets `--tw-outline-style: none`, which `focus-visible:outline-2` does not undo — it only sets the width. The ring silently stops painting. Use `focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]` and no `outline-none`.
-- The ring sits in the `outline-offset` gap, so it meets the surface behind the control (canvas, surface, surface-2), never the control's own fill. `--focus-ring` clears 4.5:1 against all of them in every palette and mode.
+- The ring sits in the `outline-offset` gap, so it meets the surface behind the control (canvas, surface, surface-2), never the control's own fill. `--focus-ring` clears 3:1 against all of them in every palette and mode; compare it with that surface, not the control fill.
 - Prefer real text over icon-only controls; icon-only buttons need `aria-label` and a shared tooltip.
 
 ## Responsive behavior

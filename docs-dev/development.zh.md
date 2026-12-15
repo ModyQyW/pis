@@ -53,7 +53,9 @@ bun run dev:web
 | `bun run test:bridge` | bridge Bun 测试 |
 | `bun run build` | 构建本机应用 |
 | `bun run build:web` | 只构建前端 |
+| `go test ./internal/...` | Go 测试，包括真实的沙箱写入测试 |
 | `bun run generate` | 生成 `frontend/src/mygo.ts` |
+| `bun run cn:build` | 修改 `--text-*` 令牌后重新生成 `cn` 类表 |
 | `bun run docs:dev` | 启动用户文档站 |
 | `bun run docs:build` | 构建用户文档站 |
 | `bun run docs:preview` | 预览用户文档站 |
@@ -135,7 +137,7 @@ Go 服务的导出方法会被绑定到页面。
 
 字段缺失时的默认值要明确。布尔字段无法区分「未设置」和 `false` 时，使用 schema 版本迁移。
 
-当前版本在 `settings.Version`。版本 1 的文件没有 `sendOnEnter`，加载时保持 `true`；版本 2 的文件没有 `palette`，加载时保持默认的暖砂。
+当前 schema 版本是 `settings.Version`（7）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
 
 ## 修改 bridge
 
@@ -202,7 +204,7 @@ PIS_INTEGRATION=1 go test ./internal/agent -run TestStartAndInspectRealPi
 
 - 不伪造工具结果、审批结果或会话状态。
 - 不静默吞错误。错误必须带上下文，并到达用户或错误处理器。
-- pi 的会话、凭据、模型和信任文件只读。用户操作除外：删除会话、写 `mcp.json`。
+- pi 的会话、凭据和信任文件只读。明确的用户操作可以删除会话，或写入 `mcp.json`、`settings.json`、`models.json`（ADR-020）。
 - 新增路径检查时解析符号链接。
 - 新增会话文件读取时设置字节上限。
 - 新增列表时考虑虚拟化或上限。

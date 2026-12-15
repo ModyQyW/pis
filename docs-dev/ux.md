@@ -40,47 +40,11 @@ PiS is a calm, fast, native-feeling coding agent. It is not an IDE and not a cha
 
 ## Visual system
 
-Themes:
+Appearance has two independent choices: mode (System, Light, Dark) and palette. Four palettes ship: Amber (default), Graphite, Teal, and Ink. Each palette has tuned light and dark values, never inverts, and stores with the other settings.
 
-- Appearance has two independent choices: mode (System, Light, Dark) and palette.
-- Four palettes ship: Amber (default), Graphite, Teal, and Ink.
-- Amber keeps warm neutral surfaces with an amber brand accent. Graphite uses cool neutrals with a steel blue accent. Teal uses cool neutrals with a deep teal accent. Ink is neutral gray with a near-black accent.
-- Each palette is tuned for light and dark separately. Palettes never invert, and switching one does not change layout.
-- Primary actions use the near-black primary surface, not the brand color. The brand color marks identity, active state, and focus.
-- Status colors (success, warning, danger) are independent of the palette.
-- The palette is stored with the other settings. Existing users keep Amber after an upgrade.
+Primary actions use the near-black primary surface, not the brand color. The brand color marks identity, active state, and focus. Status colors are independent of the palette. Tool rows are compact and expand on demand; code and diffs use `--code-font-size`. Motion uses the 120/160/200 ms scale with ease-out and respects `prefers-reduced-motion`. Icons are Lucide at 11–15 px.
 
-Type:
-
-- System UI font on macOS; monospace for code.
-- One scale: nano 10, micro 11, label 12, body 13.5, body-large 14, title 16, heading 20, display 30.
-- Body line height is 1.7 and Markdown uses 1.72. Code size follows the code font size setting.
-- Nano is only the compact context percentage badge. Other labels never drop below 11 px, and components do not use arbitrary font sizes.
-- Settings can change code font size and interface scale.
-
-Color:
-
-- Palettes set raw values; components read only semantic names (canvas, surface, foreground, subtle, faint, control, brand).
-- Contrast floors: body text 4.5:1, large text and icons 3:1. Control boundaries use the `control` token at 3:1.
-- Light and dark are tuned separately, not inverted.
-- No purple gradients and no glass everywhere.
-- Layered neutrals with 1 px borders. Floating layers use one of three shadows: popover, dialog, or float.
-- One scrim token backs every overlay. Tool cards use a quieter surface than messages. Secondary text is subtle; tertiary text is faint.
-
-Density:
-
-- Comfortable, not airy. Tool rows are compact and expand on demand.
-- Code blocks and diffs use a separate font-size variable.
-
-Motion:
-
-- Fast 120 ms, base 160 ms, slow 200 ms, ease-out for panels and popovers.
-- A blinking cursor while text streams. No bouncing.
-- Respect `prefers-reduced-motion`.
-
-Icons:
-
-- Lucide, 11–15 px. 12 px in dense rows, 13–14 px for a row's main action, 15 px in toolbars. No emoji as UI icons.
+Tokens, palettes, type scale, shadows, and accessibility floors are in [Design system](design-system.md).
 
 ## Components
 
@@ -98,18 +62,13 @@ Icons:
 
 ## Settings
 
-- Settings uses a section list on the left. Each section renders alone; the body does not hold every control in one scroll.
-- The search field matches section titles and setting names in the current language. The first match opens, so the reader does not switch sections or scroll to find a control.
-- Dropdowns use the shared Base UI Select or Combobox surface. There are no native `<select>` elements. Combobox fields are searchable: opening selects the current label, and typing filters the list.
-- When the default provider is Automatic, the model popup shows a provider list on the left. It filters the model list to one provider; the full model list never appears at once.
-- Appearance and Notifications are separate sections. Provider sign-in lives in Models and providers, not a separate Providers page.
-- The settings surface has a fixed height (`min(760px, calc(100dvh - 64px))`); the section list does not move when a section is shorter or taller.
-- Approvals lists PiS built-in, each detected approval extension, and Allow all as cards with an Active, Off, or Installed badge and a documentation button. Selecting PiS forces it on; the Smart and Ask all policy row appears only while PiS is active.
-- Sandbox lists the PiS boundary, each detected sandbox extension, and No sandbox. The section explains the write boundary before the cards: the project, pi's own folders, the plan file, and temporary storage. Turning the PiS boundary on asks once.
-- Plan mode always lists PiS built-in, pi-plan-mode, and Plannotator; an uninstalled option is disabled.
-- Goal lists PiS built-in, pi-goal-x, pi-codex-goal, and Off. The built-in goal's Goal button opens a popover that sets, shows, or clears the objective; an active goal appears in the status rail above the composer. When both packages are installed, the section warns that pi does not start.
-- Language offers Automatic (follow the system), English, and Chinese.
-- The raw extension widget switch off by default. Turning it on asks once, because a terminal widget can render wrong or break the window.
+- Settings uses a section list on the left. Each section renders alone, and the surface keeps a fixed height (`min(760px, calc(100dvh - 64px))`) so the list does not move.
+- The search field matches section titles and setting names in the current language and opens the first match.
+- Dropdowns use the shared Base UI Select or Combobox. Combobox fields are searchable: opening selects the current label, and typing filters the list.
+- When the default provider is Automatic, the model popup shows a provider rail that filters the list to one provider.
+- Appearance and Notifications are separate sections; provider sign-in lives in Models and providers.
+- Approval, Sandbox, Plan mode, Goal, Computer control, and Browser control list each source with a badge, documentation link, and disabled uninstalled rows. Turning Sandbox on or enabling raw extension widgets asks once. The built-in goal has a popover to set, show, or clear the objective; an active goal shows in the status rail. Details are in [Feature implementation](features.md#approvals-plan-mode-and-goals).
+- Language offers Automatic, English, and Chinese.
 
 ## Transcript
 

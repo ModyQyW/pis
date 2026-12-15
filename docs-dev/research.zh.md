@@ -88,16 +88,7 @@ RPC 是唯一不重写 pi 加载器、包管理器、认证和会话机制的路
 
 ## 架构选择
 
-调研导致以下选择。细节见[架构与数据流](architecture.zh.md)和[决策记录](decisions.zh.md)。
-
-1. 用 RPC，不用 SDK。
-2. 每个打开会话一个 pi 进程。
-3. 在应用里询问项目信任，同意后才传 `--approve`。
-4. 首屏读 JSONL；pi 仍是权威。
-5. 只传增量，16 ms 合并。
-6. 内置 bridge 负责会话树、计划模式、审批和状态。
-7. 应用内不跑 HTTP 服务；使用 typed IPC 和应用 origin。
-8. 会话、凭据、模型和信任归 pi。
+调研结论记录在 ADR-001 到 ADR-024 中：RPC 兼容真实扩展、每个打开会话一个 pi 进程、应用负责项目信任、JSONL 首屏、16 ms 增量合并、内置 bridge 补齐 RPC 缺口、系统 webview 和 pi 拥有的数据。ADR-026 对工作流服务保持同一原则：默认使用 typed IPC，只有代理控制使用带每进程 token 的本地回环 HTTP 端点。细节见[架构与数据流](architecture.zh.md)和[决策记录](decisions.zh.md)。
 
 ## 差异化
 

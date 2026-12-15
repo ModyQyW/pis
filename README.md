@@ -28,8 +28,8 @@ builds macOS, Windows, and Linux artifacts for both amd64 and arm64. Core sessio
 streaming Markdown, extensions, approvals, plan mode, review, source control,
 changes, model roles, usage, agents, memory, code intelligence, MCP
 configuration, worktrees, session search, and the desktop shell work.
-Current public release: **[0.0.30](https://github.com/ModyQyW/pis/releases/tag/v0.0.30)**.
-The update feed resolves to `0.0.30`. The release and
+Current public release: **[0.0.31](https://github.com/ModyQyW/pis/releases/tag/v0.0.31)**.
+The update feed resolves to `0.0.31`. The release and
 update feed are public. macOS is ad-hoc signed, so Gatekeeper requires a
 one-time approval. English is the default. Chinese is available in Settings.
 See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and

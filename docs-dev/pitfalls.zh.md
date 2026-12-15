@@ -41,8 +41,8 @@
 **规则。** 关闭 stdin，等约 3 秒，再 kill。退出事件要带上 stderr 尾部。没有用户意图时，绝不静默杀掉正在运行的轮次。
 
 ### P-008：一个会话，一个写入者
-**证据。** pi 不阻止两个进程打开同一个会话文件。pi-gpui 用 lease 文件，终端版 pi 没有。
-**规则。** 应用内一个会话最多打开一次；在会话文件旁（或应用状态里）写一个 lease，发现外部 lease 就拒绝或警告。绝不静默地跑两个写入者。
+**证据。** pi 不阻止两个进程打开同一个会话文件。两个进程写同一个文件会追加到同一棵树，其中一个变得无法访问。
+**规则。** 管理器为每个会话文件只保留一个存活进程。`Start` 解析路径并返回存活会话（`liveSessionForFile`）；`CloseByFile` 关闭绑定该文件的所有会话。绝不对同一文件启动第二个进程。
 
 ### P-009：恢复会话会卡在 `get_messages`
 **证据。** 243 条消息，566 KB，含启动约 1.5 秒。
@@ -158,8 +158,7 @@ skills，以及 guard/status 扩展。注册我们自己的版本会遮蔽它们
 
 ### P-036：HMR 重载会丢失当前会话（仅开发环境）
 **现象。** 编辑前端代码会重载 webview；当前会话回到首页状态，因为状态存在内存里。
-**规则。** 不要把它当生产行为。QA 时用开发深链（`PIS_OPEN_SESSION` /
-`?session=`）重新打开。生产环境的重载最终应该从应用状态恢复上一个会话。
+**规则。** 生产环境从应用状态恢复上一个会话。开发环境的 HMR 重载仍会清空 store；QA 时用开发深链（`PIS_OPEN_SESSION` / `?session=`）重新打开。
 
 ### P-037：用构造的历史记录 `--session` 恢复可能弄坏扩展
 **证据。** 手写的一条种子助手消息没有 `usage`，让已安装扩展在第一次提示时抛错；同样的提示在 pi CLI 里加 `--no-session` 可以工作。
@@ -173,16 +172,6 @@ skills，以及 guard/status 扩展。注册我们自己的版本会遮蔽它们
 **现象。** 恢复的会话先画出快速记录，随后会话 key 从临时路径 key 变成 pi 的应用 id，条目消失了。
 **规则。** `openSummary` 在迁移前同时等待记录读取和 pi 启动完成，并使用当前存在的条目；遇到未知应用 id 时先缓冲事件。
 
-### P-040：状态 UI 和对话框 UI 是不同协议
-**现象。** 启动包看起来像阻塞对话框，因为每个 `extension_ui_request` 都被报成错误。
-**规则。** 即发即忘（`notify`、`setStatus`、`setWidget`、`setTitle`、
-`set_editor_text`）只更新状态；只有 `select`/`confirm`/`input`/`editor`
-进入阻塞对话框队列。
-
-### P-041：用量对象没有保证
-**现象。** 一个没有 `usage` 的合成会话让已安装扩展在 `totalTokens` 上抛错；前端防护避免应用再添一个自己的故障。
-**规则。** 摄入时规范化用量；渲染时把 cost/tokens 当可选字段。
-
 ### P-042：bridge 源码必须带版本
 **现象。** 改了 `bridge.ts` 但没有提升 `bridge.Version`，pi 会继续从应用数据目录加载旧文件。
 **规则。** 源码一变就提升 `internal/bridge/bridge.go` 的 `Version`；`Ensure` 会写新文件并删除旧的 `pis-bridge-*.ts`。
@@ -194,10 +183,6 @@ skills，以及 guard/status 扩展。注册我们自己的版本会遮蔽它们
 ### P-044：信任决策归应用所有，但要兼容 pi
 **现象。** RPC 没有信任 UI；不带标志时项目资源会静默不加载。
 **规则。** 读取 pi 的 `trust.json`，把 PiS 的决策存在应用设置里，只有用户同意后才传 `--approve`。绝不写 pi 的信任文件。
-
-### P-045：Q6 扩展冲突
-**现象。** 检测到 `cc-safety-net` 时会和内置批准 guard 双重提示；通用注册 `todo`/`ask` 会遮蔽用户工具。
-**规则。** 检测已知 guard，除非强制否则默认关闭我们的 guard；bridge 命令用 `pis-*`；绝不注册 `todo`、`ask_user_question`、`plan` 或 `subagents`；已安装 plan 命令时展示它，不要声称自己有。
 
 ## UI 系统、Markdown 与打包
 
@@ -295,14 +280,6 @@ skills，以及 guard/status 扩展。注册我们自己的版本会遮蔽它们
 **现象。** `vp check` 会跟踪 `internal/bridge/bridge.ts`，并报告缺少
 `@earendil-works/pi-coding-agent` 模块，尽管 bridge 运行在 pi 里，不在前端。
 **规则。** 在 `internal/bridge/pi-coding-agent.d.ts` 声明这小组外部扩展接口，并在把动态工具输入转成字符串前做防护。不要用 ignore 模式把整个 bridge 静音；类型检查器在那里发现了真实的批准表 bug。
-
-### P-065：Netlify 识别的是 bun.lockb，不是 bun.lock
-**现象。** Netlify 在文档构建命令前运行了 `npm install`，因为仓库用的是文本
-`bun.lock`，而 Netlify 文档中的自动 Bun 检测针对 `bun.lockb`。
-**规则。** 手动部署时本地构建并上传 `docs-user-build/`。用 Git 集成时，显式设置
-`bun install --frozen-lockfile && bun run docs:build`，并检查部署日志。不要加第二个锁文件。
-
-当前部署只用 Cloudflare Pages，地址 `https://pis.modyqyw.top`。
 
 ### P-066：Vite+ 取代了单独的 tsc 命令
 **现象。** `tsc -p frontend/tsconfig.json` 和 `tsc -p tsconfig.json`

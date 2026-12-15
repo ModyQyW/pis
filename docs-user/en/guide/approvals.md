@@ -33,7 +33,7 @@ The dialog lists the detected resources. Check the paths and content, then selec
 - Trust project: pi loads these resources.
 - Don't trust: pi skips them.
 
-PiS reads pi's trust record but does not write to it. PiS stores its own decision in its settings. A project `sessionDir` is used only after you trust the project; untrusted projects list sessions from the user and standard pi directories.
+PiS reads pi's trust record but does not write to it. PiS stores its own decision in its settings. If the project gets a new trust-requiring resource, PiS asks again before it starts a session. A project `sessionDir` is used only after you trust the project; untrusted projects list sessions from the user and standard pi directories.
 
 An open session keeps the trust state from its start. After you change trust, close the session and open it again.
 

@@ -23,22 +23,26 @@ flowchart LR
 | 目录 | 职责 |
 |---|---|
 | `main.go` | 窗口、原生菜单、IPC 绑定、退出保护 |
-| `internal/agent` | pi 进程、RPC 命令、事件、增量合并 |
-| `internal/app` | 项目、设置、会话服务、菜单事件 |
-| `internal/auth` | `pi auth login` 的 pty 终端 |
-| `internal/bridge` | 内置 pi 扩展，补齐会话树、计划模式、目标、审批、审查、代理、记忆和 LSP/DAP 工具 |
-| `internal/sessions` | 会话 JSONL 读取、摘要、搜索 |
-| `internal/files` | 文件列表、搜索、只读预览 |
-| `internal/gitx` | Git 状态、diff、还原、工作树 |
-| `internal/mcp` | `mcp.json` 读取和原子写入 |
-| `internal/piconf` | pi 设置、提供商、技能、扩展和包的读取与原子写入 |
-| `internal/trust` | 项目信任资源和 pi 信任记录读取 |
-| `internal/settings` | 应用设置和 schema 迁移 |
-| `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
-| `internal/forge` | 通过已登录的 `gh` 或 `glab` CLI 读取 PR/MR 和 issue；新建、更新、检出、检查与差异 |
+| `internal/agent` | pi RPC 进程、命令、事件、增量合并、用量账本 |
 | `internal/agents` | 具名代理定义和运行记录 |
-| `internal/memory` | 本地追加式记忆日志 |
+| `internal/app` | 项目、设置、信任、通知、会话服务、本地回环代理端点 |
+| `internal/auth` | `pi auth login` 的 pty 终端 |
+| `internal/bridge` | 内置 pi 扩展：审批、规则、计划模式、目标、审查、代理、记忆、LSP/DAP 工具 |
+| `internal/files` | 文件列表、搜索、只读预览 |
+| `internal/forge` | 通过已登录的 `gh` 或 `glab` CLI 读取和执行 PR/MR 与 issue 操作 |
+| `internal/gitx` | Git 状态、diff、暂存、提交、还原、工作树、审查差异 |
+| `internal/guard` | 检测审批、计划、目标和界面控制包 |
+| `internal/jsonx` | 带注释 JSON 读取和普通文件检查 |
+| `internal/mcp` | `mcp.json` 读取和原子写入 |
+| `internal/memory` | 本地追加式 JSONL 记忆日志 |
+| `internal/permissions` | 权限规则解析和已保存授权 |
+| `internal/piconf` | pi 设置、模型、提供商、技能、扩展和包的读取与原子写入 |
+| `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
+| `internal/sandbox` | pi 进程的 macOS seatbelt 写入边界 |
+| `internal/sessions` | 会话 JSONL 读取、摘要、搜索 |
+| `internal/settings` | 应用设置和 schema 迁移 |
 | `internal/shellpath` | 登录 shell 的 `PATH` |
+| `internal/trust` | 项目信任资源和 pi 信任记录读取 |
 | `frontend/src` | React UI、状态、IPC 包装 |
 
 ## 窗口和 IPC
@@ -64,13 +68,14 @@ mygo 提供系统 WebView、窗口、菜单、通知和 IPC。Go 服务用 `mygo
 
 ## 进程模型
 
-每个打开的会话对应一个 `pi --mode rpc` 子进程。
+每个打开的会话对应一个 `pi --mode rpc` 子进程。一个会话文件只有一个存活进程：恢复已打开的文件时返回存活会话，不启动第二个进程。
 
 启动参数：
 
-- 新会话：`--session-id <id>`，可选 `--name`、`--approve`、`-e <bridge>`。
+- 新会话：`--session-id <id>`，可选 `--name`、`--append-system-prompt`、`--tools`、`--model` 和 `--thinking`、`--approve`、`-e <bridge>`。
 - 恢复会话：`--session <path>`。
-- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_WORKSPACE`、`PIS_MEMORY_FILE`，以及代理端点的 token 和 URL。
+- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_RULES`、`PIS_GRANTS_FILE`、`PIS_WORKSPACE`、`PIS_PLAN_FILE`、`PIS_MEMORY`、`PIS_MEMORY_FILE`、`PIS_AGENTS_URL`、`PIS_AGENTS_TOKEN`、`PIS_PARENT_SESSION` 和 `PIS_AGENT`。
+- 开启沙箱设置时，进程用生成的 seatbelt 配置在 `/usr/bin/sandbox-exec` 下启动。
 
 `Agent manager` 用 map 保存会话 id 到进程。会话关闭时，Go 侧关闭 stdin，等待 3 秒，再杀进程。
 
@@ -177,8 +182,8 @@ PiS 不等待 pi 重建上下文。打开会话时：
 读取上限：
 
 - 单次显示读取：128 MB。
-- 文件搜索：每个会话 2 MB。
 - 摘要扫描：每个文件 4 MB。
+- 命令面板搜索：每个会话读取最新的 2 MB，所有会话总计 32 MB。
 - 摘要缓存：按路径、cwd、mtime 和 size 命中。
 - 搜索读取不修改会话文件。
 
@@ -196,10 +201,9 @@ pi 拥有：
 
 PiS 拥有：
 
-- `settings.json`。
-- `window-state.json`。
-- 内置 bridge 扩展。
-- 本地草稿和最后会话键。
+- `settings.json`、`window-state.json`、本地草稿和最后会话键。
+- 内置 bridge 扩展及其生成的版本目录。
+- 代理定义和运行、记忆日志、用量账本和已保存权限授权。
 
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。
 
@@ -237,60 +241,42 @@ PiS 不写 pi 的 `trust.json`、`auth.json` 或会话内容。自定义提供�
 2. pi 的 `trust.json` 中最近的上级记录。
 3. 未决定，显示对话框。
 
+PiS 把决定和已确认资源集合的指纹一起保存。当前集合不同时，`Inspect` 返回未决定并设置 `changed`，对话框再次询问。设置版本 7 清除没有指纹的旧决定。
+
 用户信任后，启动参数加入 `--approve`。pi 把它视为本次运行的临时批准。PiS 不写 pi 的信任文件。
 
 `--approve` 是完整信任。资源列表必须覆盖 pi 实际会加载的资源，否则会出现没有对话框的加载。新增 pi 信任资源时，同步更新 `internal/trust` 和测试。
 
 ## 审批和计划模式
 
-`internal/bridge/bridge.ts` 是以 `-e` 加载的 pi 扩展。
+`internal/bridge/bridge.ts` 是以 `-e` 加载的 pi 扩展，在 `tool_call` 中处理工具调用：
 
-审批：
+- `permissions.rules` 中的规则按 deny、ask、allow 顺序先匹配。Smart 检查破坏性 shell、敏感和受保护读取、工作区外路径、解释器代码和修改类工具。没有 UI 时拒绝调用。
+- 会话授权保存在内存中。总是允许通过 `PIS_GRANTS_FILE` 把精确授权追加到 `permission-grants.jsonl`。
+- 计划模式保留只读工具，把 `write`、`edit` 和 `multi_edit` 限制到 `PIS_PLAN_FILE`，按只读白名单检查 shell 命令，并把状态保存在 `pis-plan` 条目中。
+- 目标状态保存在 `pis-goal` 条目中。审批、计划、目标和界面控制包的检测在 `internal/guard`。
 
-- `tool_call` 事件里检查工具名和参数。
-- Smart 检查破坏性 shell、敏感文件、工作区外路径和修改类工具。
-- 每次批准生成一个 grant key。会话内的 grant 存在内存中。
-- 没有 UI 时拒绝调用，无人值守时不会执行。
-
-计划模式：
-
-- 开启时保留只读工具，并把 `write` 和 `edit` 限制到计划文件。
-- `tool_call` 再检查修改类工具和 shell 命令。规则先于策略决定 allow、ask 或 deny；Smart 检查敏感读取、受保护路径和解释器代码。
-- 通过 `before_agent_start` 注入计划指令。
-- 状态保存在 `pis-plan` 自定义条目中。
-
-- 计划模式是规则保护。Smart 会询问内联解释器代码，但已批准的脚本和未知扩展工具仍可能修改文件。ADR-009 和 ADR-010 记录了这个边界。
+计划模式是规则保护，不是安全边界：已批准的脚本或未知扩展工具仍可能修改文件。ADR-009、ADR-010 和 ADR-025 记录了这个边界。每种检查的细节见[功能实现](features.zh.md#审批计划模式目标和界面控制)。
 
 ## 安全边界
 
 - 项目信任控制项目资源是否加载。
 - 审批控制单次工具调用。规则和已保存的授权细化审批，不替代审批。
 - 计划模式控制当前会话是否允许修改。
+- 可选的沙箱设置是 macOS 上 pi 进程的操作系统写入边界。它不限制读取、凭据或网络。
 - 系统权限、容器和虚拟机才是隔离边界。
 
 其他事实：
 
-- 凭据只由 pi 保存。
 - 诊断不包含 prompt 或会话内容。
 - 文件预览和未跟踪 diff 会解析符号链接，并检查工作区边界。
 - Markdown 远程图片会直接加载，ADR-019 记录了这个取舍。
-- 渲染进程可以调用所有导出的 IPC 方法。新增方法时检查最小权限。
 
 ## 性能约束
 
 ADR-013 把性能作为验收条件。
 
-主要手段：
-
-- 16 ms 增量合并。
-- 虚拟化会话列表。
-- 按需加载 Markdown、代码语法、Mermaid 和 KaTeX。
-- 首屏只读 JSONL，不启动完整上下文。
-- 会话摘要缓存。
-- 搜索读取有上限。
-- 工具输出按需渲染。
-
-修改这些路径时，先看[测试](testing.zh.md)中的验证记录和预算。
+主要手段：16 ms 增量合并、虚拟化对话记录和会话树、按需加载 Markdown 和语法块、从 JSONL 首次显示、会话摘要缓存、有上限的搜索读取和按需渲染工具输出。预算在 ADR-013 中；修改这些路径前先核对预算。
 
 ## 相关文档
 

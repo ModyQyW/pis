@@ -98,7 +98,7 @@
 - 单选按钮暴露 `aria-pressed`。
 - 全局焦点：2 px `--focus-ring` 外框，偏移 2 px。不要移除。
 - 不要在可获得焦点的元素上写 `outline-none`。在 Tailwind v4 里它设置 `--tw-outline-style: none`，而 `focus-visible:outline-2` 不会撤销它——它只设宽度。外框会静默消失。请用 `focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]`，不要 `outline-none`。
-- 外框位于 `outline-offset` 留出的间隙里，接触的是控件背后的表面（canvas、surface、surface-2），不是控件自身填充色。`--focus-ring` 在所有色板和模式下对它们都 ≥4.5:1。
+- 外框位于 `outline-offset` 留出的间隙里，接触的是控件背后的表面（canvas、surface、surface-2），不是控件自身填充色。`--focus-ring` 在所有色板和模式下对它们都 ≥3:1；比较对象是该表面，不是控件填充色。
 - 优先使用带文字的控件；纯图标按钮必须有 `aria-label` 和共享工具提示。
 
 ## 响应式行为

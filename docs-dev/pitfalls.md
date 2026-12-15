@@ -59,10 +59,11 @@ tail. Never silently kill a running turn without user intent.
 
 ### P-008 — One session, one writer
 **Evidence.** pi does not prevent two processes opening the same session file.
-pi-gpui uses lease files; terminal pi does not.
-**Rule.** Open a session at most once in the app; write a lease next to the
-session file (or app state) and refuse/warn if a foreign lease exists. Never
-silently run two writers.
+Two processes on one file append to the same tree and one becomes unreachable.
+**Rule.** The manager keeps one live process per session file. `Start` resolves
+the path and returns the live session (`liveSessionForFile`); `CloseByFile`
+closes every session bound to the file. Never start a second process on the
+same file.
 
 ### P-009 — Resuming blocks on `get_messages`
 **Evidence.** 243 messages / 566 KB / ~1.5 s including startup.
@@ -232,9 +233,9 @@ sessions even if pi normally writes usage.
 ### P-036 — HMR reload loses the active session (dev only)
 **Symptom.** Editing frontend code reloads the webview; the active session
 returns to the home state because the store is in memory.
-**Rule.** Do not treat this as production behavior. For QA, relaunch with the
-dev deep link (`PIS_OPEN_SESSION` / `?session=`). A production reload should
-eventually restore the last session from app state.
+**Rule.** Production restores the last session from app state. The dev HMR
+reload still resets the store; for QA, relaunch with the dev deep link
+(`PIS_OPEN_SESSION` / `?session=`).
 
 ### P-037 — `--session` resume with crafted history can break extensions
 **Evidence.** A hand-written seed assistant message without `usage` made an
@@ -256,19 +257,6 @@ key changed from the temp path key to pi's app id and the entries disappeared.
 migrating, and uses whichever entries are present; it also buffers events for
 an unknown app id.
 
-### P-040 — Status and dialog UI are different protocols
-**Symptom.** Startup packages looked like blocking dialogs because every
-`extension_ui_request` was surfaced as an error.
-**Rule.** Fire-and-forget (`notify`, `setStatus`, `setWidget`, `setTitle`,
-`set_editor_text`) updates state; only `select`/`confirm`/`input`/`editor`
-queue a blocking dialog.
-
-### P-041 — Usage objects are not guaranteed
-**Symptom.** A synthetic session without `usage` made an installed extension
-throw on `totalTokens`; a frontend guard prevents the app from adding its own
-failure.
-**Rule.** Normalize usage at ingestion; render with optional cost/tokens.
-
 ### P-042 — Bridge source must be versioned
 **Symptom.** Editing `bridge.ts` without bumping `bridge.Version` leaves pi
 loading the old file from app data.
@@ -286,13 +274,6 @@ does not help a user decide.
 not load.
 **Rule.** Read pi's `trust.json`, keep PiS's decision in app settings, and
 pass `--approve` only after consent. Never write pi's trust file.
-
-### P-045 — Q6 extension conflicts
-**Symptom.** Detected `cc-safety-net` would double-prompt with the built-in
-approval guard; a generic `todo`/`ask` registration would shadow user tools.
-**Rule.** Detect known guards and default our guard off unless forced; bridge
-commands are `pis-*`; never register `todo`, `ask_user_question`, `plan`, or
-`subagents`; surface an installed plan command instead of claiming it.
 
 ## UI system, Markdown, and packaging
 
@@ -462,17 +443,6 @@ inside pi, not the frontend.
 `internal/bridge/pi-coding-agent.d.ts` and guard dynamic tool input before
 stringifying it. Do not silence the whole bridge with an ignore pattern; the
 type checker found the real approval-table bug there.
-
-### P-065 — Netlify detects bun.lockb, not bun.lock
-**Symptom.** Netlify ran `npm install` before the docs build command because
-the repository uses the text `bun.lock`, while Netlify documents automatic Bun
-detection for `bun.lockb`.
-**Rule.** For the manual deployment, build locally and upload
-`docs-user-build/`. For Git integration, set the explicit
-`bun install --frozen-lockfile && bun run docs:build` command and check the
-deploy log. Do not add a second lockfile.
-
-Current deployment uses Cloudflare Pages only, at `https://pis.modyqyw.top`.
 
 ### P-066 — Vite+ replaces the separate tsc commands
 **Symptom.** `tsc -p frontend/tsconfig.json` and `tsc -p tsconfig.json` repeated

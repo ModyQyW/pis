@@ -2,36 +2,27 @@
 
 [English](README.md) | [简体中文](README.zh.md)
 
-This directory explains how PiS works, how to develop it, how to test it, and how to release it. Users should read the guide at [https://pis.modyqyw.top](https://pis.modyqyw.top) instead.
+This directory explains how PiS works, how to develop and test it, and how to release it. Users should read the guide at [https://pis.modyqyw.top](https://pis.modyqyw.top) instead.
 
 PiS is a desktop shell around pi. It does not implement model calls, store credentials, or replace pi data. Read [Architecture and data flow](architecture.md) before you change code.
 
-## Reading order
+## Documents
 
-First time on the project:
-
-1. [Architecture and data flow](architecture.md): process model, event flow, data ownership, and security boundaries.
-2. [Local development](development.md): environment, commands, layout, generated code, and debugging.
-3. [Feature implementation](features.md): where each feature lives and how it works.
-4. [Research](research.md): measured facts, competitors, and the reasoning behind the architecture.
-5. [UX and visual direction](ux.md): layout, visual rules, components, and interaction.
-6. [Design system](design-system.md): tokens, palettes, type scale, components, and extension steps.
-7. [Testing](testing.md): test layers, the full gate, real pi tests, and manual checks.
-8. [Decisions](decisions.md): accepted tradeoffs. Read it before a design change.
-9. [Pitfalls](pitfalls.md): problems that already happened and the rules that prevent them.
-
-Release work:
-
-- [Build, sign, and release](release.md)
-- [Documentation site](docs-site.md)
-
-History:
-
-- [Project history](history.md): a short timeline from research to delivery.
-
-Planning:
-
-- [Roadmap and requirements](roadmap.md): capability gaps against omp, sorted by priority.
+| Document | Purpose |
+|---|---|
+| [Architecture and data flow](architecture.md) | Process model, IPC, event flow, data ownership, and security boundaries |
+| [Feature implementation](features.md) | Where each feature lives, how it works, and its tests |
+| [Local development](development.md) | Environment, commands, layout, generated code, and debugging |
+| [Testing](testing.md) | Test layers, manual checks, the full gate, and known gaps |
+| [Build, sign, and release](release.md) | Versioning, build, update keys, release script, and verification |
+| [Decisions](decisions.md) | Accepted ADRs; read it before a design change |
+| [Pitfalls](pitfalls.md) | Problems that happened and the rules that prevent them |
+| [UX and visual direction](ux.md) | Layout, interaction, components, and keyboard |
+| [Design system](design-system.md) | Tokens, palettes, type scale, components, and extension steps |
+| [Documentation site](docs-site.md) | Build and deploy the user guide on Cloudflare Pages |
+| [Research](research.md) | Measured facts and competitor lessons |
+| [Project history](history.md) | Short timeline from origin to current state |
+| [Roadmap and requirements](roadmap.md) | Capability gaps against omp, sorted by priority |
 
 ## Quick start
 
@@ -42,67 +33,56 @@ bun install
 bun run dev
 ```
 
-To debug only the Web UI:
+For the Web UI alone, run `bun run dev:web`. Browser mode uses mock data and does not connect to pi.
 
-```sh
-bun run dev:web
-```
-
-Browser mode uses mock data and does not connect to pi.
-
-Before a commit:
-
-```sh
-bun run format
-bun run check
-```
-
-`check` runs Go formatting, build, vet, and tests; Vite+ formatting, lint, and type checks; bridge tests; frontend tests; the frontend build; and the documentation build.
+Before a commit, run `bun run format` and `bun run check`. [Local development](development.md) lists all commands, and [Testing](testing.md) explains the check gate.
 
 ## Repository layout
 
 ```text
 main.go                app entry, window, menus, IPC bindings
 internal/
-  agent/               pi RPC process, commands, events
-  app/                 projects, settings, sessions, approvals
+  agent/               pi RPC processes, commands, events, coalescing, usage ledger
+  agents/              named agent definitions and run records
+  app/                 projects, settings, trust, notifications, agent endpoint
   auth/                pty sign-in
-  bridge/              bundled pi extension
+  bridge/              bundled pi extension: approvals, plan, review, goals, memory, agents, LSP, DAP
   files/               file search and preview
-  gitx/                Git status, diff, worktrees
-  guard/               other guard extension detection
+  forge/               GitHub and GitLab CLI reads and actions
+  gitx/                Git status, diff, staging, commit, revert, worktrees, review diffs
+  guard/               detection of guard, plan, goal, and surface packages
+  jsonx/               JSON with comments reader and regular-file checks
   mcp/                 mcp.json management
+  memory/              local JSONL memory log
+  permissions/         rule parsing and saved grants
   piconf/              pi settings, models, skills, and packages
   piinfo/              pi discovery and version checks (installed first, bundled fallback)
-  sessions/            session JSONL reads
-  settings/            app settings
+  sandbox/             macOS seatbelt write boundary
+  sessions/            session JSONL reads, summaries, search
+  settings/            app settings and migration
   shellpath/           login shell PATH
-  trust/               project trust
+  trust/               project trust resources and pi trust record reads
 frontend/
   src/app/             root component
   src/components/      UI components
   src/store/           chat state
   src/lib/             API, types, i18n, utilities
-  src/mygo.ts          generated by mygo generate
-internal/bridge/       bridge extension source and tests
-docs-user/             user guide, Rspress site, English and Chinese
+  src/mygo.ts          generated by bun run generate
+docs-user/             user guide (Rspress site), English and Chinese
 docs-dev/              developer documentation, English and Chinese
 resources/             app resources; <platform>/pi/ holds the fetched pi
-scripts/               checks, release, and pi fetch scripts
+scripts/               check, release, pi fetch, update keys, and release notes header
 ```
 
 ## Documentation rules
 
-- User pages live in `docs-user/en/` and `docs-user/zh/`. Each page has both languages.
-- `docs-user/` covers only user-visible behavior. Do not add architecture, development, release, or docs-site deployment there.
-- Developer pages live in `docs-dev/`. Each guide has an English `.md` file and a Chinese `.zh.md` file.
-- Add a language link at the top of every developer page.
-- User screenshots go in `docs-user/public/images/`.
-- Developer pages can reference the user screenshots with a relative path.
-- Update `docs-user/en/_nav.json`, `docs-user/zh/_nav.json`, and the `_meta.json` files when you add or move a user page.
-- User-page links use site paths such as `/guide/install`. Rspress adds the `/zh` prefix for Chinese pages.
+- Each page has an English `.md` file and a Chinese `.zh.md` file with a language link at the top. Keep both in sync.
+- `docs-user/` covers user-visible behavior only. Do not add architecture, development, release, or deployment notes there.
+- User pages live in `docs-user/en/` and `docs-user/zh/`. Update `_nav.json` and the `_meta.json` files when you add or move a page. User links use site paths such as `/guide/install`; Rspress adds the `/zh` prefix for Chinese pages.
+- User screenshots go in `docs-user/public/images/`. Developer pages can reference them with a relative path.
 - Move a page only after you search the whole repository for the old path.
-- Do not create an archive directory. Put current research in `research.md`, tradeoffs in `decisions.md`, and the timeline in `history.md`.
+- Do not create an archive directory. Put current research in `research.md`, tradeoffs in `decisions.md`, the timeline in `history.md`, and release changes in `CHANGELOG.md`.
+- Write docs and comments in ASD-STE100 style. Update the matching page in the same change as the code.
 
 ## Related files
 
@@ -112,3 +92,4 @@ scripts/               checks, release, and pi fetch scripts
 - `scripts/check.sh`: full check gate.
 - `scripts/release.sh`: release flow.
 - `scripts/fetch-pi.sh`: downloads the bundled pi for named platforms.
+- `AGENTS.md`: agent entry point and working rules.

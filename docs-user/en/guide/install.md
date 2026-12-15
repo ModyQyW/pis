@@ -104,7 +104,7 @@ The dialog lists the detected resources, for example:
 - `.pi/skills`
 - `.agents/skills`
 
-Select Trust project to let pi load these resources. Select Don't trust to let pi skip them. PiS stores the decision in its own settings. It does not write to pi's trust file.
+Select Trust project to let pi load these resources. Select Don't trust to let pi skip them. PiS stores the decision in its own settings. It does not write to pi's trust file. If the project gets a new trust-requiring resource, PiS asks again.
 
 Trust only a project you have checked. Extensions can run code with the same system permissions as pi.
 

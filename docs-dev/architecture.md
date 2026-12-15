@@ -23,22 +23,26 @@ flowchart LR
 | Directory | Responsibility |
 |---|---|
 | `main.go` | Window, native menus, IPC bindings, quit guard |
-| `internal/agent` | pi processes, RPC commands, events, delta coalescing |
-| `internal/app` | Projects, settings, session service, menu events |
-| `internal/auth` | pty terminal for `pi auth login` |
-| `internal/bridge` | Bundled pi extension for session tree, plan mode, goals, approvals, review, agents, memory, and LSP/DAP tools |
-| `internal/sessions` | Session JSONL reads, summaries, search |
-| `internal/files` | File list, search, read-only preview |
-| `internal/gitx` | Git status, diff, revert, worktrees |
-| `internal/mcp` | `mcp.json` reads and atomic writes |
-| `internal/piconf` | pi settings, providers, skills, extensions, and package reads and atomic writes |
-| `internal/trust` | Project trust resources and pi trust record reads |
-| `internal/settings` | App settings and schema migration |
-| `internal/piinfo` | pi discovery and version checks; prefers an installed pi, with the bundled copy as fallback |
-| `internal/forge` | Pull/merge request and issue reads through the signed-in `gh` or `glab` CLI; create, update, checkout, checks, and diff |
+| `internal/agent` | pi RPC processes, commands, events, delta coalescing, usage ledger |
 | `internal/agents` | Named agent definitions and run records |
-| `internal/memory` | Local append-only memory log |
+| `internal/app` | Projects, settings, trust, notifications, session service, loopback agent endpoint |
+| `internal/auth` | pty terminal for `pi auth login` |
+| `internal/bridge` | Bundled pi extension: approvals, rules, plan mode, goals, review, agents, memory, LSP/DAP tools |
+| `internal/files` | File list, search, read-only preview |
+| `internal/forge` | PR/MR and issue reads and actions through the signed-in `gh` or `glab` CLI |
+| `internal/gitx` | Git status, diff, staging, commit, revert, worktrees, review diffs |
+| `internal/guard` | Detection of approval, plan, goal, and surface-control packages |
+| `internal/jsonx` | JSON with comments reader and regular-file checks |
+| `internal/mcp` | `mcp.json` reads and atomic writes |
+| `internal/memory` | Local append-only JSONL memory log |
+| `internal/permissions` | Permission rule parsing and saved grants |
+| `internal/piconf` | pi settings, models, providers, skills, extensions, and package reads and atomic writes |
+| `internal/piinfo` | pi discovery and version checks; prefers an installed pi, with the bundled copy as fallback |
+| `internal/sandbox` | macOS seatbelt write boundary for pi processes |
+| `internal/sessions` | Session JSONL reads, summaries, search |
+| `internal/settings` | App settings and schema migration |
 | `internal/shellpath` | Login shell `PATH` |
+| `internal/trust` | Project trust resources and pi trust record reads |
 | `frontend/src` | React UI, state, IPC wrappers |
 
 ## Window and IPC
@@ -65,13 +69,14 @@ Every exported Go method appears on the IPC surface. Before you export a method,
 
 ## Process model
 
-Each open session has one `pi --mode rpc` child process.
+Each open session has one `pi --mode rpc` child process. A session file has one live process: resuming an open file returns the live session instead of starting a second one.
 
 Start arguments:
 
-- New session: `--session-id <id>`, optional `--name`, `--approve`, `-e <bridge>`.
+- New session: `--session-id <id>`, optional `--name`, `--append-system-prompt`, `--tools`, `--model` with `--thinking`, `--approve`, and `-e <bridge>`.
 - Resume: `--session <path>`.
-- Environment: `PIS=1`, `PIS_SESSION_ID`, `PIS_GUARD`, `PIS_WORKSPACE`, `PIS_MEMORY_FILE`, and the agent endpoint token and URL.
+- Environment: `PIS=1`, `PIS_SESSION_ID`, `PIS_GUARD`, `PIS_RULES`, `PIS_GRANTS_FILE`, `PIS_WORKSPACE`, `PIS_PLAN_FILE`, `PIS_MEMORY`, `PIS_MEMORY_FILE`, `PIS_AGENTS_URL`, `PIS_AGENTS_TOKEN`, `PIS_PARENT_SESSION`, and `PIS_AGENT`.
+- With the Sandbox setting on, the process starts under `/usr/bin/sandbox-exec` with a generated seatbelt profile.
 
 The agent manager maps a session id to its process. When a session closes, Go closes stdin, waits 3 seconds, then kills the process.
 
@@ -178,8 +183,8 @@ PiS does not wait for pi to rebuild context. When a session opens:
 Read limits:
 
 - One display read: 128 MB.
-- File search: 2 MB per session.
 - Summary scan: 4 MB per file.
+- Palette search: newest 2 MB per session, 32 MB total across sessions.
 - Summary cache: keyed by path, cwd, mtime, and size.
 - Search reads do not change session files.
 
@@ -197,10 +202,9 @@ pi owns:
 
 PiS owns:
 
-- `settings.json`.
-- `window-state.json`.
-- The bundled bridge extension.
-- Local drafts and the last-session key.
+- `settings.json`, `window-state.json`, local drafts, and the last-session key.
+- The bundled bridge extension and its generated version folder.
+- Agent definitions and runs, the memory log, the usage ledger, and saved permission grants.
 
 PiS writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app. Writes are atomic and keep fields PiS does not edit. When you delete a session, PiS moves the file to the system Trash.
 
@@ -238,61 +242,42 @@ Decision order:
 2. The nearest ancestor record in pi `trust.json`.
 3. Undecided: show the dialog.
 
+PiS stores the decision with a fingerprint of the confirmed resource set. If the current set differs, `Inspect` returns undecided with `changed` set, and the dialog asks again. Settings version 7 clears earlier decisions that have no fingerprint.
+
 After the user trusts the project, the start arguments include `--approve`. pi treats it as a one-run approval. PiS does not write the pi trust file.
 
 `--approve` grants full trust. The resource list must cover every resource pi loads. A missing resource can load without a dialog. When pi adds a trust resource, update `internal/trust` and its tests.
 
 ## Approvals and plan mode
 
-`internal/bridge/bridge.ts` is a pi extension loaded with `-e`.
+`internal/bridge/bridge.ts` is a pi extension loaded with `-e` and handles tool calls in `tool_call`:
 
-Approvals:
+- Rules in `permissions.rules` run first in deny, ask, allow order. Smart checks destructive shell, sensitive and protected reads, outside-workspace paths, interpreter code, and change tools. Calls are refused when no UI is available.
+- Session grants stay in memory. Always allow appends an exact grant to `permission-grants.jsonl` through `PIS_GRANTS_FILE`.
+- Plan mode keeps read-only tools active, limits `write`, `edit`, and `multi_edit` to `PIS_PLAN_FILE`, checks shell commands against a read-only allowlist, and stores state in a `pis-plan` entry.
+- Goal state lives in a `pis-goal` entry. Guard, plan, goal, and surface package detection lives in `internal/guard`.
 
-- The `tool_call` event checks the tool name and arguments.
-- Rules in `permissions.rules` decide allow, ask, or deny before the policy.
-- Smart checks destructive shell, sensitive and protected reads, outside-workspace paths, interpreter code, and change tools.
-- Each approval creates a grant key. Session grants stay in memory. Always allow appends an exact grant to `permission-grants.jsonl`.
-- Calls are refused when no UI is available, so unattended runs do not execute.
-
-Plan mode:
-
-- Limits the active tools and keeps `write` and `edit` for the plan file.
-- Checks change tools and shell commands in `tool_call`.
-- Injects plan instructions through `before_agent_start`.
-- Stores state in a `pis-plan` custom entry.
-
-- Plan mode is a rule guard. Smart asks before inline interpreter code, but an approved script and an unknown extension tool can still change files. ADR-009 and ADR-010 record this boundary.
+Plan mode is a rule guard, not a security boundary: an approved script or an unknown extension tool can still change files. ADR-009, ADR-010, and ADR-025 record this boundary. Details of each check are in [Feature implementation](features.md#approvals-plan-mode-and-goals).
 
 ## Security boundaries
 
 - Project trust controls whether project resources load.
 - Approval controls one tool call. Rules and saved grants refine approval; they do not replace it.
 - Plan mode controls whether the current session can change files.
+- The opt-in Sandbox setting is an OS write boundary for pi processes on macOS. It does not restrict reads, credentials, or the network.
 - System permissions, containers, and VMs are the isolation boundary.
 
 Other facts:
 
-- Only pi stores credentials.
 - Diagnostics contains no prompts or session content.
 - File preview and untracked diff resolve symlinks and check the workspace boundary.
 - Markdown remote images load directly. ADR-019 records this tradeoff.
-- The renderer can call every exported IPC method. Check least privilege when you add one.
 
 ## Performance constraints
 
 ADR-013 makes performance an acceptance condition.
 
-Main techniques:
-
-- 16 ms delta coalescing.
-- Virtualized transcript.
-- Lazy Markdown, code grammars, Mermaid, and KaTeX.
-- First paint from JSONL without a full context rebuild.
-- Session summary cache.
-- Bounded search reads.
-- On-demand tool output rendering.
-
-Before you change these paths, read the verification record and budgets in [Testing](testing.md).
+Main techniques: 16 ms delta coalescing, a virtualized transcript and session tree, lazy Markdown and syntax chunks, first paint from JSONL, a session summary cache, bounded search reads, and on-demand tool output rendering. The budgets are in ADR-013; check them before you change these paths.
 
 ## Related
 

@@ -88,16 +88,7 @@ Measured: a 243-message session took about 1.5 s for `get_messages` and returned
 
 ## Architecture choices
 
-The research led to these choices. Details are in [Architecture and data flow](architecture.md) and [Decisions](decisions.md).
-
-1. Use RPC, not the SDK.
-2. Start one pi process per open session.
-3. Ask for project trust in the app and pass `--approve` only after consent.
-4. Draw first paint from JSONL; pi remains authoritative.
-5. Stream deltas only; coalesce at 16 ms.
-6. Use a bundled bridge for tree navigation, plan mode, approvals, and status.
-7. Do not run an HTTP server in the app; use typed IPC and the app origin.
-8. Let pi own sessions, credentials, models, and trust.
+The research conclusions are recorded in ADR-001 to ADR-024: RPC with real extension compatibility, one pi process per open session, app-owned project trust, JSONL first paint, 16 ms delta coalescing, a built-in bridge for RPC gaps, a system webview, and pi-owned data. ADR-026 keeps the same rule for workflow services: typed IPC is the default channel, and only agent control uses a loopback HTTP endpoint with a per-process token. Details are in [Architecture and data flow](architecture.md) and [Decisions](decisions.md).
 
 ## Differentiation
 

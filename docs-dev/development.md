@@ -53,8 +53,9 @@ The browser preview writes to no real file, so a `code-inspector` jump needs the
 | `bun run test:bridge` | bridge Bun tests |
 | `bun run build` | Build the local app |
 | `bun run build:web` | Build the frontend only |
-| `bun test ./internal/sandbox/` | Sandbox profile and real write boundary |
+| `go test ./internal/...` | Go tests, including the real sandbox write test |
 | `bun run generate` | Generate `frontend/src/mygo.ts` |
+| `bun run cn:build` | Regenerate `cn` class tables after a `--text-*` token change |
 | `bun run docs:dev` | Start the user documentation site |
 | `bun run docs:build` | Build the user documentation site |
 | `bun run docs:preview` | Preview the user documentation site |
@@ -115,7 +116,6 @@ Rules:
 - Validate parameters from the page as untrusted input.
 - Check workspace boundaries and symlinks for path parameters.
 - Add context to errors. Do not return a zero value silently.
-- Check the workspace boundary and symlinks for path parameters.
 
 `frontend/src/mygo.ts` is generated. Do not edit it by hand.
 
@@ -137,7 +137,7 @@ To add a user setting:
 
 Define the default when the field is missing. When a boolean cannot tell "unset" from `false`, use a schema version migration.
 
-The current version is `settings.Version`. Version 1 files have no `sendOnEnter`; PiS keeps it `true`. Version 2 files have no `palette`; PiS keeps the Amber default.
+The current schema version is `settings.Version` (7). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
 
 ## Change the bridge
 
@@ -204,7 +204,7 @@ The test starts pi, reads state and commands, then closes the session. It sends 
 
 - Do not fake tool results, approval results, or session state.
 - Do not swallow errors. Add context, and deliver the error to the user or an error handler.
-- pi session, credential, model, and trust files are read-only. User actions are the exception: delete a session, write `mcp.json`.
+- pi session, credential, and trust files are read-only. Explicit user actions may delete a session or write `mcp.json`, `settings.json`, or `models.json` (ADR-020).
 - Resolve symlinks in new path checks.
 - Set byte limits in new session file reads.
 - Use virtualization or a size limit in new lists.
