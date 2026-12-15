@@ -59,7 +59,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 `SettingsDialog.tsx` 包含分区表、搜索、通用分区和 Pi 配置分区。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。搜索匹配当前语言的分区标题和关键词，并打开第一个结果。设置使用 Base UI 的 `Select`、`Combobox` 和 `Checkbox`，不使用浏览器原生控件。
 
-`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。当前 schema 版本是 `settings.Version`（9）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入 Prewalk、顾问、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
+`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。当前 schema 版本是 `settings.Version`（10）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入 Prewalk、顾问、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
 
 设置 → pi 可执行文件显示版本和来源。自动查找依次尝试设置、`PIS_PI`、`PATH` 中兼容的 `pi`、常见位置和内置副本。`Use built-in` 保存 `piBundled`，把内置副本放到 `PATH` 之前。`Use path` 固定一个绝对路径；之后 PiS 显示该路径的错误，不自动切换。
 
@@ -142,6 +142,8 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 `ReviewDialog` 在当前会话启动审查。`frontend/src/lib/review-run.ts` 的 `startReview` 应用 `review` 角色，通过斜杠命令开启审查模式，并把差异作为提示发送。bridge 注入审查说明，审查期间只开放读取工具和只读界面控制工具，`review_complete` 校验结论和问题后关闭模式。结果追加为 `review` 条目并从对话记录渲染。
 
+审查结果包含严重程度、优先级和置信度。`review_complete` 丢弃已知的噪声路径。审查卡片显示优先级和置信度，并可以隐藏低置信度结果。提交对话框用 `commit` 角色根据工作区差异起草消息。
+
 `ForgeDialog` 调用 `internal/forge`，用固定超时封装已登录的 `gh` 或 `glab` CLI：
 
 - `Detect` 运行 `--version` 和 `auth status`。
@@ -155,19 +157,21 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 角色、预设和费用
 
-`settings.Version` 9 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段和版本 9 的首次启动标记。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
+`settings.Version` 10 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记和版本 10 的网页搜索开关 `webSearch`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
 
-`Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。Prewalk 默认使用 `smol`，顾问使用 `advisor`，没有时回退到 `slow`。bridge 通过 `PIS_ROLE_MODELS` 接收所有已配置的角色模型，因此 `/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置角色。`vision`、`commit` 和 `judge` 只保存，不路由。
+`Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。Prewalk 默认使用 `smol`，顾问使用 `advisor`，没有时回退到 `slow`。提交对话框使用 `commit`，模型安全扫描使用 `review`。bridge 通过 `PIS_ROLE_MODELS` 接收所有已配置的角色模型，因此 `/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置角色。`vision` 和 `judge` 只保存，不路由。
 
-管理器把每次结算的运行写入应用数据目录的 `usage.jsonl`；`TodayUsage` 只累加今天的条目。费用上限在每条助手消息后检查；报告费用达到上限时，管理器中止运行并发出 `spend-cap`。`agent_settled` 清除上限标志，因此每次运行都有自己的上限。pi 不提供套餐限制、速度等级或账号。
+管理器把每次结算的运行写入应用数据目录的 `usage.jsonl`；`TodayUsage` 只累加今天的条目，`UsageHistory` 返回最近 30 天的每日合计。费用上限在每条助手消息后检查；报告费用达到上限时，管理器中止运行并发出 `spend-cap`。`agent_settled` 清除上限标志，因此每次运行都有自己的上限。pi 不提供套餐限制、速度等级或账号。
 
 测试：`internal/settings/settings_v6_test.go`、`internal/agent/usage_test.go`。
 
 ## 具名代理
 
-`internal/agents` 在应用数据目录保存定义和运行。定义包含名称、指令、工具列表和可选模型。`internal/app/agents_api.go` 以关闭审批（`PIS_GUARD=off`）启动子会话，把事件写入运行记录，并通过带每进程 token（`PIS_AGENTS_TOKEN`）的本地回环 HTTP 服务提供启动、列表、读取、引导、停止和删除。
+`internal/agents` 在应用数据目录保存定义和运行。定义包含名称、指令、工具列表、可选模型、可选费用上限和可选工作树开关。工作树运行在新 `pis-agent/<id>` 分支启动。运行结束后，链接工作树和分支保留下来供检查；不需要时，在「工作树」对话框中移除工作树。启动或发送提示失败时，PiS 移除链接工作树和分支。`internal/app/agents_api.go` 以关闭审批（`PIS_GUARD=off`）和 `PIS_ENFORCE_RULES=1` 启动子会话，把事件写入运行记录，并通过带每进程 token（`PIS_AGENTS_TOKEN`）的本地回环 HTTP 服务提供启动、列表、读取、引导、停止和删除。子会话继承 deny 和 ask 规则以及受保护路径检查。子会话的工具列表还包含 `pis_agent`、`pis_web_fetch` 和 `pis_read_document`；网页搜索开启时包含 `pis_web_search`。子会话使用工作区信任决定。
 
 bridge 的 `pis_agent` 工具调用同一端点，因此子代理可以再启动子代理。HTTP 路由从调用者的父会话取得工作区；调用者不能选择其他工作区。运行记录状态、输出、错误和时间戳。运行结算、执行 `Stop` 或运行列表移除旧运行时，服务关闭对应 pi 进程。`AgentsDialog` 定义代理并查看或引导运行。
+
+`internal/app/local_tools.go` 在带令牌保护的回环端点提供 bridge 的网页和文档工具。`PIS_TOOLS_URL` 和 `PIS_TOOLS_TOKEN` 让 bridge 指向该端点。每个路由都要求 `X-Pis-Session` 指向一个打开的会话；服务器从该会话解析工作区，并忽略请求体中的工作区字段。`pis_web_fetch` 通过 `internal/files.FetchURL` 读取公共 HTTP(S) 页面。`pis_web_search` 只在 `webSearch` 设置开启时注册，并搜索 DuckDuckGo HTML 结果；设置关闭时服务器拒绝请求。`pis_read_document` 通过 `files.ReadDocument` 在工作区内读取 PDF、Word、PowerPoint、Excel 和 EPUB 文本。
 
 测试：`internal/agents/agents_test.go`、`internal/bridge/bridge.test.ts`。
 
@@ -197,10 +201,12 @@ bridge 通过 `PIS_MEMORY_FILE` 读写同一文件。会话启动时，`pis_memo
 - 用户级配置的指纹驱动确认提示条。
 - `Models` 运行 `pi --list-models` 并解析提供方和模型列。
 - `SetDefaults`、`SaveProvider`、`RemoveProvider`、`AddPath`、`RemovePath`、`AddPackage` 和 `RemovePackage` 在 `<file>.lock` 锁下原子写入 pi 的 `settings.json` 或 `models.json`。文件在锁内读取。未知字段和每模型字段保留。
+- `SetResourceEnabled` 为已发现的技能、扩展、提示或主题添加或移除精确的 `-path` 排除或 `+path` 包含项。项目修改需要信任。它保留 glob 排除项和其他条目。
+- `ImportAgentConfig` 把 `.claude`、`.codex` 和 `.opencode` 中的项目技能复制到 `.pi/skills`，把 `.claude` 和 `.opencode` 中的命令复制到 `.pi/prompts`，并从 Claude、Codex 和 OpenCode 把 MCP 服务器导入 `.pi/mcp.json`。Codex MCP 导入保留 command、args、cwd、env、env_vars、URL、bearer token、HTTP header 和环境头字段。它转义 Codex 字面值，避免 pi 把这些值当作命令运行。已有文件和名称保持不变。它需要已信任的工作区，并拒绝符号链接。
 - `Inspect` 只返回 `apiKeySet` 和 `apiKeyEnv`；已存密钥不会到达页面。保存的密钥写入 `models.json`，下次编辑时输入框为空。
 - `InstallPackage`、`UninstallPackage` 和 `UpdatePackages` 在用户明确操作后，从临时中性目录运行 `pi install`、`pi remove` 和 `pi update`。
 
-`internal/mcp` 读取用户和项目 `mcp.json`。`List` 合并两者；项目条目覆盖同名的用户条目。项目条目没有 `command`、`url` 或 `type` 时，连接字段来自用户条目。`Add` 拒绝已有名称并写入简单条目。`SetEnabled` 只修改 `enabled`；`Remove` 从所选文件删除条目。写入保留未知顶层键并原子完成。`MCPDialog` 允许空工作区，列出用户条目，编辑用户级条目，并隐藏项目选项。
+`internal/mcp` 读取用户和项目 `mcp.json`。`List` 合并两者；项目条目覆盖同名的用户条目。项目条目没有 `command`、`url` 或 `type` 时，连接字段来自用户条目。`Add` 拒绝已有名称并写入简单条目。`SetEnabled` 只修改 `enabled`；`Remove` 从所选文件删除条目。写入保留未知顶层键并原子完成。`Login` 为 HTTP 服务器运行 `pi mcp login`，`Test` 运行 `pi mcp list`，`Reload` 向打开的会话发送 `/reload`。`MCPDialog` 允许空工作区，列出用户条目，编辑用户级条目，隐藏项目选项，并显示测试输出和登录操作。
 
 测试：`internal/piconf/piconf_test.go`、`internal/mcp/mcp_test.go`、`internal/jsonx/jsonx_test.go`。
 
@@ -240,6 +246,8 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 - `Schedules` 读写 `<data>/schedules.json`，到期时间使用 RFC 3339。调度器每 2 秒检查一次，在会话打开且空闲时发送到期提示。发送失败最多重试三次。损坏的文件会重命名为 `schedules.json.corrupt-<nano>`，然后 PiS 以空列表启动。写入失败时回滚内存列表。
 - `Pack` 写 tar.gz 归档，包含会话 JSONL 和文件头。`Unpack` 读取归档，并在会话目录中用新 UUID 写新会话文件；超过 128 MB 的文件会失败。`Redact` 写副本，把已知密钥形状和敏感 JSON 键替换为 `[REDACTED]`。`Import` 读取 Claude 或 Codex 会话文件，并把消息转换为新的 pi 会话。
 - `Collect` 把超过 30 天的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`，但保留工作区最新的五个会话和打开中的会话。
+- `Pinned` 和 `SetPinned` 把置顶会话路径保存在 `<data>/session-pins.json`；文件不存在时忽略，侧边栏把置顶对话排在前面。
+- `MoveToWorktree` 创建分支和链接工作树，复制未提交和未跟踪更改，并为新工作区写入会话副本。原工作树和原会话保持不变。「清除上下文」调用 `Agent.NewSession`，为同一应用会话启动新的 pi 会话。
 - `SessionsService` 要求解包和导入使用已知工作区。新会话文件在活动会话目录中使用生成的 UUID 名称。
 - `Profiles` 列出默认配置和 `<data>/profiles/` 下的配置目录。`SetProfile` 校验名称，必要时创建 `<data>/profiles/<name>/agent/`，保存设置，并为新 pi 进程设置 `PI_CODING_AGENT_DIR`。
 
@@ -268,6 +276,8 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 - `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。读取最多返回 64 KiB，并拒绝以 `-` 开头或包含 `..` 的成员。
 - `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。`sqlite3` 使用 `-safe -readonly` 运行；`readfile()` 和 `writefile()` 不可用。
 
+`internal/bridge/tools_web.ts` 注册 `pis_web_fetch`、可选的 `pis_web_search` 和 `pis_read_document`。这些工具调用本地工具端点，并把返回文本限制为 20,000 个字符。文档工具读取会话工作区内的 PDF、Word、PowerPoint、Excel 和 EPUB 文件。
+
 `internal/files/formats.go` 把 `Preview` 扩展到文本以外：
 
 - 图片、音频和视频返回最多 25 MB 的 data URL。
@@ -281,19 +291,19 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 ## 扩展目录
 
-`internal/piconf/catalog.go` 在用户查询后搜索 npm registry 中的 pi 包，返回名称、版本、描述、来源和安装状态。`Packages` 在明确用户操作后以固定超时运行 `pi install`、`pi remove` 和 `pi update`。设置 → 包和技能中的 `CatalogBrowser` 使用两种目录。测试：`internal/piconf/catalog_test.go`、`internal/piconf/packages_test.go`。
+`internal/piconf/catalog.go` 在用户查询后搜索 npm registry 中的 pi 包，返回名称、版本、描述、来源和安装状态。`Packages` 在明确用户操作后以固定超时运行 `pi install`、`pi remove` 和 `pi update`。设置 → 包和技能中的 `CatalogBrowser` 使用两种目录。设置还可以用 `PiConfig.SetResourceEnabled` 切换已发现的技能和扩展，并从 Claude、Codex 或 OpenCode 导入项目配置。测试：`internal/piconf/catalog_test.go`、`internal/piconf/packages_test.go`、`internal/app/config_import_test.go`。
 
 ## Vibe 模式
 
 `internal/vibe` 用一条提示启动 2 到 8 个持久 pi worker 会话，默认 3 个。服务检查工作区、提示长度和 worker 范围。每个 worker 有自己的会话名和系统提示，然后收到相同提示。服务在内存中保留最多 20 次运行，按时间从新到旧；移除旧运行时会关闭其会话。
 
-所有 worker 结算后，`startReview` 打开审查会话，要求它比较 worker 输出。可以向已结算或运行中的 worker 发送追问。追问会清除旧审查，把消息发给该 worker，并在它结算后启动新审查。如果追问提示失败且所有 worker 都已终止，运行变为错误状态。已停止或失败的运行拒绝后续追问。`Stop` 关闭所有 worker 和审查会话，并把运行标为已停止。`Vibe` 绑定启动、列表、读取、追问和停止。worker 关闭审批启动，且没有审批界面。
+所有 worker 结算后，`startReview` 打开审查会话，要求它比较 worker 输出。可以向已结算或运行中的 worker 发送追问。追问会清除旧审查，把消息发给该 worker，并在它结算后启动新审查。如果追问提示失败且所有 worker 都已终止，运行变为错误状态。已停止或失败的运行拒绝后续追问。`Stop` 关闭所有 worker 和审查会话，并把运行标为已停止。`Vibe` 绑定启动、列表、读取、追问和停止。worker 以关闭审批和 `PIS_ENFORCE_RULES=1` 启动；它们继承 deny、ask 和受保护路径检查，且没有审批界面。Worker 使用工作区信任决定。
 
 测试：`internal/vibe/vibe_test.go`。
 
 ## 多根目录工作区和仓库设置
 
-`internal/settings/repo.go` 定义 `.pis/settings.json`，可选覆盖主题、配色、语言、发送键、沙箱、权限和额外根目录。外观覆盖对任何项目都合并。沙箱、权限和额外根目录只在项目已信任时生效。相对额外根目录从工作区解析。缺失目录被忽略，重复项合并，最多接受 16 个根目录。文件必须是普通文件，不能是符号链接，且不超过 256 KB。只有明确用户操作后，`SaveRepo` 才原子写入。
+`internal/settings/repo.go` 定义 `.pis/settings.json`，可选覆盖主题、配色、语言、发送键、沙箱、权限、额外根目录、模型角色、Prewalk、压缩和流规则。外观覆盖对任何项目都合并。沙箱、权限、额外根目录和工作流覆盖只在项目已信任时生效。相对额外根目录从工作区解析。缺失目录被忽略，重复项合并，最多接受 16 个根目录。文件必须是普通文件，不能是符号链接，且不超过 256 KB。只有明确用户操作后，`SaveRepo` 才原子写入。
 
 `internal/app/repo.go` 绑定 `EffectiveSettings`、`SetRepoConfig`、`ChooseWorkspaceRoot`、`SetWorkspaceRoots`、`RemoveWorkspaceRoot` 和 `DisableGuardPackage`。管理器只在项目已信任时于会话启动应用仓库覆盖。仓库审批覆盖遵循和用户设置相同的已检测 guard 规则。管理器解析仓库根目录，写每会话根目录文件，并通过 `PIS_ROOTS_FILE` 传入。`SetWorkspaceRoots` 从工作区解析相对输入，并检查会话属于该工作区。它只对已信任且未启用沙箱的实时会话调用 `agent.SetSessionRoots`。启用沙箱的会话保持启动时的根目录。bridge 在下次检查时读取该文件，沙箱在进程启动时取得根目录。`RepositorySettings` 和 `WorkspaceRootsDialog` 显示并编辑这些值，并在项目未信任时显示警告。
 
@@ -302,6 +312,8 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 ## 安全扫描
 
 `internal/security` 是本地模式扫描器。它检查常见私钥、云和代码托管令牌、硬编码凭据、动态求值、shell 执行和原始 HTML 输出点。它跳过常见构建和依赖目录，最多扫描 5000 个不超过 1 MB 的文件，最多保存 500 条结果。范围可以是工作区目录或其中一个文件；工作区外路径被拒绝。
+
+`modelSecurityFindings` 对工作区差异运行一次使用 `review` 角色的 pi 无头请求，解析 JSON 数组，丢弃请求范围外及生成或依赖目录中的路径，并最多返回 50 条结果。`IngestModelFindings` 把结果合并到已保存结果，并保留范围内的已忽略模型结果。
 
 `Service.Scan` 把结果保存并合并到 `<data>/security-findings.json`。`Dismiss` 把一条结果标为忽略，并为当前对话框保留上次扫描的元数据（范围、时间、文件数和截断标记）。`Findings` 返回已保存结果。`Export` 通过原生保存对话框写 JSON、SARIF 或 Markdown。对话框启动扫描，列出结果，并可以导出报告。该扫描不是依赖审计、二进制扫描器或托管服务。
 

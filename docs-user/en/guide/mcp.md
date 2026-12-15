@@ -21,7 +21,7 @@ Rules:
 - A project entry replaces a user entry with the same name. If the project entry has no `command`, `url`, or `type`, the connection fields come from the user entry.
 - PiS does not delete unknown fields when it edits a file.
 
-PiS does not connect to servers and does not store MCP credentials. PiS links to pi's [MCP documentation](https://pi.dev/docs/latest/mcp) in the MCP settings and dialog.
+pi connects to servers and stores MCP credentials. PiS edits `mcp.json` and runs pi commands for sign-in and connection checks. PiS does not store credentials and links to pi's [MCP documentation](https://pi.dev/docs/latest/mcp) in the MCP settings and dialog.
 
 ## Open the dialog
 
@@ -59,7 +59,13 @@ The enabled checkbox writes to the file that defines the server:
 - A user-level server writes to the user `mcp.json`.
 - A project-level server writes to the project `mcp.json`.
 
-After saving, reload the session. You can also run `/mcp` in pi to reconnect.
+After saving, select Reload session in the dialog. You can also run `/mcp` in pi to reconnect.
+
+The dialog also has these actions:
+
+- **Test** runs `pi mcp list` and shows the connection status from pi.
+- **Sign in** appears for HTTP servers and runs `pi mcp login` for that server. pi opens the sign-in page or prints the steps.
+- **Reload session** sends `/reload` to the open chat so pi reads the server entries again.
 
 ## Add a server
 

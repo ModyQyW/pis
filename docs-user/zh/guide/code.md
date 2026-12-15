@@ -91,7 +91,12 @@ bridge 还注册帮助模型修改结构化文件、读取压缩包和数据库�
 - `pis_notebook` 列出、读取、编辑和插入 Jupyter notebook 单元格，不直接编辑原始 JSON。
 - `pis_ast_edit` 用 `ast-grep` 按语法形状搜索或替换代码。默认只预览，`apply` 为 true 才写入。需要 `ast-grep` 命令。
 - `pis_archive` 列出 zip 和 tar 条目，并读取一个文本成员。
-- `pis_sqlite` 列出表、显示 schema、运行只读 `SELECT` 查询。
+- `pis_sqlite`：列出表、显示 schema、运行只读 `SELECT` 查询。
+- `pis_web_fetch`：读取公共 HTTP 或 HTTPS 页面的文本。它拒绝本地和私有网络地址。
+- `pis_web_search`：通过 DuckDuckGo 搜索网页。在设置 → 网页访问中开启。查询会离开这台电脑。结果包含标题、URL 和简短摘要。
+- `pis_read_document`：读取工作区内 PDF、Word、PowerPoint、Excel 或 EPUB 文件的文本。它不读取工作区外文件。
+
+网页和文档工具通过 PiS 中带令牌保护的回环端点发送请求。PiS 检查会话工作区、URL 地址和文档边界。工具输出中的文本最多 20,000 个字符。
 
 只有模型请求时，这些工具才修改工作区文件。审批与其他工具调用相同。
 

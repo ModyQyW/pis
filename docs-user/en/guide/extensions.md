@@ -37,11 +37,11 @@ You can:
 - Add a package source. PiS writes the `packages` list. pi installs the
   package at the next session start.
 - Remove a path or package source that you configured.
+- Enable or disable a discovered extension with the eye icon. PiS writes an exact `-path` exclusion or `+path` inclusion to the settings file. A project entry needs project trust.
 - Show an item in the file manager.
+- Import project configuration from Claude Code, Codex, or OpenCode. The button copies project skills from all three tools, commands from Claude Code and OpenCode, and MCP servers from all three tools into `.pi`. It needs a trusted project and keeps existing files and names. For package resources, use `pi config` in a terminal.
 
-PiS does not delete extension files. It cannot disable an auto-discovered
-extension from this dialog; delete or move that file instead. For package
-resources, use `pi config` in a terminal.
+PiS does not delete extension files. Toggle a discovered extension to change whether pi loads it.
 
 ## Load extensions
 
@@ -134,7 +134,7 @@ It registers only `pis-*` names and namespaced tools:
 - `/pis-prewalk`: model handoff after the first edit.
 - `/pis-loop`, `/pis-ratchet`, and `/pis-autoresearch`: prompt loops.
 - `/pis-handoff` and `/pis-shake`: handoff checkpoint and bulk content drop.
-- `review_complete`, `pis_agent`, `pis_memory_save`, `pis_memory_search`, `pis_memory_forget`, `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, `pis_lsp_diagnostics`, `pis_debug`, `pis_conflicts`, `pis_notebook`, `pis_ast_edit`, `pis_archive`, and `pis_sqlite`.
+- `review_complete`, `pis_agent`, `pis_memory_save`, `pis_memory_search`, `pis_memory_forget`, `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, `pis_lsp_diagnostics`, `pis_debug`, `pis_conflicts`, `pis_notebook`, `pis_ast_edit`, `pis_archive`, `pis_sqlite`, `pis_web_fetch`, `pis_web_search`, and `pis_read_document`.
 - `pis:plan`, `pis:guard`, `pis:review`, `pis:prewalk`, `pis:advisor`, and `pis:loop`: status keys.
 
 It does not take common names from other extensions. It will not hide an extension you installed.

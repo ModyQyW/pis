@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.35（2026-12-16）
+
+- 子代理和 Vibe worker 现在继承权限规则和受保护路径检查。deny 和 ask 规则阻止子会话调用，风险调用需要 allow 规则或已保存授权。
+- 增加代理网页和文档工具。`pis_web_fetch` 读取公共页面，`pis_read_document` 读取项目中的 PDF、Word、PowerPoint、Excel 和 EPUB 文件，可选的 `pis_web_search` 使用 DuckDuckGo 搜索。具名代理会收到这些工具。回环端点从打开的会话取得工作区，并拒绝本地或私有地址。
+- 增加具名代理费用上限和工作树隔离。工作树运行在新分支启动，运行结束后链接工作树和分支保留下来供检查。启动或发送提示失败时，PiS 移除链接工作树和分支。
+- 审查结果带有严重程度、优先级和置信度。bridge 丢弃噪声路径，审查卡片可以隐藏低置信度问题。提交对话框可以用 `commit` 角色起草消息。
+- 增加会话置顶、清除上下文和移到工作树。计划审查可以完善计划，并选择同会话、压缩后或新会话作为执行上下文。
+- 增加使用 `review` 角色的模型安全扫描，检查工作区差异。
+- 增加 MCP 对话框中的登录、连接测试和会话重载操作。
+- 可以启用或停用已发现的技能和扩展，从 Claude Code、Codex 和 OpenCode 导入项目技能和 MCP 服务器（以及从 Claude Code 和 OpenCode 导入命令），并显示 30 天用量历史。Codex MCP 导入保留 command、args、cwd、env、env_vars、URL、bearer token 和 header 字段。仓库设置可以覆盖模型角色、Prewalk、压缩和流规则。
+- 设置 schema 版本 10 增加可选的 `webSearch` 开关，旧文件的该开关保持关闭。
+
 ## 0.0.34（2026-12-15）
 
 - 增加 Vibe 模式。把一条提示发送给 2 到 8 个并行、持久的 pi worker，查看输出审查结果，向任意 worker 追问，并停止运行。

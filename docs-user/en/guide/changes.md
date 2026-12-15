@@ -84,7 +84,7 @@ The review dialog chooses the target:
 
 A pull request review uses the diff that `gh` or `glab` prints for that request.
 
-While review mode is on, the session reads code and reports findings. It cannot edit files. A finding names a path, a line, a severity, a title, and a body. The run ends with a verdict: approve, comment, or request changes. PiS shows the findings and the verdict in the transcript, then turns review mode off so you can act on the result.
+While review mode is on, the session reads code and reports findings. It cannot edit files. A finding names a path, a line, a severity, a priority, a confidence, a title, and a body. The bridge drops known noise paths. Review cards show the priority and confidence, and you can hide low-confidence findings. The run ends with a verdict: approve, comment, or request changes. PiS shows the findings and the verdict in the transcript, then turns review mode off so you can act on the result.
 
 A large diff is cut at a line boundary and marked truncated. Review the cut scope before you treat the verdict as complete. PiS does not post the findings to the forge.
 

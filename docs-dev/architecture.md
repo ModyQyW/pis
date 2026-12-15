@@ -221,7 +221,7 @@ PiS owns:
 
 PiS writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app. Writes are atomic and keep fields PiS does not edit. When you delete a session, PiS moves the file to the system Trash.
 
-PiS reads session files for display, search, and preview. A user session action can write new session files in the session directory: `Unpack` installs a packed archive, `Import` converts a Claude or Codex session, `Redact` writes a redacted copy, and `Pack` writes an archive. The source session stays unchanged. `Collect` moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder, except the newest five sessions and open sessions. `SessionsService` requires a known workspace for unpack and import.
+PiS reads session files for display, search, and preview. A user session action can write new session files in the session directory: `Unpack` installs a packed archive, `Import` converts a Claude or Codex session, `Redact` writes a redacted copy, and `Pack` writes an archive. Move to worktree writes a copied session for the new workspace. Clear context sends pi's new session command, and pi writes the new file. The source session stays unchanged. `Collect` moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder, except the newest five sessions and open sessions. `SessionsService` requires a known workspace for unpack and import.
 
 A named profile sets `PI_CODING_AGENT_DIR` to its folder at launch and when the user switches it. The default profile uses pi's normal agent folder. Open sessions keep the profile they started with.
 
@@ -248,7 +248,7 @@ An installed pi that cannot run or is outside the supported range does not block
 Resources:
 
 - `.pi/settings.json`, `mcp.json`, `extensions`, `skills`, `prompts`, and `themes` in the project root.
-- `.pis/settings.json` in the project root. Its sandbox, approval, and root overrides need trust. Theme, palette, language, and send-key overrides do not.
+- `.pis/settings.json` in the project root. Its sandbox, approval, root, and workflow overrides need trust. Theme, palette, language, and send-key overrides do not.
 - `.pi/SYSTEM.md` and `.pi/APPEND_SYSTEM.md`.
 - `.agents/skills` in the project root and every ancestor.
 - The user's own `~/.agents/skills` is excluded.
@@ -269,7 +269,7 @@ After the user trusts the project, the start arguments include `--approve`. pi t
 
 `internal/bridge/bridge.ts` is a pi extension loaded with `-e` and handles tool calls in `tool_call`:
 
-- Rules in `permissions.rules` run first in deny, ask, allow order. Smart checks destructive shell, sensitive and protected reads, outside-workspace paths, interpreter code, and change tools. Calls are refused when no UI is available.
+- Rules in `permissions.rules` run first in deny, ask, allow order. Smart checks destructive shell, sensitive and protected reads, outside-workspace paths, interpreter code, and change tools. Calls are refused when no UI is available. Child agents and Vibe workers set `PIS_ENFORCE_RULES=1`; deny and ask rules block, and risky calls need an allow rule or saved grant.
 - Session grants stay in memory. Always allow appends an exact grant to `permission-grants.jsonl` through `PIS_GRANTS_FILE`.
 - Plan mode keeps read-only tools active, limits `write`, `edit`, and `multi_edit` to `PIS_PLAN_FILE`, checks shell commands against a read-only allowlist, and stores state in a `pis-plan` entry.
 - Goal state lives in a `pis-goal` entry. A goal can have a token budget and a shell finish check. The bridge tracks usage from assistant messages, sends a wrap-up turn at the budget, and runs the finish check at agent settle.
@@ -284,8 +284,9 @@ Plan mode is a rule guard, not a security boundary: an approved script or an unk
 - Approval controls one tool call. Rules and saved grants refine approval; they do not replace it.
 - Plan mode controls whether the current session can change files.
 - The opt-in Sandbox setting is an OS write boundary for pi processes on macOS seatbelt or Linux bubblewrap. It does not restrict reads, credentials, or the network.
-- Vibe workers and named child agents run with approvals off. Start them only on trusted work.
-- Security scans are local pattern checks. They do not replace a dependency audit, secret scanner service, or code review.
+- Vibe workers and named child agents run with approvals off. They inherit permission rules and protected-path checks. Start them only on trusted work.
+- Web and document tools in the bridge call a token-protected loopback endpoint. The server takes the workspace from the open session ID, checks every URL and path through `internal/files`, and refuses local or private addresses.
+- Security scans are local pattern checks or an optional review-model pass over the working diff. They do not replace a dependency audit, secret scanner service, or code review.
 - System permissions, containers, and VMs are the isolation boundary.
 
 Other facts:

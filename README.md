@@ -19,10 +19,12 @@ packages, and extensions stay in pi. A compatible installed pi starts first;
 the bundled copy is the fallback. PiS keeps no second agent runtime and, by
 default, no second configuration. An optional named profile keeps a separate
 pi agent folder. It writes pi's `settings.json`, `models.json`, and `mcp.json`
-only after you save a change in the app, and it writes a new session file only
-when you unpack or import a session.
+only after an explicit action in the app. Explicit import and resource toggles
+can write project `.pi` files. It writes a new session file for unpack, import,
+redact, or move to worktree, and pi starts a new session file when you clear
+context.
 
-## Status (2026-12-15)
+## Status (2026-12-16)
 
 V1 is implemented and packaged for macOS arm64 validation; the release workflow
 builds macOS, Windows, and Linux artifacts for both amd64 and arm64. CI runs a
@@ -32,8 +34,8 @@ model roles, usage, agents, memory, code intelligence, MCP configuration,
 worktrees, session search, workflow features, session operations, multi-root
 workspaces, security scans, diagnostics, collaboration, and the desktop shell
 work.
-Current public release: **[0.0.33](https://github.com/ModyQyW/pis/releases/tag/v0.0.33)**.
-The update feed resolves to `0.0.33`. The release and
+Current public release: **[0.0.34](https://github.com/ModyQyW/pis/releases/tag/v0.0.34)**.
+The update feed resolves to `0.0.34`. Release 0.0.35 is in preparation. The release and
 update feed are public. The default macOS build is ad-hoc signed, so Gatekeeper
 requires a one-time approval; set the signing secrets to publish a signed and
 notarized build. English is the default. Chinese is available in Settings.
@@ -69,7 +71,8 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   detected separately: it limits reach but does not decide, so approvals stay on.
 - **Plan mode**: read-only exploration and a plan; common mutating tools and
   shell commands are blocked until you turn it off. It is a workflow guardrail,
-  not a sandbox.
+  not a sandbox. Plan review can refine the plan, or implement it in the same
+  context, after compaction, or in a fresh session.
 - **Goal**: one standing objective per session, kept in the system context and
   shown above the composer. Settings selects the built-in goal, a detected
   `pi-goal-x` or `pi-codex-goal` package, or Off. The two packages cannot run
@@ -81,8 +84,9 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   implementation model, voice dictation and spoken replies, custom keybindings,
   and Vim prompt mode.
  - **Session operations and profiles**: schedule prompts, pack, unpack, redact,
-   import Claude or Codex sessions, archive old sessions, and keep named
-   profiles with separate pi agent folders.
+  import Claude or Codex sessions, archive old sessions, and keep named
+  profiles with separate pi agent folders. Pin sessions, clear context, and
+  move a session to a new worktree.
 - **Vibe mode**: send one prompt to a team of 2 to 8 parallel persistent
   workers, read a review of their outputs, follow up with any worker, and stop
   the run.
@@ -92,14 +96,16 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   session, merge `.pis/settings.json` with user settings, and show which source
   supplied each effective value.
 - **Security scans and diagnostics**: scan a project or scope for common risky
-  patterns, dismiss findings, export JSON, SARIF, or Markdown, and save one
-  diagnostics zip with redacted logs and configuration.
+  patterns, optionally review the working diff with the review model, dismiss
+  findings, export JSON, SARIF, or Markdown, and save one diagnostics zip with
+  redacted logs and configuration.
 - **First-launch checklist**: shows project open and pi sign-in steps until the
   user signs in or dismisses it.
 - **Read formats and editing tools**: preview images, audio, video, PDF text,
   Office text, archive entries, SQLite tables, and public web pages. The bridge
   adds notebook cell edit, conflict resolution, AST edit, archive read, and
-  read-only SQLite query tools.
+  read-only SQLite query tools. Agents can fetch public pages, read project PDF
+  and Office documents, and search the web when Web access enables search.
 - **Computer and browser control**: detect `@amaster.ai/pi-computer-use`,
   `@nredd/pi-computer-use`, `@amaster.ai/pi-browser-use`, `pi-browser-use`,
   and `pi-browser-use-lite`. Settings lists each package with a documentation
@@ -110,15 +116,21 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   confirmation, commit of staged files or selected files through a temporary
   index, reveal, file list, and read-only preview.
 - **Review**: review a working tree, one commit, changes since a branch, or a PR/MR diff
-  without edits. Findings carry a path and line; the run ends with a verdict.
+  without edits. Findings carry a path, line, severity, priority, and confidence.
+  The bridge drops noise paths, and review cards can hide low-confidence findings;
+  the run ends with a verdict. The commit dialog can draft a message with the
+  `commit` role.
 - **Source control**: read pull and merge requests and issues, show checks,
   check out a PR branch, create and edit a PR, and start a review through the
   signed-in `gh` or `glab` CLI. PiS stores no token.
 - **Model roles, presets, and usage**: assign models to default, plan, task,
   review, and other roles with fallbacks; save picker presets; cap the cost of
-  one run; read today's cost, tokens, and runs from a local ledger.
-- **Named agents**: define instructions, tools, and a model; run agents in
-  parallel; watch output, steer, and stop; a run can start its own agents.
+  one run; read today's cost, tokens, and runs and a 30-day history from a
+  local ledger.
+- **Named agents**: define instructions, tools, a model, a cost limit, and
+  worktree isolation; run agents in parallel; watch output, steer, and stop; a
+  run can start its own agents. Child sessions and Vibe workers inherit
+  permission rules and protected-path checks.
 - **Memory**: optional local notes are injected at session start and can be
   added, searched, pinned, or forgotten from Settings or the prompt.
 - **Code intelligence**: LSP definition, references, rename, and diagnostics,
@@ -128,12 +140,15 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
 - **Pi configuration**: review the defaults, custom providers and models,
   skills, extensions, packages, and MCP servers pi loads, and confirm them when
   they change. Edit startup defaults, compatible providers and their models,
-  skill and extension paths, and package sources. Settings has a section list
+  skill and extension paths, and package sources. Enable or disable discovered
+  skills and extensions, and import project config from Claude, Codex, or
+  OpenCode. Settings has a section list
   and search; the provider and model fields are searchable, and the model popup
   filters by provider. Writes go to pi's own files only when you save; stored
   API keys are never read back.
-- **MCP and worktrees**: manage user/project MCP entries (add, enable, remove;
-  advanced fields stay in `mcp.json`), and list/create/open/remove Git
+- **MCP and worktrees**: manage user/project MCP entries (add, enable, remove,
+  sign in, test, reload; advanced fields stay in `mcp.json`), and
+  list/create/open/remove/move-to Git
   worktrees. Removal refuses a worktree with uncommitted files; forcing asks a
   second time.
 - **Session search and plans**: full-text search across session branches from
@@ -273,14 +288,15 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
 - PiS does not record which lines the agent wrote. Select hunks yourself before
   a partial commit.
 - Model roles are stored in PiS settings, not pi settings, so the pi TUI does
-  not share them. Default, plan, task, review, smol, and advisor are active;
-  vision, commit, and judge are stored for later routing.
+  not share them. Default, plan, task, review, smol, advisor, and commit are
+  active; vision and judge are stored for later routing.
 - The spend cap uses the cost pi reports. It does not read provider plan
   limits, reset times, or accounts, and the ledger starts at zero on this
   release.
-- Named agents start pi sessions with approvals off, because a child has no
-  approval surface. They can run commands the parent would ask about. Start
-  them only on trusted work.
+- Named agents and Vibe workers start with approvals off, because a child has
+  no approval surface. They inherit deny, ask, and protected-path rules; other
+  risky calls need an allow rule or a saved grant. Start them only on trusted
+  work.
 - Memory is a plaintext JSONL file in the PiS data folder. It enters the prompt
   at session start and is not encrypted.
 - LSP and DAP are not bundled. The tools work only when the matching language

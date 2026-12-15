@@ -32,9 +32,11 @@ pi 的内置扩展（`builtin:...`）不作为文件列出。
 - 添加扩展文件或文件夹路径。PiS 写入 pi 用户 `settings.json` 的 `extensions` 列表。
 - 添加包来源。PiS 写入 `packages` 列表。pi 在下次会话启动时安装包。
 - 移除你配置的路径或包来源。
+- 使用眼睛图标启用或停用已发现的扩展。PiS 在设置文件中写入精确的 `-path` 排除或 `+path` 包含项。项目条目需要项目信任。
 - 在文件管理器中显示项目。
+- 从 Claude Code、Codex 或 OpenCode 导入项目配置。按钮从三者复制项目技能，从 Claude Code 和 OpenCode 复制命令，并从三者导入 MCP 服务器到 `.pi`。它需要已信任的项目，并保留已有文件和名称。包内资源请使用终端中的 `pi config`。
 
-PiS 不删除扩展文件。此对话框不能禁用自动发现的扩展；请删除或移动该文件。包内资源请使用终端中的 `pi config`。
+PiS 不删除扩展文件。切换已发现的扩展即可改变 pi 是否加载它。
 
 ## 加载扩展
 
@@ -121,7 +123,7 @@ PiS 自带一个小的 bridge 扩展，用来补齐 RPC 缺口。
 - `/pis-prewalk`：第一次编辑后的模型切换。
 - `/pis-loop`、`/pis-ratchet` 和 `/pis-autoresearch`：提示循环。
 - `/pis-handoff` 和 `/pis-shake`：交接检查点和批量内容丢弃。
-- `review_complete`、`pis_agent`、`pis_memory_save`、`pis_memory_search`、`pis_memory_forget`、`pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename`、`pis_lsp_diagnostics`、`pis_debug`、`pis_conflicts`、`pis_notebook`、`pis_ast_edit`、`pis_archive` 和 `pis_sqlite`。
+- `review_complete`、`pis_agent`、`pis_memory_save`、`pis_memory_search`、`pis_memory_forget`、`pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename`、`pis_lsp_diagnostics`、`pis_debug`、`pis_conflicts`、`pis_notebook`、`pis_ast_edit`、`pis_archive`、`pis_sqlite`、`pis_web_fetch`、`pis_web_search` 和 `pis_read_document`。
 - `pis:plan`、`pis:guard`、`pis:review`、`pis:prewalk`、`pis:advisor` 和 `pis:loop`：状态键。
 
 它不注册其他扩展常用的通用名称。你安装的扩展不会被它遮蔽。

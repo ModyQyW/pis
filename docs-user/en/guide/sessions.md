@@ -42,6 +42,10 @@ Results appear as rows. Click a result to open the session.
 
 Search reads session files. It does not change them. For each session, search reads the newest 2 MB of the file.
 
+## Pin a session
+
+Hover a chat in the sidebar and click the pin icon. Pinned chats appear first in their project. Click the icon again to unpin the chat. PiS stores pinned paths in `session-pins.json` in the app data folder.
+
 ## Rename a session
 
 Open the session actions menu at the top right, then select Rename session….
@@ -147,6 +151,10 @@ Open the session actions menu and select Schedule prompt….
 
 The session must be saved and open. PiS checks schedules every 2 seconds and sends the prompt when the session is open and idle. The dialog lists saved schedules; click Cancel to remove one. PiS stores schedules in `schedules.json` in the app data folder.
 
+## Clear context
+
+Open the session actions menu and select Clear context. pi starts a new pi session in the same window and workspace with an empty conversation. The old session file stays on disk.
+
 ## Copy or move a session
 
 Open the session actions menu:
@@ -160,7 +168,7 @@ Open the command palette (`⌘K`) for these actions:
 - **Import session from another agent…** reads a Claude or Codex session file and creates a new pi session in the open project.
 - **Archive old sessions** moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder. The newest five sessions of the project and open sessions stay in place.
 
-PiS writes a new session file for unpack and import. It does not edit the source archive or the imported file.
+PiS writes a new session file for unpack and import. It does not edit the source archive or the imported file. Move to worktree also writes a new session file for the new workspace. See [Worktrees](/guide/worktrees).
 
 ## Profiles
 

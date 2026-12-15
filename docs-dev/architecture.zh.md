@@ -221,7 +221,7 @@ PiS 拥有：
 
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。
 
-PiS 读取会话文件用于显示、搜索和预览。用户执行会话操作时，PiS 可以在会话目录中写入新文件：`Unpack` 安装打包的归档，`Import` 转换 Claude 或 Codex 会话，`Redact` 写入脱敏副本，`Pack` 写入归档。源会话保持不变。`Collect` 把超过 30 天的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`，但保留最新的五个会话和打开中的会话。`SessionsService` 要求解包和导入使用已知工作区。
+PiS 读取会话文件用于显示、搜索和预览。用户执行会话操作时，PiS 可以在会话目录中写入新文件：`Unpack` 安装打包的归档，`Import` 转换 Claude 或 Codex 会话，`Redact` 写入脱敏副本，`Pack` 写入归档。移到工作树会为新工作区写入会话副本。清除上下文发送 pi 的新会话命令，由 pi 写入新文件。源会话保持不变。`Collect` 把超过 30 天的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`，但保留最新的五个会话和打开中的会话。`SessionsService` 要求解包和导入使用已知工作区。
 
 命名配置在启动和用户切换时把 `PI_CODING_AGENT_DIR` 设为其目录。默认配置使用 pi 的普通 agent 目录。打开中的会话保持启动时的配置。
 
@@ -248,7 +248,7 @@ PiS 不写 pi 的 `trust.json` 或 `auth.json`。自定义提供商密钥写入 
 检查的资源：
 
 - 项目根目录的 `.pi/settings.json`、`mcp.json`、`extensions`、`skills`、`prompts`、`themes`。
-- 项目根目录的 `.pis/settings.json`。其中的沙箱、审批和根目录覆盖需要信任；主题、配色、语言和发送键覆盖不需要。
+- 项目根目录的 `.pis/settings.json`。其中的沙箱、审批、根目录和工作流覆盖需要信任；主题、配色、语言和发送键覆盖不需要。
 - `.pi/SYSTEM.md` 和 `.pi/APPEND_SYSTEM.md`。
 - 项目根目录和所有上级目录的 `.agents/skills`。
 - 用户自己的 `~/.agents/skills` 被排除。
@@ -269,7 +269,7 @@ PiS 把决定和已确认资源集合的指纹一起保存。当前集合不同�
 
 `internal/bridge/bridge.ts` 是以 `-e` 加载的 pi 扩展，在 `tool_call` 中处理工具调用：
 
-- `permissions.rules` 中的规则按 deny、ask、allow 顺序先匹配。Smart 检查破坏性 shell、敏感和受保护读取、工作区外路径、解释器代码和修改类工具。没有 UI 时拒绝调用。
+- `permissions.rules` 中的规则按 deny、ask、allow 顺序先匹配。Smart 检查破坏性 shell、敏感和受保护读取、工作区外路径、解释器代码和修改类工具。没有 UI 时拒绝调用。子代理和 Vibe worker 设置 `PIS_ENFORCE_RULES=1`：deny 和 ask 规则阻止调用，风险调用需要 allow 规则或已保存授权。
 - 会话授权保存在内存中。总是允许通过 `PIS_GRANTS_FILE` 把精确授权追加到 `permission-grants.jsonl`。
 - 计划模式保留只读工具，把 `write`、`edit` 和 `multi_edit` 限制到 `PIS_PLAN_FILE`，按只读白名单检查 shell 命令，并把状态保存在 `pis-plan` 条目中。
 - 目标状态保存在 `pis-goal` 条目中。目标可以有 token 预算和 shell 完成检查。bridge 从助手消息记录用量，在预算用完时发送总结轮次，并在代理结算时运行完成检查。
@@ -284,8 +284,9 @@ PiS 把决定和已确认资源集合的指纹一起保存。当前集合不同�
 - 审批控制单次工具调用。规则和已保存的授权细化审批，不替代审批。
 - 计划模式控制当前会话是否允许修改。
 - 可选的沙箱设置是 pi 进程在 macOS seatbelt 或 Linux bubblewrap 上的操作系统写入边界。它不限制读取、凭据或网络。
-- Vibe worker 和具名子代理关闭审批运行。只对可信工作启动它们。
-- 安全扫描是本地模式检查。它不替代依赖审计、密钥扫描服务或代码审查。
+- Vibe worker 和具名子代理关闭审批运行。它们继承权限规则和受保护路径检查。只对可信工作启动它们。
+- bridge 中的网页和文档工具调用带令牌保护的回环端点。服务器从打开的会话 ID 取得工作区，通过 `internal/files` 检查每个 URL 和路径，并拒绝本地或私有地址。
+- 安全扫描是本地模式检查，或对工作区差异的可选 review 模型检查。它不替代依赖审计、密钥扫描服务或代码审查。
 - 系统权限、容器和虚拟机才是隔离边界。
 
 其他事实：

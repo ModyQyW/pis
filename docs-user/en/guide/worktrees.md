@@ -98,6 +98,12 @@ You cannot remove:
 
 Removing a worktree does not delete the branch. Use Git commands or pi Git tools to delete a branch.
 
+## Move a session to a worktree
+
+Open the session actions menu and select Move to worktree…. Enter a branch name and, if you want, a worktree path. Select Move session.
+
+PiS creates the branch and linked worktree. It copies uncommitted and untracked changes to the new directory. It writes a copied session for the new workspace and opens that workspace. The original worktree, branch state, and session file stay unchanged. PiS asks for project trust before it opens the new workspace if the folder has no trust decision.
+
 ## Worktrees and sessions
 
 A worktree is a separate directory. A session in a worktree uses that directory as its working directory.

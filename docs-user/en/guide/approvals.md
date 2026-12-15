@@ -184,9 +184,11 @@ When the plan is complete, PiS opens **Review the plan**. You can:
 - Edit the plan text.
 - Add comments for the implementation.
 - Choose an implementation model, or keep the current model.
+- Choose the implementation context: Keep context uses the planning chat, Compact context compacts it first, and Fresh session starts a new chat with only the plan.
+- Select Refine plan to send the edited plan and required comments back to the planning chat. Plan mode stays on.
 
 Choose Implement plan to leave plan mode, apply the selected model, and send
-the plan and comments in the same session. Choose Cancel to keep planning
+the plan and comments in the selected context. Choose Cancel to keep planning
 read-only.
 
 Closing plan mode restores the original tool set. PiS stores plan mode in the

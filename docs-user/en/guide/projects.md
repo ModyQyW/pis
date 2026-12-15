@@ -60,7 +60,7 @@ See [Trust, approvals, and plan mode](/guide/approvals) for the full trust dialo
 
 Repository settings live in `.pis/settings.json`. Open Settings → Repository settings to edit them. The table shows each effective value and its source. Select Manage roots or use Workspace roots… in the command palette to add or remove extra roots.
 
-After you trust the project, repository sandbox, approval, and root overrides apply to new sessions. Theme, palette, language, and send-key overrides apply to the active workspace immediately. A sandboxed session keeps the roots from its start; open a new chat to apply root changes. An untrusted project does not apply repository overrides.
+After you trust the project, repository sandbox, approval, root, and workflow overrides apply to new sessions. Workflow overrides cover model roles, prewalk, compaction, and stream rules, and use JSON in the Workflow overrides field. Theme, palette, language, and send-key overrides apply to the active workspace immediately. A sandboxed session keeps the roots from its start; open a new chat to apply root changes. An untrusted project does not apply repository overrides.
 
 ## Worktrees
 
@@ -72,7 +72,7 @@ See [Worktrees](/guide/worktrees) for the full use.
 
 ## Project files
 
-PiS reads project files. It writes `.pis/settings.json` only when you save repository settings. It does not replace other project files or create other hidden directories in the project.
+PiS reads project files. It writes `.pis/settings.json` only when you save repository settings. It writes `.pi/settings.json` when you enable or disable a project resource in Pi configuration. Import from other agents copies project skills and MCP servers from Claude Code, Codex, and OpenCode, and commands from Claude Code and OpenCode, into `.pi`. PiS does not change other project files.
 
 pi can run commands and change files in the project. The result depends on the tools you allow and the approval policy.
 

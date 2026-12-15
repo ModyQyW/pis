@@ -92,6 +92,11 @@ The bridge also registers tools that help the model change structured files and 
 - `pis_ast_edit` searches or replaces code by AST shape with `ast-grep`. It previews by default and writes only when `apply` is true. It needs the `ast-grep` command.
 - `pis_archive` lists zip and tar entries and reads one text member.
 - `pis_sqlite` lists tables, shows the schema, and runs read-only `SELECT` queries.
+- `pis_web_fetch` reads text from a public HTTP or HTTPS page. It refuses local and private network addresses.
+- `pis_web_search` searches the web through DuckDuckGo. Turn it on in Settings → Web access. Queries leave this computer. Results contain a title, URL, and short snippet.
+- `pis_read_document` reads text from a PDF, Word, PowerPoint, Excel, or EPUB file inside the workspace. It does not read outside the workspace.
+
+The web and document tools send their request through a token-protected loopback endpoint in PiS. PiS checks the session workspace, URL addresses, and document boundaries. Returned text is capped at 20,000 characters in the tool output.
 
 These tools change workspace files only when the model asks them to. Approvals apply to the same tool calls as other tools.
 

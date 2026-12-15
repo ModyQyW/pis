@@ -48,8 +48,10 @@ list in pi's user `settings.json`. A relative path resolves from pi's agent
 directory.
 
 To remove a path that you configured, click the remove button. Auto-discovered
-skills do not have a remove button. To stop loading one, delete or move its
-folder.
+skills do not have a remove button. Use the eye icon to disable or enable any
+discovered skill without deleting files. PiS writes an exact `-path` exclusion
+or `+path` inclusion to the settings file. A project entry needs project trust.
+Reload the session after the change.
 
 ## Use a skill
 

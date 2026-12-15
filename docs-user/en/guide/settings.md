@@ -120,11 +120,11 @@ See [Models and sign-in](/guide/models).
 
 The Skills section puts Add skill path above the list and filters the list as
 you type. The skills.sh link opens the public skills directory. The Extensions
-section puts the path and package forms above their lists. The MCP servers
-section links to pi's MCP documentation.
+section puts the path and package forms above their lists and has Import from other agents. Both lists have an eye icon to enable or disable a discovered item. The MCP servers section links to pi's MCP documentation.
 
 Changes write pi's files directly. PiS writes pi's `settings.json` and
 `models.json` only when you save, and it preserves fields it does not edit.
+Resource toggles and import can write project `.pi` files after an explicit action.
 The Open MCP servers button in the MCP servers section opens the MCP dialog; see
 [MCP servers](/guide/mcp). If a trusted project sets its own startup model,
 the Defaults section shows a note; the project value wins for new sessions in that project.
@@ -133,7 +133,7 @@ When pi's configuration changed since your last confirmation, a separate Pi
 configuration dialog opens at launch. Review the list and click Use this
 configuration.
 
-PiS does not write pi's `auth.json` or `trust.json`. It writes a new session file only when you unpack or import a session. See [Sessions](/guide/sessions).
+PiS does not write pi's `auth.json` or `trust.json`. It writes a new session file for unpack, import, redact, or move to worktree; clear context uses pi's new session command. See [Sessions](/guide/sessions).
 
 ## pi executable
 
@@ -193,6 +193,15 @@ Saved grants from Always allow appear below the Rules field. Clear saved grants 
 The open-documentation button beside a source opens its repository, or the PiS approvals page for the built-in source, in your browser.
 
 See [Trust, approvals, and plan mode](/guide/approvals).
+
+## Web access
+
+The Web access section controls tools in new chats:
+
+- `pis_web_fetch` and `pis_read_document` are always available. They read public HTTP(S) pages and PDF, Word, PowerPoint, Excel, and EPUB files inside the project.
+- Enable web search adds `pis_web_search`. It searches DuckDuckGo and sends queries from this computer to that service.
+
+Local and private network addresses are refused for web fetch. Web and document tools apply the same project workspace rules as other tools. Changes apply to new chats.
 
 ## Sandbox
 

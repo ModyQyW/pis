@@ -2,7 +2,7 @@
 
 PiS keeps application data separate from pi data.
 
-PiS reads pi sessions and configuration. It does not rewrite pi credentials or session files. It writes pi's `settings.json`, `models.json`, and `mcp.json` only when you save a change in the app.
+PiS reads pi sessions and configuration. It does not rewrite pi credentials or existing session files. It writes pi's `settings.json`, `models.json`, and `mcp.json` only after an explicit action in the app. Explicit config import and resource toggles can write project `.pi` files.
 
 ## Application data
 
@@ -23,7 +23,8 @@ Contents:
 | `extensions/` | Built-in bridge extension |
 | `agents.json` | Named agent definitions |
 | `memory.jsonl` | Local memory notes, plaintext |
-| `usage.jsonl` | Settled run costs for the today summary |
+| `usage.jsonl` | Settled run costs for today and 30-day usage history |
+| `session-pins.json` | Pinned session paths |
 | `permission-grants.jsonl` | Saved Always allow grants |
 | `recordings/` | Saved live session recordings and metadata |
 | `security-findings.json` | Security scan findings, dismissed state, and scan metadata |
@@ -59,7 +60,7 @@ It contains:
 
 PiS reads session files for first paint and the session list. pi remains the source of truth for model context.
 
-PiS does not modify pi session content, credentials, models, or extension configuration. When you delete a session, PiS moves the session file to the system Trash.
+PiS does not edit existing pi session content or credentials. It edits model and extension configuration only after explicit actions in the app. When you delete a session, PiS moves the session file to the system Trash.
 
 Named agent runs are normal pi sessions in this folder. PiS keeps only their live status and output in memory, then reads the session file when it needs the last output.
 
@@ -86,6 +87,7 @@ Main fields in `settings.json`:
 | `presets` | Saved model picker presets |
 | `spendCap` | Per-run cost cap in USD; zero disables |
 | `memoryEnabled` | Whether local memory enters new sessions |
+| `webSearch` | Whether `pis_web_search` is available in new chats |
 
 PiS uses a schema version. It migrates old settings at load time. If an old file has no `sendOnEnter`, PiS keeps Enter as the send key. If it has no `palette`, PiS uses `amber`.
 

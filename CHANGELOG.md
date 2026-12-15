@@ -2,6 +2,18 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.35 (2026-12-16)
+
+- Child agents and Vibe workers now inherit permission rules and protected-path checks. Deny and ask rules block a child call, and risky calls need an allow rule or a saved grant.
+- Add agent web and document tools. `pis_web_fetch` reads public pages, `pis_read_document` reads project PDF, Word, PowerPoint, Excel, and EPUB files, and the opt-in `pis_web_search` uses DuckDuckGo. Named agents receive these tools. The loopback endpoint takes the workspace from the open session and refuses local or private addresses.
+- Add named agent cost limits and worktree isolation. A worktree run starts on a new branch, and the linked worktree and branch stay after the run ends for review. If start or prompt fails, PiS removes the linked worktree and branch.
+- Review findings now carry severity, priority, and confidence. The bridge drops noise paths, and review cards can hide low-confidence findings. The commit dialog can draft a message with the `commit` role.
+- Add session pin, clear context, and move to worktree. Plan review can refine the plan and choose same-session, compacted, or fresh-session implementation context.
+- Add a model-backed security scan of the working diff with the `review` role.
+- Add MCP sign-in, connection test, and session reload actions in the MCP dialog.
+- Enable or disable discovered skills and extensions, import project skills and MCP servers from Claude Code, Codex, and OpenCode (plus commands from Claude Code and OpenCode), and show 30-day usage history. Codex MCP import keeps command, args, cwd, env, env_vars, URL, bearer token, and header fields. Repository settings can override model roles, prewalk, compaction, and stream rules.
+- Settings schema version 10 adds the opt-in `webSearch` switch and keeps it off for older files.
+
 ## 0.0.34 (2026-12-15)
 
 - Add Vibe mode. Send one prompt to 2 to 8 parallel persistent pi workers, read a review of their outputs, follow up with any worker, and stop the run.

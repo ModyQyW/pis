@@ -59,7 +59,7 @@ Tests: `frontend/src/lib/questions.test.ts`, `frontend/src/lib/transcript.test.t
 
 `SettingsDialog.tsx` holds the section table, search, General sections, and Pi configuration sections. The Pi sections render through `PiConfigPanel`, shared with the launch confirmation dialog `PiConfigDialog`. Search matches section labels and keywords in the current language and opens the first match. Settings uses Base UI `Select`, `Combobox`, and `Checkbox`; browser-native controls are not used.
 
-`internal/settings` stores a versioned JSON file. `merge` fills missing values and migrates old files. A read error returns defaults and reports it; the next `Update` first saves the unreadable file as `settings.json.corrupt-<timestamp>`. The current schema version is `settings.Version` (9). Version 6 added roles, presets, spend caps, and memory; version 7 records a resource fingerprint for each trust decision and drops old trust decisions without a resource set; version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles; version 9 adds first-launch checklist dismissal. `SetPreferences` validates ranges, rule text, stream rule patterns, keybinding overrides, sandbox support, and language values. `App.tsx` applies `--code-font-size` and `--ui-scale` before paint.
+`internal/settings` stores a versioned JSON file. `merge` fills missing values and migrates old files. A read error returns defaults and reports it; the next `Update` first saves the unreadable file as `settings.json.corrupt-<timestamp>`. The current schema version is `settings.Version` (10). Version 6 added roles, presets, spend caps, and memory; version 7 records a resource fingerprint for each trust decision and drops old trust decisions without a resource set; version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles; version 9 adds first-launch checklist dismissal; version 10 adds the web search switch. `SetPreferences` validates ranges, rule text, stream rule patterns, keybinding overrides, sandbox support, and language values. `App.tsx` applies `--code-font-size` and `--ui-scale` before paint.
 
 Settings → pi executable shows version and source. Automatic discovery tries Settings, `PIS_PI`, a compatible `pi` on `PATH`, common locations, then the bundled copy. `Use built-in` stores `piBundled` and puts the bundled copy before `PATH`. `Use path` pins one absolute path; PiS reports that path's error instead of switching.
 
@@ -142,6 +142,8 @@ Tests: `internal/gitx/gitx_test.go`, `integration_test.go`, `staging_test.go`, `
 
 `ReviewDialog` starts a review in the current session. `startReview` in `frontend/src/lib/review-run.ts` applies the `review` role, turns on review mode through a slash command, and sends the diff as the prompt. The bridge injects review instructions, exposes only read tools and read-only surface tools while active, and turns the mode off after `review_complete` validates the verdict and findings. The result is appended as a `review` entry and rendered from the transcript.
 
+Review findings carry severity, priority, and confidence. `review_complete` drops known noise paths. Review cards show priority and confidence and can hide low-confidence findings. The commit dialog uses the `commit` role to draft a message from the working diff.
+
 `ForgeDialog` calls `internal/forge`, which wraps the signed-in `gh` or `glab` CLI with fixed timeouts:
 
 - `Detect` runs `--version` and `auth status`.
@@ -155,19 +157,21 @@ Tests: `internal/forge/forge_test.go`, `internal/gitx/review_test.go`, `internal
 
 ## Roles, presets, and spend
 
-`settings.Version` 9 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), the version 7 `trustResources` fingerprints, the version 8 workflow fields, and the version 9 onboarding flag. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
+`settings.Version` 10 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), the version 7 `trustResources` fingerprints, the version 8 workflow fields, the version 9 onboarding flag, and the version 10 web search switch `webSearch`. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
 
-`Agent.ApplyRole` tries each model in order. The manager applies `default` at start; the frontend applies `plan` when plan mode turns on and `review` when a review starts; named agents start with `task`. Prewalk uses `smol` by default, and the advisor uses `advisor` then `slow`. The bridge receives all configured role models in `PIS_ROLE_MODELS`, so `/pis-prewalk <role>` and `/pis-prewalk @role` can pick any configured role. `vision`, `commit`, and `judge` are stored but not routed.
+`Agent.ApplyRole` tries each model in order. The manager applies `default` at start; the frontend applies `plan` when plan mode turns on and `review` when a review starts; named agents start with `task`. Prewalk uses `smol` by default, and the advisor uses `advisor` then `slow`. The commit dialog uses `commit`, and the model security scan uses `review`. The bridge receives all configured role models in `PIS_ROLE_MODELS`, so `/pis-prewalk <role>` and `/pis-prewalk @role` can pick any configured role. `vision` and `judge` are stored but not routed.
 
-The manager writes each settled run to `usage.jsonl` in the app data folder; `TodayUsage` sums today's entries. The spend cap is checked after each assistant message; when the reported cost reaches the cap, the manager aborts the run and emits `spend-cap`. `agent_settled` clears the cap flag, so each run has its own cap. pi does not expose plan limits, speed tiers, or accounts.
+The manager writes each settled run to `usage.jsonl` in the app data folder; `TodayUsage` sums today's entries, and `UsageHistory` returns daily totals for the last 30 days. The spend cap is checked after each assistant message; when the reported cost reaches the cap, the manager aborts the run and emits `spend-cap`. `agent_settled` clears the cap flag, so each run has its own cap. pi does not expose plan limits, speed tiers, or accounts.
 
 Tests: `internal/settings/settings_v6_test.go`, `internal/agent/usage_test.go`.
 
 ## Named agents
 
-`internal/agents` stores definitions and runs in the app data folder. Definitions hold a name, instructions, a tool list, and an optional model. `internal/app/agents_api.go` starts child sessions with approvals off (`PIS_GUARD=off`), streams events into run records, and serves start, list, get, steer, stop, and delete over a loopback HTTP server with a per-process token in `PIS_AGENTS_TOKEN`.
+`internal/agents` stores definitions and runs in the app data folder. Definitions hold a name, instructions, a tool list, an optional model, an optional cost limit, and an optional worktree switch. A worktree run starts on a new `pis-agent/<id>` branch. The linked worktree and branch stay after the run ends for review; remove the worktree in the Worktrees dialog when it is not needed. When start or prompt fails, PiS removes the linked worktree and branch. `internal/app/agents_api.go` starts child sessions with approvals off (`PIS_GUARD=off`) and `PIS_ENFORCE_RULES=1`, streams events into run records, and serves start, list, get, steer, stop, and delete over a loopback HTTP server with a per-process token in `PIS_AGENTS_TOKEN`. Child sessions inherit deny and ask rules and protected-path checks. Their tool list also includes `pis_agent`, `pis_web_fetch`, and `pis_read_document`; `pis_web_search` is included when web search is on. Child sessions use the workspace trust decision.
 
 The bridge's `pis_agent` tool calls the same endpoint, so a child can start its own child. The HTTP route takes the workspace from the caller's parent session; a caller cannot choose another workspace. Runs record status, output, error, and timestamps. When a run settles, `Stop` runs, or the run list evicts an old run, the service closes that pi process. `AgentsDialog` defines agents and watches or steers runs.
+
+`internal/app/local_tools.go` serves the bridge's web and document tools on a token-protected loopback endpoint. `PIS_TOOLS_URL` and `PIS_TOOLS_TOKEN` point the bridge at this endpoint. Every route requires an open session in `X-Pis-Session`; the server resolves the workspace from that session and ignores workspace fields in the request body. `pis_web_fetch` reads a public HTTP(S) page through `internal/files.FetchURL`. `pis_web_search` is registered only when the `webSearch` setting is on, searches DuckDuckGo HTML results, and the server refuses it when the setting is off. `pis_read_document` reads PDF, Word, PowerPoint, Excel, and EPUB text through `files.ReadDocument` inside the workspace.
 
 Tests: `internal/agents/agents_test.go`, `internal/bridge/bridge.test.ts`.
 
@@ -197,10 +201,12 @@ Tests: `internal/bridge/lsp.test.ts`, `internal/bridge/dap.test.ts`.
 - A fingerprint of the user-level configuration drives the confirmation banner.
 - `Models` runs `pi --list-models` and parses provider and model columns.
 - `SetDefaults`, `SaveProvider`, `RemoveProvider`, `AddPath`, `RemovePath`, `AddPackage`, and `RemovePackage` write pi's `settings.json` or `models.json` atomically under `<file>.lock`. The file is read inside the lock. Unknown fields and per-model fields are preserved.
+- `SetResourceEnabled` adds or removes an exact `-path` exclusion or `+path` inclusion for a discovered skill, extension, prompt, or theme. A project change needs trust. It preserves glob exclusions and other entries.
+- `ImportAgentConfig` copies project skills from `.claude`, `.codex`, and `.opencode` into `.pi/skills`, commands from `.claude` and `.opencode` into `.pi/prompts`, and MCP servers from Claude, Codex, and OpenCode into `.pi/mcp.json`. The Codex MCP import keeps command, args, cwd, env, env_vars, URL, bearer token, HTTP header, and environment header fields. It escapes literal Codex values so pi does not run them as commands. Existing files and names stay unchanged. It requires a trusted workspace and rejects symlinks.
 - `Inspect` returns only `apiKeySet` and `apiKeyEnv`; a stored key never reaches the page. A saved key goes to `models.json`, and the input stays blank on the next edit.
 - `InstallPackage`, `UninstallPackage`, and `UpdatePackages` run `pi install`, `pi remove`, and `pi update` from a neutral temporary directory after an explicit user action.
 
-`internal/mcp` reads user and project `mcp.json` files. `List` merges them; a project entry replaces a user entry with the same name. When the project entry has no `command`, `url`, or `type`, the transport fields come from the user entry. `Add` rejects an existing name and writes a simple entry. `SetEnabled` changes only `enabled`; `Remove` deletes the entry from the selected file. Writes keep unknown top-level keys and are atomic. `MCPDialog` accepts an empty workspace, lists user entries, edits user-level entries, and hides the project option.
+`internal/mcp` reads user and project `mcp.json` files. `List` merges them; a project entry replaces a user entry with the same name. When the project entry has no `command`, `url`, or `type`, the transport fields come from the user entry. `Add` rejects an existing name and writes a simple entry. `SetEnabled` changes only `enabled`; `Remove` deletes the entry from the selected file. Writes keep unknown top-level keys and are atomic. `Login` runs `pi mcp login` for an HTTP server, `Test` runs `pi mcp list`, and `Reload` sends `/reload` to the open session. `MCPDialog` accepts an empty workspace, lists user entries, edits user-level entries, hides the project option, and shows test output and sign-in actions.
 
 Tests: `internal/piconf/piconf_test.go`, `internal/mcp/mcp_test.go`, `internal/jsonx/jsonx_test.go`.
 
@@ -240,6 +246,8 @@ Tests: `internal/sessions/sessions_test.go`.
 - `Schedules` reads and writes `<data>/schedules.json` with RFC 3339 due times. The scheduler checks every 2 seconds and sends a due prompt when the session is open and idle. A failed send retries three times. A corrupt file is renamed to `schedules.json.corrupt-<nano>` before PiS starts with an empty list. Failed writes roll back the in-memory list.
 - `Pack` writes a tar.gz archive with the session JSONL and its header. `Unpack` reads an archive and writes a new session file with a fresh UUID in the session directory; files over 128 MB fail. `Redact` writes a copy with known secret shapes and sensitive JSON keys replaced by `[REDACTED]`. `Import` reads a Claude or Codex session file and converts its messages into a new pi session.
 - `Collect` moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` under the active pi agent folder, except the newest five sessions of the workspace and open sessions.
+- `Pinned` and `SetPinned` keep pinned session paths in `<data>/session-pins.json`; missing files are omitted and the sidebar lists pinned chats first.
+- `MoveToWorktree` creates a branch and linked worktree, copies uncommitted and untracked changes, and writes a copied session for the new workspace. The original worktree and session stay unchanged. `Clear context` calls `Agent.NewSession`, which starts a fresh pi session for the same app session.
 - `SessionsService` requires a known workspace for unpack and import. The new session file uses a generated UUID name in the active session directory.
 - `Profiles` lists the default profile and the profile folders under `<data>/profiles/`. `SetProfile` validates the name, creates `<data>/profiles/<name>/agent/` when needed, saves the setting, and sets `PI_CODING_AGENT_DIR` for new pi processes.
 
@@ -268,6 +276,8 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 - `pis_archive`: list zip and tar entries and read one text member. Reads stop at 64 KiB and reject members that start with `-` or contain `..`.
 - `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -readonly`; `readfile()` and `writefile()` are unavailable.
 
+`internal/bridge/tools_web.ts` registers `pis_web_fetch`, the opt-in `pis_web_search`, and `pis_read_document`. These tools call the local tool endpoint and cap returned text at 20,000 characters. The document tool reads PDF, Word, PowerPoint, Excel, and EPUB files inside the session workspace.
+
 `internal/files/formats.go` extends `Preview` beyond text:
 
 - Images, audio, and video return a data URL up to 25 MB.
@@ -281,19 +291,19 @@ Tests: `internal/bridge/tools_extra.test.ts`, `internal/files/formats_test.go`.
 
 ## Extension catalog
 
-`internal/piconf/catalog.go` searches the npm registry for pi packages after a user query and returns name, version, description, source, and install state. `Packages` runs `pi install`, `pi remove`, and `pi update` with fixed timeouts after an explicit user action. `CatalogBrowser` in Settings → Packages and Skills works with both catalogs. Tests: `internal/piconf/catalog_test.go`, `internal/piconf/packages_test.go`.
+`internal/piconf/catalog.go` searches the npm registry for pi packages after a user query and returns name, version, description, source, and install state. `Packages` runs `pi install`, `pi remove`, and `pi update` with fixed timeouts after an explicit user action. `CatalogBrowser` in Settings → Packages and Skills works with both catalogs. Settings can also toggle discovered skills and extensions with `PiConfig.SetResourceEnabled` and import project configuration from Claude, Codex, or OpenCode. Tests: `internal/piconf/catalog_test.go`, `internal/piconf/packages_test.go`, `internal/app/config_import_test.go`.
 
 ## Vibe mode
 
 `internal/vibe` starts a team of 2 to 8 persistent pi worker sessions from one prompt. The default is 3 workers. The service checks the workspace, prompt length, and worker range. Each worker gets its own session name and system prompt, then receives the same prompt. The service keeps the runs in memory, newest first, up to 20 runs; it closes sessions for an evicted run.
 
-When all workers settle, `startReview` opens a reviewer session and asks it to compare the worker outputs. A settled or running worker can receive a follow-up message. A follow-up clears the old review, sends the message to that worker, and starts a new review after it settles. If the follow-up prompt fails and every worker is terminal, the run becomes an error. A stopped or failed run rejects later follow-ups. `Stop` closes every worker and reviewer session and marks the run stopped. `Vibe` binds start, list, get, follow-up, and stop. Workers start with approvals off and have no approval surface.
+When all workers settle, `startReview` opens a reviewer session and asks it to compare the worker outputs. A settled or running worker can receive a follow-up message. A follow-up clears the old review, sends the message to that worker, and starts a new review after it settles. If the follow-up prompt fails and every worker is terminal, the run becomes an error. A stopped or failed run rejects later follow-ups. `Stop` closes every worker and reviewer session and marks the run stopped. `Vibe` binds start, list, get, follow-up, and stop. Workers start with approvals off and `PIS_ENFORCE_RULES=1`; they inherit deny, ask, and protected-path checks and have no approval surface. Workers use the workspace trust decision.
 
 Tests: `internal/vibe/vibe_test.go`.
 
 ## Multi-root workspaces and repository settings
 
-`internal/settings/repo.go` defines `.pis/settings.json` with optional overrides for theme, palette, language, send key, sandbox, permissions, and extra roots. Cosmetic overrides merge for every project. Sandbox, permissions, and extra roots apply only when the project is trusted. Relative extra roots resolve from the workspace. Missing folders are omitted, duplicates collapse, and at most 16 roots are accepted. The file must be a regular file, not a symlink, and at most 256 KB. `SaveRepo` writes atomically after an explicit user action.
+`internal/settings/repo.go` defines `.pis/settings.json` with optional overrides for theme, palette, language, send key, sandbox, permissions, extra roots, model roles, prewalk, compaction, and stream rules. Cosmetic overrides merge for every project. Sandbox, permissions, extra roots, and workflow overrides apply only when the project is trusted. Relative extra roots resolve from the workspace. Missing folders are omitted, duplicates collapse, and at most 16 roots are accepted. The file must be a regular file, not a symlink, and at most 256 KB. `SaveRepo` writes atomically after an explicit user action.
 
 `internal/app/repo.go` binds `EffectiveSettings`, `SetRepoConfig`, `ChooseWorkspaceRoot`, `SetWorkspaceRoots`, `RemoveWorkspaceRoot`, and `DisableGuardPackage`. The manager applies repository overrides at session start only when the project is trusted. A repository approval override follows the same detected-guard rule as user settings. The manager resolves repository roots, writes a per-session roots file, and passes it as `PIS_ROOTS_FILE`. `SetWorkspaceRoots` resolves relative input from the workspace and checks that a session belongs to the workspace. It calls `agent.SetSessionRoots` only for a trusted, unconfined live session. A sandboxed session keeps its start roots. The bridge reads the file on the next check, and the sandbox gets the roots at process start. `RepositorySettings` and `WorkspaceRootsDialog` show and edit these values and warn when the project is untrusted.
 
@@ -302,6 +312,8 @@ Tests: `internal/settings/repo_test.go`, `internal/agent/roots_test.go`, `intern
 ## Security scans
 
 `internal/security` is a local pattern scanner. It checks common private keys, cloud and source-host tokens, hardcoded credentials, dynamic evaluation, shell execution, and raw HTML sinks. It skips common build and dependency folders, scans at most 5000 files of up to 1 MB each, and caps findings at 500. A scope can be a workspace folder or one file inside it; a path outside the workspace is rejected.
+
+`modelSecurityFindings` runs a one-shot headless pi request with the `review` role on the working diff, parses a JSON array, drops paths outside the requested scope and generated or vendored paths, and caps the result at 50 findings. `IngestModelFindings` merges the findings into the saved result and keeps dismissed model findings in scope.
 
 `Service.Scan` saves and merges findings in `<data>/security-findings.json`. `Dismiss` marks one finding dismissed and keeps the last scan metadata (scope, time, file count, and truncation) for the open dialog. `Findings` returns the saved result. `Export` writes JSON, SARIF, or Markdown through a native save dialog. The dialog starts a scan, lists findings, and can export the report. The scan is not a dependency audit, binary scanner, or hosted service.
 

@@ -2,7 +2,7 @@
 
 PiS 把应用数据和 pi 数据分开保存。
 
-它会读取 pi 的会话和配置，但不会重写 pi 的凭据或会话文件。只有你在应用中保存更改时，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。
+它会读取 pi 的会话和配置，但不会重写 pi 的凭据或已有会话文件。只有你在应用中明确操作后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。明确导入配置和切换资源可以写入项目 `.pi` 文件。
 
 ## 应用数据
 
@@ -23,7 +23,8 @@ Windows 和 Linux 的路径不同。打开「设置 > 诊断」，查看实际�
 | `extensions/` | 内置 bridge 扩展 |
 | `agents.json` | 具名代理定义 |
 | `memory.jsonl` | 本地记忆笔记，明文 |
-| `usage.jsonl` | 已结算运行的费用，用于今日汇总 |
+| `usage.jsonl` | 已结算运行的费用，用于今日汇总和 30 天用量历史 |
+| `session-pins.json` | 置顶会话路径 |
 | `permission-grants.jsonl` | 已保存的「总是允许」授权 |
 | `recordings/` | 保存的实时会话录制和元数据 |
 | `security-findings.json` | 安全扫描结果、忽略状态和扫描元数据 |
@@ -59,7 +60,7 @@ pi 的数据目录通常位于：
 
 PiS 读取会话文件用于首屏和列表。pi 仍然是模型上下文的权威来源。
 
-PiS 不修改 pi 的会话内容、凭据、模型或扩展配置。删除会话时，PiS 把会话文件移到系统废纸篓。
+PiS 不修改已有 pi 会话内容或凭据。它只在应用中明确操作后修改模型和扩展配置。删除会话时，PiS 把会话文件移到系统废纸篓。
 
 ## 设置文件
 
@@ -84,6 +85,7 @@ PiS 不修改 pi 的会话内容、凭据、模型或扩展配置。删除会话
 | `presets` | 已保存的模型选择器预设 |
 | `spendCap` | 单次运行费用上限（美元）；0 表示关闭 |
 | `memoryEnabled` | 本地记忆是否进入新会话 |
+| `webSearch` | 新对话是否提供 `pis_web_search` |
 
 PiS 设置了 schema 版本。旧版本设置会在加载时迁移。旧文件没有 `sendOnEnter` 时，PiS 保持 Enter 发送。
 

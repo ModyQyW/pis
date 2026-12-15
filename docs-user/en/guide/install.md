@@ -143,7 +143,7 @@ It lists the default model, custom providers, skills, extensions, packages,
 and MCP servers that pi will load. Click Use this configuration, or change an
 item first. See [Settings](/guide/settings) and [Models and sign-in](/guide/models).
 
-PiS writes pi's files only when you save in this dialog. It never writes
+PiS writes pi's files only after an explicit action in the app. It never writes
 pi's credentials or trust file.
 
 ### 5. Sign in to a provider

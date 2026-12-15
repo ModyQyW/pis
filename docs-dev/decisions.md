@@ -704,3 +704,20 @@ rely on another guard extension (not available to every user).
 **Consequences.** PiS writes more than pi's configuration files, but only after user actions and only to new files, its own archive folder, or its own profile folders. The default profile stays pi's standard agent folder. A redacted copy can miss a secret that the rule list does not know; review the copy before sharing. A profile switch needs a new session to take effect.
 
 **Alternatives.** In-place JSONL edit (breaks pi invariants); a separate PiS session database (second store, denied by ADR-005); profiles as app-level settings only (cannot hold separate pi sign-in); allow all regex syntax (Go and JavaScript disagree, so rules fail at session start).
+
+---
+
+## ADR-029 — Child sessions keep rule checks; local tools bind to the session workspace
+
+**Context.** 0.0.35 adds web and document tools to child agents and Vibe workers, and child sessions run with approvals off because they have no approval surface. A child could otherwise bypass a deny rule or read outside its project through the new tools. The web fetch and document tools also need a server process because trusted URL checks and PDF or Office parsing do not belong in a sandboxed pi process.
+
+**Decision.**
+
+- Child agents and Vibe workers set `PIS_ENFORCE_RULES=1`. Deny and ask rules block a call. Risky shell commands, writes outside the workspace, debugger state changes, and desktop or browser changes need an allow rule or a saved grant. Safe reads and writes inside the workspace stay allowed.
+- `internal/app/local_tools.go` serves `/web/fetch`, `/web/search`, and `/document/read` over a token-protected loopback endpoint. The request carries the open session ID in `X-Pis-Session`; the server resolves the workspace from that session and rejects requests without an open session. The request body cannot choose a workspace.
+- URL reads use the same public-address transport as preview. Document reads use `files.ReadDocument` with workspace boundary and size limits. Web search is opt-in through the `webSearch` setting. The server refuses search when the setting is off, and queries go to DuckDuckGo.
+- The MCP dialog runs `pi mcp login`, `pi mcp list`, and `/reload` through pi. PiS keeps no credentials and no server connections.
+
+**Consequences.** A deny rule still holds in child sessions. A user who wants a child exception adds an allow rule, which also applies to the parent chat. Web and document tools need a loopback connection to PiS; a pi process started outside the app does not get these tools. Search sends query text to DuckDuckGo.
+
+**Alternatives.** Allow all child calls (a deny bypass); send the workspace in the request body (the sandboxed process could choose another folder); parse documents inside the bridge (larger extension code and no shared boundary checks); store MCP tokens in PiS (duplicates pi).

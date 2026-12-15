@@ -15,8 +15,9 @@ you last confirmed it, the Pi configuration dialog opens. It lists:
 Click Use this configuration to record the review. You can also open
 Settings → Pi configuration → Defaults.
 
-PiS writes pi's files only when you save in the dialog. It never writes
-pi's `auth.json`, `trust.json`, or session files.
+PiS writes pi's configuration files only after an explicit action in the app.
+It never writes pi's `auth.json` or `trust.json`. Session actions can write new
+session files; it does not edit an existing session file in place.
 
 ## Sign in to a provider
 
@@ -167,7 +168,7 @@ A preset does not change the pi default. New sessions still use the pi default o
 
 ## Usage and spend
 
-Settings → Usage and spend shows today's cost, tokens, and runs. The values come from a local ledger that PiS writes when a run settles.
+Settings → Usage and spend shows today's cost, tokens, and runs, and a daily history table for the last 30 days. The values come from a local ledger that PiS writes when a run settles.
 
 The spend cap limits one run:
 
