@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Field, Textarea } from "@/components/ui/field";
-import { GitCommitHorizontal, Loader2 } from "lucide-react";
+import { GitCommitHorizontal, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { api } from "../lib/api";
@@ -30,6 +30,7 @@ export function CommitDialog({
   const [mode, setMode] = useState<"staged" | "files">("staged");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -45,6 +46,19 @@ export function CommitDialog({
       else next.add(file.path);
       return next;
     });
+  };
+
+  const generate = async () => {
+    setGenerating(true);
+    try {
+      const next = await api.generateCommitMessage(workspace);
+      setMessage(next);
+      toast.success(t("Commit message generated"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const submit = async () => {
@@ -92,6 +106,21 @@ export function CommitDialog({
             closeLabel={t("Close commit")}
           />
           <div className="min-h-0 flex-1 overflow-y-auto scroll-thin space-y-4 px-5 py-4">
+            <div className="flex justify-end">
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={generating}
+                onClick={() => void generate()}
+              >
+                {generating ? (
+                  <Loader2 size={11} className="animate-spin" />
+                ) : (
+                  <Sparkles size={11} />
+                )}
+                {t("Generate from diff")}
+              </Button>
+            </div>
             <Field label={t("Message")}>
               <Textarea
                 value={message}

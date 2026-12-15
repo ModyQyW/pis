@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
+import { Textarea } from "./ui/field";
 import { Select } from "./ui/select";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
-import type { ResolvedSettings } from "../mygo";
+import type { RepoConfig, ResolvedSettings } from "../mygo";
 
 const FIELDS = [
   ["theme", "Theme"],
@@ -13,7 +14,21 @@ const FIELDS = [
   ["sendOnEnter", "Send on Enter"],
   ["sandbox", "Sandbox"],
   ["permissions", "Approvals"],
+  ["roles", "Roles"],
+  ["prewalk", "Prewalk"],
+  ["compaction", "Compaction"],
+  ["streamRules", "Stream rules"],
 ] as const;
+
+const WORKFLOW_KEYS = ["roles", "prewalk", "compaction", "streamRules"] as const;
+
+function workflowText(repo: RepoConfig): string {
+  const out: Record<string, unknown> = {};
+  for (const key of WORKFLOW_KEYS) {
+    if (repo[key] !== undefined) out[key] = repo[key];
+  }
+  return Object.keys(out).length ? JSON.stringify(out, null, 2) : "";
+}
 
 function effectiveValue(resolved: ResolvedSettings, field: (typeof FIELDS)[number][0]): string {
   const settings = resolved.settings;
@@ -30,6 +45,27 @@ function effectiveValue(resolved: ResolvedSettings, field: (typeof FIELDS)[numbe
       return settings.sandbox ? t("On") : t("Off");
     case "permissions":
       return settings.permissions.policy;
+    case "roles": {
+      const entries = Object.entries(settings.roles ?? {});
+      if (entries.length === 0) return t("None");
+      return entries
+        .map(([id, role]) => `${id}: ${role.model.provider}/${role.model.model}`)
+        .join(", ");
+    }
+    case "prewalk":
+      return settings.prewalk?.enabled ? settings.prewalk.into || "smol" : t("Off");
+    case "compaction": {
+      const threshold = settings.compaction?.thresholdTokens ?? 0;
+      if (threshold <= 0) return t("Off");
+      return [
+        t("{count} tokens", { count: threshold.toLocaleString() }),
+        settings.compaction?.midTurn ? t("mid-turn") : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    case "streamRules":
+      return String(settings.streamRules?.length ?? 0);
   }
 }
 
@@ -48,6 +84,7 @@ export function RepositorySettings({
   const [language, setLanguage] = useState("inherit");
   const [sendOnEnter, setSendOnEnter] = useState("inherit");
   const [sandbox, setSandbox] = useState("inherit");
+  const [workflow, setWorkflow] = useState("");
   const [busy, setBusy] = useState(false);
 
   const apply = (next: ResolvedSettings) => {
@@ -57,6 +94,7 @@ export function RepositorySettings({
     setLanguage(next.repo.language ?? "inherit");
     setSendOnEnter(next.repo.sendOnEnter === undefined ? "inherit" : String(next.repo.sendOnEnter));
     setSandbox(next.repo.sandbox === undefined ? "inherit" : String(next.repo.sandbox));
+    setWorkflow(workflowText(next.repo));
   };
 
   useEffect(() => {
@@ -78,14 +116,37 @@ export function RepositorySettings({
 
   const save = async () => {
     if (!workspace || !resolved) return;
+    const base: Record<string, unknown> = { ...resolved.repo };
+    for (const key of WORKFLOW_KEYS) delete base[key];
+    if (workflow.trim()) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(workflow);
+      } catch (err) {
+        toast.error(
+          t("Workflow overrides must be valid JSON: {error}", {
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+        return;
+      }
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        toast.error(t("Workflow overrides must be a JSON object."));
+        return;
+      }
+      const record = parsed as Record<string, unknown>;
+      for (const key of WORKFLOW_KEYS) {
+        if (record[key] !== undefined) base[key] = record[key];
+      }
+    }
     const cfg = {
-      ...resolved.repo,
+      ...base,
       theme: theme === "inherit" ? undefined : (theme as "system" | "light" | "dark"),
       palette: palette === "inherit" ? undefined : palette,
       language: language === "inherit" ? undefined : language,
       sendOnEnter: sendOnEnter === "inherit" ? undefined : sendOnEnter === "true",
       sandbox: sandbox === "inherit" ? undefined : sandbox === "true",
-    };
+    } as RepoConfig;
     setBusy(true);
     try {
       apply(await api.setRepoConfig(workspace, cfg));
@@ -256,6 +317,27 @@ export function RepositorySettings({
             />
           </label>
         ))}
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-label text-subtle" htmlFor="repo-workflow">
+          {t("Workflow overrides (JSON)")}
+        </label>
+        <Textarea
+          id="repo-workflow"
+          rows={6}
+          spellCheck={false}
+          value={workflow}
+          onChange={(event) => setWorkflow(event.target.value)}
+          placeholder={
+            '{\n  "roles": { "default": { "model": { "provider": "anthropic", "model": "claude-sonnet-4" } } },\n  "prewalk": { "enabled": true, "into": "smol" },\n  "compaction": { "thresholdTokens": 100000 },\n  "streamRules": []\n}'
+          }
+          className="font-mono text-micro"
+        />
+        <p className="text-micro leading-4 text-faint">
+          {t(
+            "Set roles, prewalk, compaction, and streamRules in .pis/settings.json. Leave empty to inherit user settings.",
+          )}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="primary" disabled={busy} onClick={() => void save()}>

@@ -5,6 +5,7 @@ import {
   Folder,
   ListChecks,
   MessageSquare,
+  Pin,
   Plus,
   Search,
   Settings2,
@@ -53,6 +54,8 @@ export function Sidebar({
   onSelectOpen,
   onDeleteSession,
   onDeleteSessions,
+  pinnedPaths,
+  onTogglePin,
 }: {
   boot: Bootstrap;
   selected: Workspace | null;
@@ -70,6 +73,8 @@ export function Sidebar({
   onSelectOpen: (key: string) => void;
   onDeleteSession: (path: string) => void;
   onDeleteSessions: (paths: string[]) => void;
+  pinnedPaths: Set<string>;
+  onTogglePin: (path: string, pinned: boolean) => void | Promise<void>;
 }) {
   const [selecting, setSelecting] = useState<string | null>(null);
   const [selectedChats, setSelectedChats] = useState<Set<string>>(new Set());
@@ -145,9 +150,14 @@ export function Sidebar({
               summary,
             })),
         ];
+        chats.sort((a, b) => {
+          const aPinned = Boolean(a.path && pinnedPaths.has(a.path));
+          const bPinned = Boolean(b.path && pinnedPaths.has(b.path));
+          return Number(bPinned) - Number(aPinned);
+        });
         return { project, chats };
       }),
-    [activeKey, openSessions, projectSessions, projects],
+    [activeKey, openSessions, pinnedPaths, projectSessions, projects],
   );
 
   const visibleNodes = useMemo(() => {
@@ -484,6 +494,11 @@ export function Sidebar({
                               }
                               onToggle={() => toggleSelected(chat.path)}
                               onDelete={() => chat.path && onDeleteSession(chat.path)}
+                              pinned={Boolean(chat.path && pinnedPaths.has(chat.path))}
+                              onPin={() =>
+                                chat.path &&
+                                void onTogglePin(chat.path, !pinnedPaths.has(chat.path))
+                              }
                             />
                           ))}
                         </ul>
@@ -539,6 +554,8 @@ function ChatRow({
   onOpen,
   onToggle,
   onDelete,
+  pinned,
+  onPin,
 }: {
   id?: string;
   title: string;
@@ -550,6 +567,8 @@ function ChatRow({
   onOpen: () => void;
   onToggle: () => void;
   onDelete: () => void;
+  pinned: boolean;
+  onPin: () => void;
 }) {
   return (
     <li>
@@ -589,6 +608,21 @@ function ChatRow({
             </span>
           </span>
         </button>
+        {!selecting && id ? (
+          <Tooltip>
+            <TooltipTrigger
+              onClick={onPin}
+              className={cn(
+                "flex size-6 shrink-0 items-center justify-center rounded-md text-faint transition-opacity hover:bg-surface-2 hover:text-brand-ink focus-visible:opacity-100 sm:group-hover:opacity-100",
+                pinned ? "text-brand-ink opacity-100" : "opacity-60 sm:opacity-0",
+              )}
+              aria-label={pinned ? t("Unpin chat") : t("Pin chat")}
+            >
+              <Pin size={11} fill={pinned ? "currentColor" : "none"} />
+            </TooltipTrigger>
+            <TooltipContent>{pinned ? t("Unpin chat") : t("Pin chat")}</TooltipContent>
+          </Tooltip>
+        ) : null}
         {!selecting && id ? (
           <Tooltip>
             <TooltipTrigger

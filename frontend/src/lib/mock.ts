@@ -48,6 +48,7 @@ let settings: Settings = {
   advisor: { enabled: false },
   voice: { enabled: false },
   compaction: { thresholdTokens: 0, midTurn: false },
+  webSearch: false,
 };
 
 /** Clears the saved grants in the browser preview. */
@@ -82,6 +83,7 @@ export function setMockPreferences(p: Preferences): void {
   if (p.presets) settings.presets = p.presets;
   if (typeof p.spendCap === "number") settings.spendCap = p.spendCap;
   if (typeof p.memoryEnabled === "boolean") settings.memory.enabled = p.memoryEnabled;
+  if (typeof p.webSearch === "boolean") settings.webSearch = p.webSearch;
 }
 
 let updateStatus: UpdateStatus = {
@@ -275,6 +277,10 @@ export function mockEffectiveSettings(workspace: string): ResolvedSettings {
     language: repo.language ?? settings.language,
     sendOnEnter: repo.sendOnEnter ?? settings.sendOnEnter,
     sandbox: repo.sandbox ?? settings.sandbox,
+    roles: repo.roles ? { ...settings.roles, ...repo.roles } : settings.roles,
+    prewalk: repo.prewalk ?? settings.prewalk,
+    compaction: repo.compaction ?? settings.compaction,
+    streamRules: repo.streamRules ?? settings.streamRules,
   };
   const sources = {
     theme: repo.theme ? "repository" : "user",
@@ -283,6 +289,10 @@ export function mockEffectiveSettings(workspace: string): ResolvedSettings {
     sendOnEnter: repo.sendOnEnter !== undefined ? "repository" : "user",
     sandbox: repo.sandbox !== undefined ? "repository" : "user",
     permissions: "user",
+    roles: repo.roles !== undefined ? "repository" : "user",
+    prewalk: repo.prewalk !== undefined ? "repository" : "user",
+    compaction: repo.compaction !== undefined ? "repository" : "user",
+    streamRules: repo.streamRules !== undefined ? "repository" : "user",
     extraRoots: (repo.extraRoots?.length ?? 0) > 0 ? "repository" : "user",
   };
   return {

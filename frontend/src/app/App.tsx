@@ -126,6 +126,7 @@ export function App() {
   const [deleteTargets, setDeleteTargets] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [projectDelete, setProjectDelete] = useState<Workspace | null>(null);
+  const [pinnedPaths, setPinnedPaths] = useState<Set<string>>(new Set());
   const [planApproval, setPlanApproval] = useState<{
     id: string;
     sessionKey: string;
@@ -320,6 +321,19 @@ export function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    void api
+      .sessionPinned()
+      .then((paths) => {
+        if (alive) setPinnedPaths(new Set(paths));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     // The locale comes from Go, which resolves "auto" against the system.
@@ -980,6 +994,32 @@ export function App() {
     }
   }, [refreshProjectSessions]);
 
+  const handleClearContext = useCallback(async () => {
+    const key = useChat.getState().activeKey;
+    if (!key) return;
+    try {
+      await useChat.getState().clearContext(key);
+      toast.success(t("Context cleared"));
+      void refreshProjectSessions();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, [refreshProjectSessions]);
+
+  const handleTogglePin = useCallback(async (path: string, pinned: boolean) => {
+    try {
+      await api.setSessionPinned(path, pinned);
+      setPinnedPaths((current) => {
+        const next = new Set(current);
+        if (pinned) next.add(path);
+        else next.delete(path);
+        return next;
+      });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }, []);
+
   const handleNavigate = useCallback(async (entryId: string, summarize: boolean) => {
     const key = useChat.getState().activeKey;
     if (!key) return;
@@ -1614,6 +1654,8 @@ export function App() {
               }}
               onDeleteSession={(path) => setDeleteTargets([path])}
               onDeleteSessions={(paths) => setDeleteTargets(paths)}
+              pinnedPaths={pinnedPaths}
+              onTogglePin={handleTogglePin}
               onSelectOpen={(key) => {
                 closeNarrowSidebar();
                 const s = useChat.getState().sessions[key];
@@ -1652,6 +1694,8 @@ export function App() {
                 onTree={() => setTreeOpen(true)}
                 onCompact={() => void handleCompact()}
                 onCompactFocus={() => setCompactDialog({ mode: "compact" })}
+                onClearContext={() => void handleClearContext()}
+                onMoveWorktree={() => setWorktreeOpen(true)}
                 onHandoff={() => setCompactDialog({ mode: "handoff" })}
                 onShake={() => setCompactDialog({ mode: "shake" })}
                 onSchedule={() => setScheduleOpen(true)}
@@ -1975,7 +2019,12 @@ export function App() {
           setLoginOpen(true);
         }}
       />
-      <MCPDialog open={mcpOpen} onOpenChange={setMCPOpen} workspace={displayWorkspace?.path} />
+      <MCPDialog
+        open={mcpOpen}
+        onOpenChange={setMCPOpen}
+        workspace={displayWorkspace?.path}
+        sessionId={active?.appId}
+      />
       <FilePreviewDialog
         open={previewUrl !== null}
         onOpenChange={(next) => {
@@ -2009,6 +2058,40 @@ export function App() {
         onOpen={(path) => {
           setWorktreeOpen(false);
           void handleOpenPath(path);
+        }}
+        sessionPath={active?.path}
+        sessionWorkspace={active?.cwd}
+        onMoved={async (result) => {
+          setWorktreeOpen(false);
+          const ws =
+            boot.recents.find((item) => item.path === result.worktree) ??
+            ({
+              path: result.worktree,
+              name: result.worktree.split("/").pop() ?? result.worktree,
+              lastOpened: new Date().toISOString(),
+            } satisfies Workspace);
+          const oldKey = useChat.getState().activeKey;
+          const choice = await ensureTrust(ws);
+          if (!choice.decided) return;
+          setSelected(ws);
+          try {
+            const summary = await api.summarySession(result.session);
+            await useChat.getState().openSummary({
+              path: result.session,
+              title: summary.title || t("Worktree session"),
+              cwd: result.worktree,
+              trusted: choice.trusted,
+            });
+            if (oldKey) {
+              await useChat
+                .getState()
+                .close(oldKey)
+                .catch(() => {});
+            }
+            await refreshProjectSessions();
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : String(err));
+          }
         }}
       />
       <Suspense fallback={null}>
@@ -2117,13 +2200,35 @@ export function App() {
         sessionId={
           planApproval ? useChat.getState().sessions[planApproval.sessionKey]?.appId : undefined
         }
-        onImplement={async ({ plan, comments, model }) => {
+        onImplement={async ({ plan, comments, model, mode }) => {
           const target = planApproval;
           if (!target) return;
           const key = target.sessionKey;
           if (!key) return;
           const session = useChat.getState().sessions[key];
           try {
+            const body = comments
+              ? `Implement the plan below. Comments:\n${comments}\n\n${plan}`
+              : `Implement the plan below:\n\n${plan}`;
+            if (mode === "fresh") {
+              if (!session?.cwd) throw new Error("The planning session has no workspace");
+              const trust = await api.workspaceTrust(session.cwd);
+              const freshKey = await useChat.getState().startNew({
+                cwd: session.cwd,
+                trusted: trust.effective,
+              });
+              if (!freshKey) throw new Error("Could not start the implementation session");
+              if (model) {
+                await api.setModel(freshKey, model.provider, model.id);
+              } else if (session.model) {
+                await api.setModel(freshKey, session.model.provider, session.model.id);
+                if (session.thinking) await api.setThinking(freshKey, session.thinking);
+              }
+              const sent = await useChat.getState().sendProgrammatic(freshKey, body);
+              if (!sent) throw new Error("Could not send the plan to the new session");
+              setPlanApproval(null);
+              return;
+            }
             if (session?.appId && model) {
               await api.setModel(session.appId, model.provider, model.id);
             }
@@ -2131,9 +2236,25 @@ export function App() {
             if (session?.appId && session.statuses["pis:plan"] === "plan") {
               await api.prompt({ sessionId: session.appId, message: "/pis-plan off" });
             }
-            const body = comments
-              ? `Implement the plan below. Comments:\n${comments}\n\n${plan}`
-              : `Implement the plan below:\n\n${plan}`;
+            if (mode === "compact" && session?.appId) {
+              await api.compactSession(session.appId);
+            }
+            const sent = await useChat.getState().sendProgrammatic(key, body);
+            if (!sent)
+              throw new Error(useChat.getState().sessions[key]?.error ?? "Could not send the plan");
+            setPlanApproval(null);
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : String(err));
+            throw err;
+          }
+        }}
+        onRefine={async ({ plan, comments }) => {
+          const target = planApproval;
+          if (!target) return;
+          const key = target.sessionKey;
+          if (!key) return;
+          try {
+            const body = `Refine the plan below. Comments:\n${comments}\n\n${plan}`;
             const sent = await useChat.getState().sendProgrammatic(key, body);
             if (!sent)
               throw new Error(useChat.getState().sessions[key]?.error ?? "Could not send the plan");

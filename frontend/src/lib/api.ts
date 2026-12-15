@@ -17,6 +17,7 @@ import {
   Vibe,
   events,
   type AddRequest,
+  type AgentImport,
   type AvailableModel,
   type Check as ForgeCheck,
   type CommitRequest,
@@ -27,6 +28,7 @@ import {
   type ReviewDiff,
   type Run as AgentRun,
   type Tool as ForgeTool,
+  type UsageDay,
   type UsageToday,
   type Bootstrap,
   type Diagnostics,
@@ -37,6 +39,7 @@ import {
   type Info,
   type MenuCommand,
   type Model,
+  type MoveResult,
   type Output,
   type PiStatus,
   type Preferences,
@@ -195,6 +198,12 @@ export const api = {
     if (!insideShell && MOCK) return (await loadMock()).mockSetRepoConfig(workspace, cfg);
     return Desktop.setRepoConfig(workspace, cfg);
   },
+  async importAgentConfig(workspace: string): Promise<AgentImport> {
+    if (!insideShell) {
+      return { skills: [], prompts: [], mcpServers: [] };
+    }
+    return Desktop.importAgentConfig(workspace);
+  },
   async chooseWorkspaceRoot(): Promise<string> {
     if (!insideShell) return "";
     return Desktop.chooseWorkspaceRoot();
@@ -313,6 +322,10 @@ export const api = {
     if (!insideShell && MOCK) return (await loadMock()).mockStart({ trusted: false });
     return Agent.clone(id);
   },
+  async clearSessionContext(id: string): Promise<SessionInfo> {
+    if (!insideShell && MOCK) return (await loadMock()).mockStart({ trusted: false });
+    return Agent.newSession(id);
+  },
   async navigateTree(id: string, entryId: string, summarize: boolean): Promise<void> {
     if (!insideShell) return;
     await Agent.navigateTree(id, entryId, summarize);
@@ -320,6 +333,25 @@ export const api = {
   async setName(id: string, name: string): Promise<void> {
     if (!insideShell) return;
     await Agent.setName(id, name);
+  },
+  async sessionPinned(): Promise<string[]> {
+    if (!insideShell) return [];
+    return Sessions.pinned();
+  },
+  async setSessionPinned(path: string, pinned: boolean): Promise<void> {
+    if (!insideShell) return;
+    await Sessions.setPinned(path, pinned);
+  },
+  async moveSessionToWorktree(
+    sessionPath: string,
+    workspace: string,
+    branch: string,
+    path: string,
+  ): Promise<MoveResult> {
+    if (!insideShell) {
+      return { worktree: path, branch, session: sessionPath };
+    }
+    return Sessions.moveToWorktree(sessionPath, workspace, branch, path);
   },
   async exportSession(path: string): Promise<string> {
     if (!insideShell) return "/tmp/mock-session.html";
@@ -444,6 +476,18 @@ export const api = {
     if (!insideShell) return;
     await MCP.add(workspace, req);
   },
+  async mcpLogin(workspace: string, name: string, local: boolean): Promise<string> {
+    if (!insideShell) return "mock sign-in";
+    return MCP.login(workspace, name, local);
+  },
+  async mcpTest(workspace: string): Promise<string> {
+    if (!insideShell) return "mock servers ready";
+    return MCP.test(workspace);
+  },
+  async mcpReload(sessionId: string): Promise<void> {
+    if (!insideShell) return;
+    await MCP.reload(sessionId);
+  },
   async piConfigInspect(workspace: string): Promise<PiConfigSnapshot> {
     if (!insideShell && MOCK) return (await loadMock()).mockPiConfig();
     return PiConfig.inspect(workspace);
@@ -479,6 +523,25 @@ export const api = {
   async piConfigRemovePath(kind: string, path: string): Promise<void> {
     if (!insideShell) return;
     await PiConfig.removePath(kind, path);
+  },
+  async piConfigSetResourceEnabled(
+    workspace: string,
+    kind: string,
+    path: string,
+    project: boolean,
+    enabled: boolean,
+  ): Promise<PiConfigSnapshot> {
+    if (!insideShell && MOCK) {
+      const snap = (await loadMock()).mockPiConfig();
+      const apply = (items: PiConfigSnapshot["skills"]) =>
+        items.map((item) =>
+          item.path === path && item.source !== "configured" ? { ...item, active: enabled } : item,
+        );
+      if (kind === "skills") snap.skills = apply(snap.skills);
+      if (kind === "extensions") snap.extensions = apply(snap.extensions);
+      return snap;
+    }
+    return PiConfig.setResourceEnabled(workspace, kind, path, project, enabled);
   },
   async piConfigAddPackage(source: string): Promise<void> {
     if (!insideShell) return;
@@ -554,6 +617,10 @@ export const api = {
   ): Promise<{ hash: string; summary: string }> {
     if (!insideShell) return { hash: "0000000", summary: "Mock commit" };
     return Git.commit(workspace, req);
+  },
+  async generateCommitMessage(workspace: string): Promise<string> {
+    if (!insideShell) return "feat: describe the change";
+    return Desktop.generateCommitMessage(workspace);
   },
   async worktrees(workspace: string): Promise<Worktree[]> {
     if (!insideShell) {
@@ -652,6 +719,22 @@ export const api = {
       return { date: new Date().toISOString().slice(0, 10), cost: 1.23, tokens: 42000, runs: 3 };
     }
     return Agent.todayUsage();
+  },
+  async usageHistory(days = 30): Promise<UsageDay[]> {
+    if (!insideShell) {
+      const today = new Date();
+      return [0, 1, 2].map((offset) => {
+        const date = new Date(today);
+        date.setDate(today.getDate() - offset);
+        return {
+          date: date.toISOString().slice(0, 10),
+          cost: offset === 0 ? 1.23 : 0.84 + offset * 0.2,
+          tokens: 42000 - offset * 6000,
+          runs: 3 + offset,
+        };
+      });
+    }
+    return Agent.usageHistory(days);
   },
   async forgeDetect(workspace: string): Promise<ForgeTool[]> {
     if (!insideShell) {
@@ -1036,6 +1119,10 @@ export const api = {
       };
     }
     return Security.findings(workspace);
+  },
+  async securityModelScan(workspace: string, scope: string): Promise<ScanResult> {
+    if (!insideShell) return this.securityScan(workspace, scope);
+    return Security.modelScan(workspace, scope);
   },
   async securityScan(workspace: string, scope: string): Promise<ScanResult> {
     if (!insideShell) {

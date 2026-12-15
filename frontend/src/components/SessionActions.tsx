@@ -5,11 +5,13 @@ import {
   Download,
   Eraser,
   FileUp,
+  FolderGit2,
   FolderOpen,
   GitBranch,
   ListTree,
   Minimize2,
   Pencil,
+  RotateCcw,
   Scissors,
   Share2,
   ShieldCheck,
@@ -25,6 +27,8 @@ export function SessionActions({
   onTree,
   onCompact,
   onCompactFocus,
+  onClearContext,
+  onMoveWorktree,
   onHandoff,
   onShake,
   onSchedule,
@@ -43,6 +47,8 @@ export function SessionActions({
   onTree: () => void;
   onCompact: () => void;
   onCompactFocus: () => void;
+  onClearContext: () => void;
+  onMoveWorktree: () => void;
   onHandoff: () => void;
   onShake: () => void;
   onSchedule: () => void;
@@ -87,6 +93,12 @@ export function SessionActions({
           </Item>
           <Item icon={Scissors} onSelect={onCompactFocus}>
             {t("Compact with focus…")}
+          </Item>
+          <Item icon={RotateCcw} onSelect={onClearContext}>
+            {t("Clear context")}
+          </Item>
+          <Item icon={FolderGit2} onSelect={onMoveWorktree}>
+            {t("Move to worktree…")}
           </Item>
           <Item icon={Eraser} onSelect={onHandoff}>
             {t("Handoff checkpoint…")}

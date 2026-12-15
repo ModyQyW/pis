@@ -31,6 +31,8 @@ const BLANK: Definition = {
   tools: ["read", "grep", "find", "ls"],
   model: { provider: "", model: "", thinking: "" },
   enabled: true,
+  maxCost: 0,
+  worktree: false,
 };
 
 export function AgentsDialog({
@@ -292,6 +294,8 @@ export function AgentsDialog({
                           <span className={cn("mt-0.5 block text-micro", statusTone(run.status))}>
                             {t(run.status)}
                             {run.cost > 0 ? ` · $${run.cost.toFixed(4)}` : ""}
+                            {run.maxCost ? ` / $${run.maxCost.toFixed(2)}` : ""}
+                            {run.branch ? ` · ${run.branch}` : ""}
                           </span>
                         </span>
                       </button>
@@ -451,6 +455,43 @@ export function AgentsDialog({
                         spellCheck={false}
                       />
                     </Field>
+                    <div className="flex flex-wrap items-end gap-4">
+                      <Field
+                        label={t("Cost limit (USD)")}
+                        hint={t(
+                          "Stop the run when the reported cost reaches this amount. 0 turns the limit off.",
+                        )}
+                        className="w-48"
+                      >
+                        <TextInput
+                          type="number"
+                          min="0"
+                          max="10000"
+                          step="0.01"
+                          value={String(draft.maxCost ?? 0)}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            setDraft({
+                              ...draft,
+                              maxCost: Number.isFinite(value) ? value : 0,
+                            });
+                          }}
+                        />
+                      </Field>
+                      <CheckboxField
+                        checked={draft.worktree ?? false}
+                        onCheckedChange={(worktree) => setDraft({ ...draft, worktree })}
+                        className="pb-2"
+                        ariaLabel={t("Run in a new worktree")}
+                      >
+                        <span>
+                          {t("Run in a new worktree")}
+                          <span className="block text-micro text-faint">
+                            {t("Creates a linked checkout and branch for this run.")}
+                          </span>
+                        </span>
+                      </CheckboxField>
+                    </div>
                     <div className="flex gap-2">
                       <Field label={t("Provider")} className="flex-1">
                         <TextInput

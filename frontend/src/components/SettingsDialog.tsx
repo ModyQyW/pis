@@ -277,6 +277,12 @@ const SECTIONS: SettingsSection[] = [
     keywords: ["memory", "remember", "notes", "pinned", "forget", "backend"],
   },
   {
+    id: "web",
+    group: "general",
+    label: "Web access",
+    keywords: ["Web", "fetch", "search", "DuckDuckGo", "document", "PDF", "Office", "URL"],
+  },
+  {
     id: "sandbox",
     group: "general",
     label: "Sandbox",
@@ -1654,6 +1660,36 @@ export function SettingsDialog({
                               "PiS never disables or edits an installed goal package. Selecting one only changes what the Goal button runs.",
                             )}
                           </span>
+                        </p>
+                      </FormSection>
+                    ) : null}
+
+                    {section === "web" ? (
+                      <FormSection
+                        title={tr("Web access")}
+                        description={tr(
+                          "Give pi read access to public web pages and project documents. Local and private network addresses are refused.",
+                        )}
+                      >
+                        <CheckboxField
+                          checked={boot.settings.webSearch ?? false}
+                          disabled={busy}
+                          onCheckedChange={(checked) => void savePref({ webSearch: checked })}
+                          ariaLabel={tr("Enable web search")}
+                        >
+                          <span>
+                            {tr("Enable web search")}
+                            <span className="block text-micro text-faint">
+                              {tr(
+                                "pi can search the web through DuckDuckGo. Queries leave this computer.",
+                              )}
+                            </span>
+                          </span>
+                        </CheckboxField>
+                        <p className="mt-2 text-micro leading-4 text-faint">
+                          {tr(
+                            "Web fetch and document read tools are always available in new chats. They return readable text from PDF, Word, PowerPoint, Excel, and EPUB files inside the project.",
+                          )}
                         </p>
                       </FormSection>
                     ) : null}

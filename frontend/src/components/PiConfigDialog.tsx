@@ -11,6 +11,8 @@ import {
   Boxes,
   Check,
   ExternalLink,
+  Eye,
+  EyeOff,
   FolderOpen,
   Info,
   Loader2,
@@ -261,6 +263,54 @@ export function PiConfigPanel({
       else setExtensionPath("");
       await reloadAndConfirm();
       toast.success(t("Path added"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleResource = async (
+    kind: "skills" | "extensions",
+    item: Resource,
+    enabled: boolean,
+  ) => {
+    setBusy(true);
+    try {
+      await api.piConfigSetResourceEnabled(
+        workspace ?? "",
+        kind,
+        item.path,
+        Boolean(item.project || item.source === "project"),
+        enabled,
+      );
+      await reloadAndConfirm();
+      toast.success(enabled ? t("Resource enabled") : t("Resource disabled"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const importAgentConfig = async () => {
+    if (!workspace) return;
+    setBusy(true);
+    try {
+      const result = await api.importAgentConfig(workspace);
+      await reloadAndConfirm();
+      const count = result.skills.length + result.prompts.length + result.mcpServers.length;
+      if (count === 0) {
+        toast.info(t("No new skills, commands, or MCP servers were found."));
+      } else {
+        toast.success(
+          t("Imported {skills} skills, {prompts} commands, and {mcp} MCP servers.", {
+            skills: result.skills.length,
+            prompts: result.prompts.length,
+            mcp: result.mcpServers.length,
+          }),
+        );
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -793,6 +843,7 @@ export function PiConfigPanel({
                     items={visibleSkills}
                     busy={busy}
                     onRemove={(path, label) => setRemovingPath({ kind: "skills", path, label })}
+                    onToggle={(item, enabled) => void toggleResource("skills", item, enabled)}
                     empty={skillQuery.trim() ? t("No skills match.") : t("No skills found.")}
                     iconTip={t("A skill is instructions pi loads on demand.")}
                   />
@@ -816,6 +867,16 @@ export function PiConfigPanel({
                 description={t(
                   "Extension files and folders. Packages are installed by pi at session start.",
                 )}
+                actions={
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy || !workspace}
+                    onClick={() => void importAgentConfig()}
+                  >
+                    {t("Import from other agents")}
+                  </Button>
+                }
               >
                 <PathForm
                   value={extensionPath}
@@ -830,6 +891,7 @@ export function PiConfigPanel({
                     items={snapshot.extensions}
                     busy={busy}
                     onRemove={(path, label) => setRemovingPath({ kind: "extensions", path, label })}
+                    onToggle={(item, enabled) => void toggleResource("extensions", item, enabled)}
                     empty={t("No extensions found.")}
                   />
                 </div>
@@ -1260,12 +1322,14 @@ function ResourceList({
   items,
   busy,
   onRemove,
+  onToggle,
   empty,
   iconTip,
 }: {
   items: Resource[];
   busy: boolean;
   onRemove: (path: string, label: string) => void;
+  onToggle?: (item: Resource, enabled: boolean) => void;
   empty: string;
   iconTip?: string;
 }) {
@@ -1305,6 +1369,19 @@ function ResourceList({
             <p className="mt-0.5 break-all font-mono text-micro text-faint">{item.path}</p>
           </div>
           <div className="flex shrink-0 gap-0.5">
+            {onToggle ? (
+              <Tooltip>
+                <TooltipTrigger
+                  disabled={busy}
+                  onClick={() => onToggle(item, !item.active)}
+                  className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+                  aria-label={item.active ? t("Disable") : t("Enable")}
+                >
+                  {item.active ? <EyeOff size={11} /> : <Eye size={11} />}
+                </TooltipTrigger>
+                <TooltipContent>{item.active ? t("Disable") : t("Enable")}</TooltipContent>
+              </Tooltip>
+            ) : null}
             <Tooltip>
               <TooltipTrigger
                 onClick={() => void api.reveal(item.path).catch(() => {})}

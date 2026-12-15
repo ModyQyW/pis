@@ -136,6 +136,10 @@ export function StandaloneTool({ tool }: { tool: ToolBlock }) {
 }
 
 function ReviewCard({ review }: { review: ReviewResult }) {
+  const [hideLow, setHideLow] = useState(false);
+  const visible = hideLow
+    ? review.findings.filter((finding) => finding.confidence !== "low")
+    : review.findings;
   const tone =
     review.verdict === "approve"
       ? "border-success/30 bg-success/5"
@@ -168,11 +172,30 @@ function ReviewCard({ review }: { review: ReviewResult }) {
       <div className="px-2.5 py-2">
         <p className="text-label leading-5 text-subtle">{review.summary}</p>
         {review.findings.length ? (
-          <ul className="mt-2 space-y-1.5">
-            {review.findings.map((finding, index) => (
-              <FindingRow key={`${finding.path}:${finding.line}:${index}`} finding={finding} />
-            ))}
-          </ul>
+          <>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="text-micro text-faint">
+                {t("{count} findings", { count: visible.length })}
+              </span>
+              <Button
+                variant="quiet"
+                size="xs"
+                aria-pressed={hideLow}
+                onClick={() => setHideLow((value) => !value)}
+              >
+                {hideLow ? t("Show all findings") : t("Hide low confidence")}
+              </Button>
+            </div>
+            {visible.length ? (
+              <ul className="mt-1 space-y-1.5">
+                {visible.map((finding, index) => (
+                  <FindingRow key={`${finding.path}:${finding.line}:${index}`} finding={finding} />
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-label text-faint">{t("No findings match the filter.")}</p>
+            )}
+          </>
         ) : null}
       </div>
     </div>
@@ -180,6 +203,12 @@ function ReviewCard({ review }: { review: ReviewResult }) {
 }
 
 function FindingRow({ finding }: { finding: ReviewFinding }) {
+  const confidence =
+    finding.confidence === "high"
+      ? t("High")
+      : finding.confidence === "medium"
+        ? t("Medium")
+        : t("Low");
   const tone =
     finding.severity === "error"
       ? "text-danger"
@@ -193,7 +222,10 @@ function FindingRow({ finding }: { finding: ReviewFinding }) {
         <span className="truncate font-mono text-faint">
           {finding.path}:{finding.line}
         </span>
-        <span className={cn("ml-auto shrink-0 capitalize", tone)}>{t(finding.severity)}</span>
+        <span className="ml-auto shrink-0 text-faint">
+          {finding.priority} · {confidence}
+        </span>
+        <span className={cn("shrink-0 capitalize", tone)}>{t(finding.severity)}</span>
       </div>
       <div className="mt-1 text-label font-medium text-fg">{finding.title}</div>
       {finding.body ? (

@@ -1,9 +1,11 @@
-import { Loader2, Plus, Server, Trash2 } from "lucide-react";
+import { Loader2, LogIn, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog-compat";
+import { Button } from "@/components/ui/button";
 import { Checkbox, CheckboxField } from "@/components/ui/checkbox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import { Field, TextInput } from "@/components/ui/field";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -16,10 +18,12 @@ export function MCPDialog({
   open,
   onOpenChange,
   workspace,
+  sessionId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspace?: string;
+  sessionId?: string;
 }) {
   const [servers, setServers] = useState<MCPServer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -31,11 +35,14 @@ export function MCPDialog({
   const [description, setDescription] = useState("");
   const [local, setLocal] = useState(false);
   const [remove, setRemove] = useState<MCPServer | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [output, setOutput] = useState<string | null>(null);
 
   const load = async () => {
     const root = workspace ?? "";
     setServers([]);
     setRemove(null);
+    setOutput(null);
     setLoading(true);
     setError(null);
     try {
@@ -55,6 +62,42 @@ export function MCPDialog({
     // load is intentionally tied to open/workspace; it is a local read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, workspace]);
+
+  const testServers = async () => {
+    setBusy("test");
+    try {
+      setOutput(await api.mcpTest(workspace ?? ""));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reloadSession = async () => {
+    if (!sessionId) return;
+    setBusy("reload");
+    try {
+      await api.mcpReload(sessionId);
+      toast.success(t("MCP servers reloaded"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const signIn = async (server: MCPServer) => {
+    setBusy(`login:${server.name}`);
+    try {
+      setOutput(await api.mcpLogin(workspace ?? "", server.name, server.source === "project"));
+      toast.success(t("Sign-in finished"));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const add = async () => {
     if (!name.trim()) return;
@@ -90,6 +133,32 @@ export function MCPDialog({
               title={t("MCP servers")}
               description={t("Edit pi's mcp.json. pi connects enabled servers at session start.")}
               closeLabel={t("Close MCP servers")}
+              actions={
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null}
+                    onClick={() => void testServers()}
+                  >
+                    {busy === "test" ? (
+                      <Loader2 size={11} className="animate-spin" />
+                    ) : (
+                      <RefreshCw size={11} />
+                    )}
+                    {t("Test")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null || !sessionId}
+                    onClick={() => void reloadSession()}
+                  >
+                    {busy === "reload" ? <Loader2 size={11} className="animate-spin" /> : null}
+                    {t("Reload session")}
+                  </Button>
+                </>
+              }
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
@@ -97,13 +166,9 @@ export function MCPDialog({
                 <h3 className="text-label font-semibold uppercase tracking-label text-faint">
                   {t("Configured")}
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => void load()}
-                  className="text-micro text-subtle hover:text-fg"
-                >
+                <Button variant="quiet" size="xs" onClick={() => void load()}>
                   {t("Refresh")}
-                </button>
+                </Button>
               </div>
               {loading && servers.length === 0 ? (
                 <div className="flex items-center gap-2 py-8 text-label text-faint">
@@ -156,6 +221,24 @@ export function MCPDialog({
                           <p className="mt-0.5 text-micro text-subtle">{server.description}</p>
                         ) : null}
                       </div>
+                      {server.kind === "http" || server.url ? (
+                        <Tooltip>
+                          <TooltipTrigger
+                            disabled={busy !== null}
+                            onClick={() => void signIn(server)}
+                            className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-control px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
+                            aria-label={t("Sign in to {name}", { name: server.name })}
+                          >
+                            {busy === `login:${server.name}` ? (
+                              <Loader2 size={11} className="animate-spin" />
+                            ) : (
+                              <LogIn size={11} />
+                            )}
+                            {t("Sign in")}
+                          </TooltipTrigger>
+                          <TooltipContent>{t("Run pi mcp login for this server")}</TooltipContent>
+                        </Tooltip>
+                      ) : null}
                       <Tooltip>
                         <TooltipTrigger
                           onClick={() => setRemove(server)}
@@ -171,40 +254,62 @@ export function MCPDialog({
                 </ul>
               )}
 
+              {output ? (
+                <div className="mt-3 rounded-lg border border-border bg-canvas px-2.5 py-2">
+                  <div className="mb-1 flex items-center justify-between text-micro text-faint">
+                    <span>{t("Server status")}</span>
+                    <Button variant="quiet" size="xs" onClick={() => setOutput(null)}>
+                      {t("Close")}
+                    </Button>
+                  </div>
+                  <pre className="max-h-40 overflow-auto scroll-thin whitespace-pre-wrap font-mono text-micro leading-4 text-subtle">
+                    {output}
+                  </pre>
+                </div>
+              ) : null}
+
               <h3 className="mt-5 text-label font-semibold uppercase tracking-label text-faint">
                 {t("Add a server")}
               </h3>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t("server name")}
-                  className="h-8 rounded-md border border-control bg-canvas px-2.5 text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                />
-                <input
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder={t("description (optional)")}
-                  className="h-8 rounded-md border border-control bg-canvas px-2.5 text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                />
-                <input
-                  value={command}
-                  onChange={(e) => setCommand(e.target.value)}
-                  placeholder={t("command (stdio)")}
-                  className="h-8 rounded-md border border-control bg-canvas px-2.5 font-mono text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                />
-                <input
-                  value={args}
-                  onChange={(e) => setArgs(e.target.value)}
-                  placeholder={t("arguments")}
-                  className="h-8 rounded-md border border-control bg-canvas px-2.5 font-mono text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                />
-                <input
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder={t("or URL (http)")}
-                  className="col-span-2 h-8 rounded-md border border-control bg-canvas px-2.5 font-mono text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                />
+                <Field label={t("Name")}>
+                  <TextInput
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t("server name")}
+                  />
+                </Field>
+                <Field label={t("Description")}>
+                  <TextInput
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder={t("description (optional)")}
+                  />
+                </Field>
+                <Field label={t("Command")}>
+                  <TextInput
+                    value={command}
+                    onChange={(e) => setCommand(e.target.value)}
+                    placeholder={t("command (stdio)")}
+                    className="font-mono"
+                  />
+                </Field>
+                <Field label={t("Arguments")}>
+                  <TextInput
+                    value={args}
+                    onChange={(e) => setArgs(e.target.value)}
+                    placeholder={t("arguments")}
+                    className="font-mono"
+                  />
+                </Field>
+                <Field label={t("URL")} className="col-span-2">
+                  <TextInput
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder={t("or URL (http)")}
+                    className="font-mono"
+                  />
+                </Field>
               </div>
               <div className="mt-2 flex items-center gap-3">
                 {workspace ? (
@@ -217,15 +322,16 @@ export function MCPDialog({
                     {t("Project-local (.pi/mcp.json)")}
                   </CheckboxField>
                 ) : null}
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="ml-auto"
                   disabled={!name.trim() || (!command.trim() && !url.trim())}
                   onClick={() => void add()}
-                  className="ml-auto flex h-7 items-center gap-1.5 rounded-md bg-primary px-2.5 text-micro font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
                 >
                   <Plus size={11} />
                   {t("Add server")}
-                </button>
+                </Button>
               </div>
               <p className={cn("mt-2 text-micro leading-4 text-faint")}>
                 {t(

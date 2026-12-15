@@ -2,12 +2,14 @@ import { FolderGit2, GitBranch, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog-compat";
+import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import { Field, TextInput } from "@/components/ui/field";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
-import type { Worktree } from "../mygo";
+import type { MoveResult, Worktree } from "../mygo";
 import { ConfirmDialog } from "./ConfirmDialog";
 
 export function WorktreeDialog({
@@ -15,11 +17,17 @@ export function WorktreeDialog({
   onOpenChange,
   workspace,
   onOpen,
+  sessionPath,
+  sessionWorkspace,
+  onMoved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspace?: string;
   onOpen: (path: string) => void;
+  sessionPath?: string;
+  sessionWorkspace?: string;
+  onMoved?: (result: MoveResult) => void | Promise<void>;
 }) {
   const [list, setList] = useState<Worktree[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +38,9 @@ export function WorktreeDialog({
   const [forceRemove, setForceRemove] = useState<{ worktree: Worktree; error: string } | null>(
     null,
   );
+  const [moveBranch, setMoveBranch] = useState("");
+  const [movePath, setMovePath] = useState("");
+  const [moving, setMoving] = useState(false);
 
   const load = async () => {
     if (!workspace) return;
@@ -48,6 +59,27 @@ export function WorktreeDialog({
     // load reads the workspace and has no stable identity by design.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, workspace]);
+
+  const moveSession = async () => {
+    if (!sessionPath || !sessionWorkspace || !moveBranch.trim()) return;
+    setMoving(true);
+    try {
+      const result = await api.moveSessionToWorktree(
+        sessionPath,
+        sessionWorkspace,
+        moveBranch.trim(),
+        movePath.trim(),
+      );
+      setMoveBranch("");
+      setMovePath("");
+      toast.success(t("Session moved to {branch}", { branch: result.branch }));
+      await onMoved?.(result);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setMoving(false);
+    }
+  };
 
   const add = async () => {
     if (!workspace || !path.trim()) return;
@@ -76,6 +108,49 @@ export function WorktreeDialog({
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
+              {sessionPath && sessionWorkspace ? (
+                <div className="mb-4 space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
+                  <div className="text-label font-medium">
+                    {t("Move current session to a worktree")}
+                  </div>
+                  <p className="text-micro leading-4 text-faint">
+                    {t(
+                      "Creates a branch and linked checkout, copies uncommitted and untracked changes, and continues in a copied session. The original stays unchanged.",
+                    )}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={t("Branch")}>
+                      <TextInput
+                        value={moveBranch}
+                        onChange={(event) => setMoveBranch(event.target.value)}
+                        placeholder={t("new branch")}
+                        spellCheck={false}
+                        className="font-mono"
+                      />
+                    </Field>
+                    <Field label={t("Worktree path (optional)")}>
+                      <TextInput
+                        value={movePath}
+                        onChange={(event) => setMovePath(event.target.value)}
+                        placeholder={t("Absolute path")}
+                        spellCheck={false}
+                        className="font-mono"
+                      />
+                    </Field>
+                  </div>
+                  <div className="flex justify-end">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={moving || !moveBranch.trim()}
+                      onClick={() => void moveSession()}
+                    >
+                      {moving ? <Loader2 size={11} className="animate-spin" /> : null}
+                      {t("Move session")}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               {!workspace ? (
                 <p className="py-6 text-center text-label text-faint">
                   {t("Open a project first.")}
@@ -104,21 +179,18 @@ export function WorktreeDialog({
                         </div>
                         <p className="mt-0.5 truncate font-mono text-micro text-faint">{wt.path}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpen(wt.path)}
-                        className="h-7 rounded-md border border-control px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg"
-                      >
+                      <Button variant="outline" size="xs" onClick={() => onOpen(wt.path)}>
                         {t("Open")}
-                      </button>
+                      </Button>
                       {list.length > 1 ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="quiet"
+                          size="xs"
+                          className="text-faint hover:bg-danger/10 hover:text-danger"
                           onClick={() => setRemove(wt)}
-                          className="h-7 rounded-md px-1.5 text-micro text-faint hover:bg-danger/10 hover:text-danger"
                         >
                           {t("Remove")}
-                        </button>
+                        </Button>
                       ) : null}
                     </li>
                   ))}
@@ -130,19 +202,23 @@ export function WorktreeDialog({
                   <h3 className="mt-5 text-label font-semibold uppercase tracking-label text-faint">
                     {t("New worktree")}
                   </h3>
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      value={path}
-                      onChange={(e) => setPath(e.target.value)}
-                      placeholder={t("Absolute path")}
-                      className="h-8 min-w-0 flex-1 rounded-md border border-control bg-canvas px-2.5 font-mono text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                    />
-                    <input
-                      value={branch}
-                      onChange={(e) => setBranch(e.target.value)}
-                      placeholder={createBranch ? t("new branch") : t("branch (optional)")}
-                      className="h-8 w-[180px] rounded-md border border-control bg-canvas px-2.5 font-mono text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
-                    />
+                  <div className="mt-2 flex items-end gap-2">
+                    <Field label={t("Worktree path")} className="min-w-0 flex-1">
+                      <TextInput
+                        value={path}
+                        onChange={(e) => setPath(e.target.value)}
+                        placeholder={t("Absolute path")}
+                        className="font-mono"
+                      />
+                    </Field>
+                    <Field label={t("Branch")} className="w-[180px]">
+                      <TextInput
+                        value={branch}
+                        onChange={(e) => setBranch(e.target.value)}
+                        placeholder={createBranch ? t("new branch") : t("branch (optional)")}
+                        className="font-mono"
+                      />
+                    </Field>
                   </div>
                   <div className="mt-2 flex items-center gap-3">
                     <CheckboxField
@@ -153,14 +229,15 @@ export function WorktreeDialog({
                     >
                       {t("Create branch")}
                     </CheckboxField>
-                    <button
-                      type="button"
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      className="ml-auto"
                       disabled={!path.trim() || (createBranch && !branch.trim())}
                       onClick={() => void add()}
-                      className="ml-auto h-7 rounded-md bg-primary px-2.5 text-micro font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
                     >
                       {t("Create worktree")}
-                    </button>
+                    </Button>
                   </div>
                 </>
               ) : null}

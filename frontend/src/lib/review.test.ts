@@ -9,12 +9,26 @@ describe("parseReview", () => {
         verdict: "request_changes",
         summary: "One bug.",
         findings: [
-          { path: "a.ts", line: 3, severity: "error", title: "Leak", body: "Not closed." },
+          {
+            path: "a.ts",
+            line: 3,
+            severity: "error",
+            priority: "P1",
+            confidence: "high",
+            title: "Leak",
+            body: "Not closed.",
+          },
         ],
       },
     });
     expect(review?.verdict).toBe("request_changes");
-    expect(review?.findings[0]).toMatchObject({ path: "a.ts", line: 3, severity: "error" });
+    expect(review?.findings[0]).toMatchObject({
+      path: "a.ts",
+      line: 3,
+      severity: "error",
+      priority: "P1",
+      confidence: "high",
+    });
   });
 
   it("drops malformed findings and unknown verdicts", () => {

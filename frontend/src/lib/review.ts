@@ -1,10 +1,14 @@
 export type ReviewSeverity = "error" | "warning" | "info";
+export type ReviewPriority = "P0" | "P1" | "P2" | "P3";
+export type ReviewConfidence = "high" | "medium" | "low";
 export type ReviewVerdict = "approve" | "comment" | "request_changes";
 
 export type ReviewFinding = {
   path: string;
   line: number;
   severity: ReviewSeverity;
+  priority: ReviewPriority;
+  confidence: ReviewConfidence;
   title: string;
   body: string;
 };
@@ -45,10 +49,20 @@ export function parseReview(details: unknown): ReviewResult | null {
       ) {
         continue;
       }
+      const priority = finding.priority;
+      const confidence = finding.confidence;
       findings.push({
         path,
         line,
         severity,
+        priority:
+          priority === "P0" || priority === "P1" || priority === "P2" || priority === "P3"
+            ? priority
+            : "P2",
+        confidence:
+          confidence === "high" || confidence === "medium" || confidence === "low"
+            ? confidence
+            : "medium",
         title: typeof finding.title === "string" ? finding.title : "",
         body: typeof finding.body === "string" ? finding.body : "",
       });

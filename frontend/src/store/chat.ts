@@ -85,6 +85,7 @@ type Store = {
   refreshContext: (key: string) => Promise<void>;
   fork: (key: string, entryId: string) => Promise<void>;
   clone: (key: string) => Promise<void>;
+  clearContext: (key: string) => Promise<void>;
   navigateTree: (key: string, entryId: string, summarize: boolean) => Promise<void>;
   rename: (key: string, name: string) => Promise<void>;
   refreshModels: (key: string) => Promise<void>;
@@ -608,6 +609,40 @@ export const useChat = create<Store>((set, get) => ({
         },
       };
     });
+  },
+
+  async clearContext(key) {
+    const s = get().sessions[key];
+    if (!s?.appId) return;
+    const info = await api.clearSessionContext(s.appId);
+    set((state) => {
+      const cur = state.sessions[key];
+      if (!cur) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [key]: {
+            ...cur,
+            path: info.file || cur.path,
+            model: info.model ?? cur.model,
+            entries: [],
+            truncated: false,
+            context: undefined,
+            stats: undefined,
+            live: null,
+            runs: {},
+            streaming: info.streaming,
+            compacting: info.compacting,
+            error: undefined,
+            statuses: {},
+            dialogs: [],
+            queues: { steering: [], followUp: [] },
+            status: "ready",
+          },
+        },
+      };
+    });
+    await get().refreshTranscript(key);
   },
 
   async navigateTree(key, entryId, summarize) {

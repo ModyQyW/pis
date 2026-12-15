@@ -38,11 +38,15 @@ export function SecurityDialog({
     void load();
   }, [open, workspace]);
 
-  const scan = async () => {
+  const scan = async (model = false) => {
     if (!workspace) return;
     setBusy(true);
     try {
-      setResult(await api.securityScan(workspace, scope.trim()));
+      setResult(
+        model
+          ? await api.securityModelScan(workspace, scope.trim())
+          : await api.securityScan(workspace, scope.trim()),
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -112,6 +116,9 @@ export function SecurityDialog({
                   </div>
                   <Button variant="primary" size="sm" disabled={busy} onClick={() => void scan()}>
                     {t("Scan")}
+                  </Button>
+                  <Button size="sm" disabled={busy} onClick={() => void scan(true)}>
+                    {t("Model scan")}
                   </Button>
                   <Button
                     size="sm"

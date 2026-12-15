@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
-import type { Settings, UsageToday } from "../mygo";
+import type { Settings, UsageDay, UsageToday } from "../mygo";
 
 export function UsageSettings({
   settings,
@@ -16,6 +16,7 @@ export function UsageSettings({
   onReload: () => void;
 }) {
   const [today, setToday] = useState<UsageToday | null>(null);
+  const [history, setHistory] = useState<UsageDay[]>([]);
   const [cap, setCap] = useState(String(settings.spendCap ?? 0));
   const [busy, setBusy] = useState(false);
 
@@ -23,6 +24,10 @@ export function UsageSettings({
     void api
       .todayUsage()
       .then(setToday)
+      .catch(() => {});
+    void api
+      .usageHistory(30)
+      .then(setHistory)
       .catch(() => {});
   };
 
@@ -86,6 +91,39 @@ export function UsageSettings({
           "Provider plan limits and reset times are not exposed by pi. PiS records the cost pi reports for each settled run in a local ledger; this page shows today's total.",
         )}
       </p>
+      <div>
+        <div className="mb-1.5 text-label font-medium text-fg">{t("Usage history")}</div>
+        {history.length === 0 ? (
+          <p className="text-label text-faint">{t("No usage recorded yet.")}</p>
+        ) : (
+          <div className="max-h-56 overflow-auto rounded-lg border border-border">
+            <table className="w-full text-left text-label">
+              <thead className="sticky top-0 bg-surface-2 text-micro uppercase tracking-label text-faint">
+                <tr>
+                  <th className="px-2.5 py-1.5 font-medium">{t("Date")}</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">{t("Cost")}</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">{t("Tokens")}</th>
+                  <th className="px-2.5 py-1.5 text-right font-medium">{t("Runs")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((day) => (
+                  <tr key={day.date} className="border-t border-border">
+                    <td className="px-2.5 py-1.5 font-mono text-micro text-subtle">{day.date}</td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">
+                      ${day.cost.toFixed(4)}
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">
+                      {day.tokens.toLocaleString()}
+                    </td>
+                    <td className="px-2.5 py-1.5 text-right tabular-nums">{day.runs}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
