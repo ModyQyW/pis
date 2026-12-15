@@ -25,6 +25,11 @@ Contents:
 | `memory.jsonl` | Local memory notes, plaintext |
 | `usage.jsonl` | Settled run costs for the today summary |
 | `permission-grants.jsonl` | Saved Always allow grants |
+| `recordings/` | Saved live session recordings and metadata |
+| `security-findings.json` | Security scan findings, dismissed state, and scan metadata |
+| `session-index.json` | Cached session summaries and extracted search text |
+
+Repository settings are in `.pis/settings.json` in the project folder. PiS writes that file only when you save repository settings. PiS rebuilds a session index entry when the session file changes.
 
 If PiS cannot read or parse `settings.json`, it uses defaults and reports the problem in Diagnostics. Before the next save, it renames the original file to `settings.json.corrupt-<timestamp>`.
 
@@ -100,7 +105,7 @@ Do not save API keys in project files. Do not paste keys into public sessions or
 
 PiS does not write prompts or credentials to logs. It keeps the last part of pi stderr and shows it as an error message. PiS does not filter content written by pi itself.
 
-Diagnostics contains:
+The Diagnostics report contains:
 
 - App version.
 - Platform and architecture.
@@ -109,7 +114,7 @@ Diagnostics contains:
 - pi path and version.
 - Settings load error.
 
-Diagnostics does not contain session content.
+Save diagnostics bundle… writes a zip with the report, app settings, the last 10 log files, and live pi stderr tails. PiS redacts common token shapes from logs. Logs and stderr tails can contain paths and text written by pi or tools. Check the bundle before you share it. PiS does not add prompts or session history to the bundle.
 
 ## Remote content
 
@@ -127,13 +132,14 @@ Use a container, a VM, or a restricted account when you need a strict network bo
 
 ## Security boundaries
 
-PiS has three protection layers:
+PiS has these protection layers:
 
 - Project trust: whether project-level resources load.
 - Approval: whether one tool call runs.
 - Plan mode: whether the current session can change files.
+- Sandbox: whether a pi process can write outside its allowed folders.
 
-All three are product guards, not kernel sandboxes.
+Project trust, approval, and plan mode are product guards, not kernel sandboxes. The optional sandbox uses the macOS seatbelt launcher or Linux bubblewrap (bwrap) as a write boundary. It is not available on Windows.
 
 Extensions, tools, and the pi process use the permissions of the current user.
 
@@ -151,7 +157,7 @@ For strong isolation:
 - Runtime validation focuses on macOS arm64.
 - Windows and Linux builds exist, but runtime validation is incomplete.
 
-The macOS build uses an ad-hoc signature and is not notarized.
+The default macOS build uses an ad-hoc signature and is not notarized. Builds with repository signing secrets are signed and notarized.
 The Windows installer is not signed.
 Linux uses tar, deb, rpm, and `install.sh`.
 

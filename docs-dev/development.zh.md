@@ -7,7 +7,8 @@
 - Go 1.27.3 或更新版本。
 - Bun 1.4.5。
 - 一个可用的 pi，用于真实会话测试。`./scripts/fetch-pi.sh` 下载适用于当前平台的内置 pi。
-- macOS 是主要开发和运行时验证平台。
+- macOS 是主要开发和手动验证平台。CI 在 macOS、Windows 和 Linux 上运行运行时自检。
+- Linux 沙箱测试需要 `bwrap`（bubblewrap）。macOS 沙箱测试需要 `sandbox-exec`。
 
 ```sh
 git clone https://github.com/ModyQyW/pis.git
@@ -49,6 +50,8 @@ bun run dev:web
 | `bun run format` | `go fmt` 和 Vite+ 格式化 |
 | `bun run check` | 运行完整检查门禁 |
 | `bun run check:web` | Vite+ 格式、lint、类型检查 |
+| `bun run check:i18n` | 中文翻译键覆盖率检查 |
+| `bun run check:docs` | 本地 Markdown 链接和锚点检查 |
 | `bun run test` | 前端 Vitest |
 | `bun run test:bridge` | bridge Bun 测试 |
 | `bun run build` | 构建本机应用 |
@@ -59,16 +62,21 @@ bun run dev:web
 | `bun run docs:dev` | 启动用户文档站 |
 | `bun run docs:build` | 构建用户文档站 |
 | `bun run docs:preview` | 预览用户文档站 |
+| `go run . --self-check` | 不打开窗口的运行时自检 |
+| `scripts/check-pi-version.sh --strict` | 发布前固定 pi 版本检查 |
+| `scripts/test-installed-update.sh` | 本地已签名更新安装检查 |
 
 完整门禁 `scripts/check.sh` 包含：
 
 1. Go 格式检查。范围是 Git 跟踪的 Go 文件。
 2. Go build、vet、test。范围排除 `node_modules` 中的 Go 包。
-3. Vite+ 格式、lint、类型检查。
-4. bridge Bun 测试。
-5. 前端 Vitest。
-6. 生产前端构建。
-7. 用户文档构建。
+3. 翻译键覆盖率检查（`bun run check:i18n`）。
+4. Vite+ 格式、lint、类型检查。
+5. bridge Bun 测试。
+6. 前端 Vitest。
+7. 生产前端构建。
+8. 本地文档链接和锚点检查（`bun run check:docs`）。
+9. 中英文用户文档构建。
 
 提交前运行：
 
@@ -137,7 +145,9 @@ Go 服务的导出方法会被绑定到页面。
 
 字段缺失时的默认值要明确。布尔字段无法区分「未设置」和 `false` 时，使用 schema 版本迁移。
 
-当前 schema 版本是 `settings.Version`（7）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
+当前 schema 版本是 `settings.Version`（9）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
+
+仓库覆盖项在 `internal/settings/repo.go`，使用工作区的 `.pis/settings.json`。`ResolveSettings` 报告每个字段的来源。外观字段总是合并。安全字段需要项目信任。新增可覆盖字段时，同时修改 `RepoConfig`、`ResolveSettings`、`RepositorySettings` 和测试。
 
 ## 修改 bridge
 

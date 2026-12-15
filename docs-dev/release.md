@@ -4,7 +4,7 @@
 
 ## Current state
 
-- macOS uses an ad-hoc signature. The Windows installer is unsigned. Linux uses tar, deb, rpm, and `install.sh`.
+- macOS uses an ad-hoc signature when Apple signing secrets are unset. With the secrets below, the workflow imports the certificate, adds the temporary keychain to the user keychain search list, and can notarize the app. It deletes the temporary keychain after the build job. The Windows installer is unsigned. Linux uses tar, deb, rpm, and `install.sh`.
 
 Before a release, confirm the tag, release list, and asset sizes with `git tag`, `gh release list`, and `gh release view`.
 
@@ -45,8 +45,15 @@ Configuration:
 | `PIS_UPDATE_PUBLIC_KEY` | variable | Update public key |
 | `MYGO_UPDATER_PRIVATE_KEY` | secret | Update private key |
 | `PIS_UPDATE_GITHUB` | variable | Repository, for example `ModyQyW/pis` |
+| `MACOS_SIGNING_CERTIFICATE` | secret | Optional base64 PKCS12 signing certificate |
+| `MACOS_SIGNING_CERTIFICATE_PASSWORD` | secret | Optional certificate password |
 | `MACOS_SIGNING_IDENTITY` | secret | Optional Apple signing identity |
 | `MACOS_NOTARY_PROFILE` | secret | Optional notarytool profile |
+| `MACOS_NOTARY_APPLE_ID` | secret | Optional Apple ID for notarization |
+| `MACOS_NOTARY_TEAM_ID` | secret | Optional Apple team ID |
+| `MACOS_NOTARY_APPLE_ID_PASSWORD` | secret | Optional Apple ID app password |
+
+When `MACOS_SIGNING_CERTIFICATE` is unset, the workflow builds an ad-hoc signed app and writes a notice to the job summary. If it is set, the certificate password and identity are required. If `MACOS_NOTARY_PROFILE` is set, the Apple ID, team ID, and app password are also required.
 
 Without the update private key, the build skips update archives. Users can install a new version, but the update feed is incomplete.
 
@@ -70,16 +77,17 @@ The script:
 
 1. Checks the branch, working tree, and `gh` sign-in.
 2. Fast-forwards to `origin/main`.
-3. Installs dependencies and runs `bun run check`.
-4. Generates the CHANGELOG section.
-5. Changes the default version in `mygo.config.ts`.
-6. Commits `chore(release): prepare <version>`.
-7. Pushes `main`, creates the `v<version>` tag, and pushes it.
-8. Waits for the Release workflow.
-9. Checks the draft assets and `SHA256SUMS`.
-10. Prepends the download header and extracts the CHANGELOG section for the release notes.
-11. Publishes the draft and sets it as latest.
-12. Checks `isDraft`, `isLatest`, and `publishedAt`.
+3. Checks the pinned pi version with `scripts/check-pi-version.sh --strict`.
+4. Installs dependencies and runs `bun run check`.
+5. Generates the CHANGELOG section.
+6. Changes the default version in `mygo.config.ts`.
+7. Commits `chore(release): prepare <version>`.
+8. Pushes `main`, creates the `v<version>` tag, and pushes it.
+9. Waits for the Release workflow.
+10. Checks the draft assets and `SHA256SUMS`.
+11. Prepends the download header and extracts the CHANGELOG section for the release notes.
+12. Publishes the draft and sets it as latest.
+13. Checks `isDraft`, `isLatest`, and `publishedAt`.
 
 If the tag exists and points to `HEAD`, the script continues from the workflow wait. It does not commit or tag again. If no Release workflow run appears for the tag, the script fails after a minute; start it manually with `gh workflow run release.yml -f version=v<version>`.
 
@@ -109,8 +117,10 @@ Jobs:
 |---|---|
 | `draft` | Create a draft Release |
 | `quality` | Run `bun run check:web` |
-| `build` | Build macOS, Windows, and Linux artifacts |
+| `build` | Configure optional macOS signing, build macOS, Windows, and Linux artifacts |
 | `verify` | Check that assets exist |
+
+The release workflow has no runtime self-check job. `.github/workflows/ci.yml` runs `go run . --self-check` on macOS, Windows, and Linux.
 
 Build matrix:
 
@@ -261,6 +271,8 @@ Requirements:
 7. Check the Gatekeeper flow on macOS.
 8. Install on Windows and Linux.
 
+For a local update check, run `scripts/test-installed-update.sh` with two signed local builds. The script starts the older build with the newer manifest and checks that the installed app reports the new version. It does not replace a real update from the previous public release.
+
 When you do not have a machine, record "skipped" and the reason. Do not use a successful build as runtime evidence.
 
 ## Failure and retry
@@ -285,7 +297,7 @@ If the tag exists and points to `HEAD`, the script skips the commit and tag, the
 
 ## Signing and Gatekeeper
 
-- macOS: ad-hoc signature, not notarized.
+- macOS: ad-hoc signature when signing secrets are unset; optional Developer ID signature and notarization when set.
 - Windows: unsigned.
 - Linux: package files and `install.sh`.
 

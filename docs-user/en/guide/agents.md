@@ -57,6 +57,12 @@ A child session has no approval dialog. PiS starts it with approvals off, becaus
 
 Start named agents only on work you trust. If you need per-call approval, run the task in the main chat or set the parent policy so the work does not need an agent.
 
+## Vibe mode
+
+Open Vibe team… from the command palette. Enter a prompt and select 2 to 8 workers. Each worker is a persistent pi session in the workspace. When all workers finish, a review session compares their outputs. Send a follow-up to one worker or stop the team.
+
+Vibe workers run with approvals off, like child agents. Use Vibe mode only for work you trust. Workers can edit the same workspace files at the same time.
+
 ## Data
 
 Definitions are in `agents.json` in the PiS data folder. A run is a normal pi session under pi's session folder; PiS keeps its live status and output in memory until the app quits. Run data is not sent to a provider except as part of the child prompt.

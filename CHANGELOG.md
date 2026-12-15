@@ -2,6 +2,24 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.34 (2026-12-15)
+
+- Add Vibe mode. Send one prompt to 2 to 8 parallel persistent pi workers, read a review of their outputs, follow up with any worker, and stop the run.
+- Add multi-root workspaces. Save extra roots in the repository settings file, update a live session when roots change, and allow listed roots in Smart approvals and the sandbox.
+- Add security scans. Scan a project or scope for common risky patterns, track and dismiss findings, and export JSON, SARIF, or Markdown reports.
+- Add diagnostics bundles. Save one zip with versions, paths, redacted logs, settings, and live pi stderr tails.
+- Add live collaboration. Record session events for replay, or share a token-protected read-only live viewer on loopback or the local network.
+- Add per-repository settings. Merge `.pis/settings.json` with user settings, show the effective value and its source, and apply theme, palette, language, and send-key overrides to the active workspace. Sandbox, permission, and root overrides apply only after project trust. A sandboxed session keeps its start roots.
+- Add a first-launch setup checklist. It shows project open and pi sign-in steps, uses `pi auth check`, and remembers dismissal.
+- Show custom extension UI requests in the dialog dock with an explicit text fallback. Localize native menus in Chinese.
+- Detect package conflicts from declared tools instead of package names. Settings offers to disable one conflicting package. Goal and plan packages that declare tools are selectable modes.
+- Add a Linux bubblewrap sandbox boundary next to the macOS seatbelt profile. Both sandbox modes include extra workspace roots.
+- Add session paging and a persistent session index. Load more chats on scroll, and cache search text until a session file changes.
+- Add a runtime self-check job for macOS, Windows, and Linux in CI. The release workflow can import a signing certificate and configure notarization from repository secrets.
+- Add `scripts/test-installed-update.sh` to run an installed update between two signed local builds.
+- Check the pinned pi version before release. Run the i18n key and stale-entry check and the documentation link and anchor check in the full gate. The link check includes site-absolute paths.
+- Update the pinned bundled pi to 1.10.0.
+
 ## 0.0.33 (2026-12-15)
 
 - Stop a pi process pipe race from losing the last output and exit diagnostics.

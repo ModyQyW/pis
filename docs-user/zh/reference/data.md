@@ -25,6 +25,11 @@ Windows 和 Linux 的路径不同。打开「设置 > 诊断」，查看实际�
 | `memory.jsonl` | 本地记忆笔记，明文 |
 | `usage.jsonl` | 已结算运行的费用，用于今日汇总 |
 | `permission-grants.jsonl` | 已保存的「总是允许」授权 |
+| `recordings/` | 保存的实时会话录制和元数据 |
+| `security-findings.json` | 安全扫描结果、忽略状态和扫描元数据 |
+| `session-index.json` | 缓存的会话摘要和提取的搜索文本 |
+
+仓库设置保存在项目文件夹的 `.pis/settings.json`。只有你保存仓库设置时，PiS 才写这个文件。会话文件变化时，PiS 重建对应的会话索引条目。
 
 PiS 无法读取或解析 `settings.json` 时，使用默认值，并在「诊断」中报告。下次保存前，它会把原文件重命名为 `settings.json.corrupt-<timestamp>`。
 
@@ -107,7 +112,7 @@ PiS 不主动记录 prompt 或凭据。pi 进程的 stderr 会保留最后一段
 - pi 路径和版本。
 - 设置加载错误。
 
-诊断报告不包含会话内容。
+点击「保存诊断包…」保存 zip，其中包含诊断报告、应用设置、最近 10 个日志文件和实时 pi stderr 尾部。PiS 会对日志中的常见令牌形式脱敏。日志和 stderr 尾部可能包含路径以及 pi 或工具写出的文本。共享前请检查诊断包。PiS 不向诊断包添加 prompt 或会话历史。
 
 ## 远程内容
 
@@ -125,13 +130,14 @@ PiS 不主动记录 prompt 或凭据。pi 进程的 stderr 会保留最后一段
 
 ## 安全边界
 
-PiS 提供三层保护：
+PiS 提供这些保护层：
 
 - 项目信任：是否加载项目级资源。
 - 审批：单次工具调用是否放行。
 - 计划模式：当前会话是否允许修改。
+- 沙箱：pi 进程是否可以在允许的文件夹之外写入。
 
-这三层都是产品级保护，不是内核沙箱。
+项目信任、审批和计划模式是产品级保护，不是内核沙箱。可选沙箱使用 macOS seatbelt 启动器或 Linux bubblewrap（bwrap）作为写入边界。Windows 上不可用。
 
 扩展、工具和 pi 进程使用当前用户的系统权限。
 
@@ -149,7 +155,7 @@ PiS 提供三层保护：
 - 运行时验证以 macOS arm64 为主。
 - Windows 和 Linux 构建存在，但运行时验证不完整。
 
-macOS 构建使用 ad-hoc 签名，未 notarize。
+默认 macOS 构建使用 ad-hoc 签名，未 notarize。配置仓库签名 secret 的构建会签名并公证。
 Windows 安装器未签名。
 Linux 使用 tar、deb、rpm 和 `install.sh`。
 

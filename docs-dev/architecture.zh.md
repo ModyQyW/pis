@@ -25,8 +25,9 @@ flowchart LR
 | `main.go` | 窗口、原生菜单、IPC 绑定、退出保护 |
 | `internal/agent` | pi RPC 进程、命令、事件、增量合并、用量账本 |
 | `internal/agents` | 具名代理定义和运行记录 |
-| `internal/app` | 项目、设置、信任、通知、会话服务、本地回环代理端点 |
+| `internal/app` | 项目、设置、仓库设置、信任、通知、诊断、会话服务、本地回环代理端点 |
 | `internal/auth` | `pi auth login` 的 pty 终端 |
+| `internal/collab` | 会话事件录制、回放条目和带令牌保护的只读直播页面 |
 | `internal/bridge` | 内置 pi 扩展：审批、规则、计划模式、目标、预算、循环、Prewalk、顾问、流规则、压缩、审查、代理、记忆、LSP/DAP、编辑、压缩包和 SQLite 工具 |
 | `internal/files` | 文件列表、搜索，以及文本、媒体、PDF、Office、压缩包、SQLite 和网页的只读预览 |
 | `internal/forge` | 通过已登录的 `gh` 或 `glab` CLI 读取和执行 PR/MR 与 issue 操作 |
@@ -38,11 +39,13 @@ flowchart LR
 | `internal/permissions` | 权限规则解析和已保存授权 |
 | `internal/piconf` | pi 设置、模型、提供商、技能、扩展、包的读取与原子写入，npm 包目录和 pi 包命令 |
 | `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
-| `internal/sandbox` | pi 进程的 macOS seatbelt 写入边界 |
-| `internal/sessions` | 会话 JSONL 读取、摘要、搜索、打包、解包、脱敏、导入和收集 |
-| `internal/settings` | 应用设置和 schema 迁移 |
+| `internal/sandbox` | pi 进程的 macOS seatbelt 或 Linux bubblewrap 写入边界 |
+| `internal/security` | 本地模式扫描、已保存结果和 JSON、SARIF 或 Markdown 导出 |
+| `internal/sessions` | 会话 JSONL 读取、摘要、分页列表、持久搜索索引、打包、解包、脱敏、导入和收集 |
+| `internal/settings` | 应用设置、仓库设置合并和 schema 迁移 |
 | `internal/shellpath` | 登录 shell 的 `PATH` |
 | `internal/trust` | 项目信任资源和 pi 信任记录读取 |
+| `internal/vibe` | 并行、持久 worker 会话和审查会话 |
 | `frontend/src` | React UI、状态、IPC 包装 |
 
 ## 窗口和 IPC
@@ -60,7 +63,11 @@ mygo 提供系统 WebView、窗口、菜单、通知和 IPC。Go 服务用 `mygo
 | `Agents` | 代理定义、运行、引导、停止 |
 | `Memory` | 记忆列表、添加、更新、置顶、忘记 |
 | `MCP` | MCP 配置 |
+| `PiConfig` | pi 配置读取、模型列表和用户操作写入 |
 | `Auth` | 登录 pty |
+| `Vibe` | worker 团队运行、追问和停止 |
+| `Collab` | 会话录制、回放和只读分享 |
+| `Security` | 工作区扫描、结果、忽略和报告导出 |
 
 `frontend/src/mygo.ts` 由 `bun run generate` 生成。它导出每个绑定方法的 TypeScript 签名。不得手改这个文件。
 
@@ -74,8 +81,8 @@ mygo 提供系统 WebView、窗口、菜单、通知和 IPC。Go 服务用 `mygo
 
 - 新会话：`--session-id <id>`，可选 `--name`、`--append-system-prompt`、`--tools`、`--model` 和 `--thinking`、`--approve`、`-e <bridge>`。
 - 恢复会话：`--session <path>`。
-- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_RULES`、`PIS_GRANTS_FILE`、`PIS_WORKSPACE`、`PIS_PLAN_FILE`、`PIS_MEMORY`、`PIS_MEMORY_FILE`、`PIS_AGENTS_URL`、`PIS_AGENTS_TOKEN`、`PIS_PARENT_SESSION` 和 `PIS_AGENT`。
-- 开启沙箱设置时，进程用生成的 seatbelt 配置在 `/usr/bin/sandbox-exec` 下启动。
+- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_RULES`、`PIS_GRANTS_FILE`、`PIS_WORKSPACE`、`PIS_ROOTS_FILE`、`PIS_PLAN_FILE`、`PIS_MEMORY`、`PIS_MEMORY_FILE`、`PIS_AGENTS_URL`、`PIS_AGENTS_TOKEN`、`PIS_PARENT_SESSION` 和 `PIS_AGENT`。
+- 开启沙箱设置时，macOS 用生成的 seatbelt 配置在 `/usr/bin/sandbox-exec` 下启动进程，Linux 用 `bwrap` 以只读根文件系统和可写绑定挂载启动。两种模式都允许额外工作区根目录。启用沙箱的会话保持启动时的根目录；未启用沙箱的会话可以实时更新根目录。
 
 `Agent manager` 用 map 保存会话 id 到进程。会话关闭时，Go 侧关闭 stdin，等待 3 秒，再杀进程。
 
@@ -115,7 +122,7 @@ pi 通过 stdout 输出 JSONL，每行一个 JSON 对象。类型：
 Go 侧行为：
 
 - `dispatch` 按 `id` 把响应交给等待的调用。
-- UI 请求单独发给前端，不进入事件归约。
+- UI 请求单独发给前端，不进入事件归约。`custom` 请求进入对话框坞，并明确显示文本降级。
 - 其他记录交给 manager 和 coalescer。
 - 单行上限为 64 MB。超长行被丢弃，并产生一条错误事件。读取器边读边丢，不先缓存整行。
 - stderr 保留最后 200 行，用于崩溃信息。它不是日志系统。
@@ -131,8 +138,12 @@ Git 写入、代码托管调用、LSP、DAP 和代理运行都不进入 pi 的 R
 - `internal/app/agents_api.go` 在本地环回监听器上提供代理控制，使用每进程随机 token。token 和 URL 传给父 pi 进程，bridge 的 `pis_agent` 工具调用同一个端点。
 - bridge 按需为每个工作区启动一个语言服务器，为每个调试会话启动一个调试适配器。工作区关闭时停止它们。二进制不内置。
 - 记忆读写应用数据目录中的一个 JSONL 文件；路径通过 `PIS_MEMORY_FILE` 传入。
-
-子代理会话是带 `PIS_GUARD=off` 的普通 pi 进程。它没有审批界面，因此只能运行可信工作。
+- PiS 在 `<data>/logs/` 写一个日志文件。诊断包包含最近的日志尾部、脱敏设置和实时 pi stderr 尾部。
+- `internal/vibe` 为一个提示启动 2 到 8 个持久 worker 会话。所有 worker 结算后，审查会话比较输出。worker 没有审批界面，因此关闭审批。
+- `internal/collab` 在 `<data>/recordings/` 保存代理事件录制，并从本地 HTTP 监听器提供只读页面。页面 URL 包含随机令牌。默认只监听回环地址；本地网络分享需要用户选择。
+- `internal/security` 用本地模式扫描工作区，结果保存在 `<data>/security-findings.json`。
+- `internal/settings` 读取工作区的 `.pis/settings.json`，把覆盖值与用户设置合并，并记录每个字段的来源。外观字段对任何项目都合并。沙箱、审批和额外根目录只在用户信任项目后生效。应用把这些值用于新会话和当前工作区视图。
+- 子代理和 Vibe worker 会话是带 `PIS_GUARD=off` 的普通 pi 进程。它们没有审批界面，因此只能运行可信工作。
 
 ## 增量合并
 
@@ -183,8 +194,9 @@ PiS 不等待 pi 重建上下文。打开会话时：
 
 - 单次显示读取：128 MB。
 - 摘要扫描：每个文件 4 MB。
-- 命令面板搜索：每个会话读取最新的 2 MB，所有会话总计 32 MB。
-- 摘要缓存：按路径、cwd、mtime 和 size 命中。
+- 命令面板搜索：每个未缓存会话读取最新的 2 MB，总计 32 MB。
+- 摘要和搜索缓存：`session-index.json` 按路径、cwd、mtime 和 size 命中。文件变化时替换缓存文本。索引最多保留 8 MB 和 40,000 条消息的搜索文本。
+- 侧边栏每次加载 80 个会话，滚动时加载更多。
 - 搜索读取不修改会话文件。
 
 pi 仍然是模型上下文的权威来源。PiS 的读取只用于显示。
@@ -204,6 +216,7 @@ PiS 拥有：
 - `settings.json`、`window-state.json`、本地草稿和最后会话键。
 - 内置 bridge 扩展及其生成的版本目录。
 - 代理定义和运行、记忆日志、用量账本、已保存权限授权和会话计划。
+- 会话搜索索引（`session-index.json`）、安全结果、协作录制、诊断日志和 Vibe 运行状态。
 - 命名配置目录 `<data>/profiles/<name>/agent/`。每个 `agent` 目录是一个 pi agent 目录：pi 在其中保存会话、凭据和设置。
 
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。
@@ -235,6 +248,7 @@ PiS 不写 pi 的 `trust.json` 或 `auth.json`。自定义提供商密钥写入 
 检查的资源：
 
 - 项目根目录的 `.pi/settings.json`、`mcp.json`、`extensions`、`skills`、`prompts`、`themes`。
+- 项目根目录的 `.pis/settings.json`。其中的沙箱、审批和根目录覆盖需要信任；主题、配色、语言和发送键覆盖不需要。
 - `.pi/SYSTEM.md` 和 `.pi/APPEND_SYSTEM.md`。
 - 项目根目录和所有上级目录的 `.agents/skills`。
 - 用户自己的 `~/.agents/skills` 被排除。
@@ -269,12 +283,14 @@ PiS 把决定和已确认资源集合的指纹一起保存。当前集合不同�
 - 项目信任控制项目资源是否加载。
 - 审批控制单次工具调用。规则和已保存的授权细化审批，不替代审批。
 - 计划模式控制当前会话是否允许修改。
-- 可选的沙箱设置是 macOS 上 pi 进程的操作系统写入边界。它不限制读取、凭据或网络。
+- 可选的沙箱设置是 pi 进程在 macOS seatbelt 或 Linux bubblewrap 上的操作系统写入边界。它不限制读取、凭据或网络。
+- Vibe worker 和具名子代理关闭审批运行。只对可信工作启动它们。
+- 安全扫描是本地模式检查。它不替代依赖审计、密钥扫描服务或代码审查。
 - 系统权限、容器和虚拟机才是隔离边界。
 
 其他事实：
 
-- 诊断不包含 prompt 或会话内容。
+- 诊断不包含 prompt。它包含脱敏日志尾部、设置、路径和实时 pi stderr 尾部。
 - 文件预览和未跟踪 diff 会解析符号链接，并检查工作区边界。
 - Markdown 远程图片会直接加载，ADR-019 记录了这个取舍。
 

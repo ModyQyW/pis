@@ -202,16 +202,16 @@ The section lists the sandbox sources:
 - **Each detected sandbox extension** (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`): runs inside pi; PiS cannot switch it on or off.
 - **No sandbox**: turns the built-in boundary off.
 
-The PiS sandbox confines each new pi process to the project folder.
+The PiS sandbox confines each new pi process to the project folder and extra workspace roots.
 
-- A command that writes outside the project fails.
+- A command that writes outside the project and extra roots fails.
 - pi can still write its own configuration and sessions, the plan file, and temporary storage.
-- A command cannot write to program folders that run outside the sandbox: `~/.bun/bin`, `~/.bun/install/global`, `~/go/bin`, `~/.local/bin`, package-manager bin folders, and `<pi-agent-dir>/bin`. The sandbox runs `/usr/bin/sandbox-exec` by its absolute path.
+- A command cannot write to program folders that run outside the sandbox: `~/.bun/bin`, `~/.bun/install/global`, `~/go/bin`, `~/.local/bin`, package-manager bin folders, and `<pi-agent-dir>/bin`. macOS uses `/usr/bin/sandbox-exec`; Linux uses bubblewrap (`bwrap`).
 - Reads, credentials, and the network stay open.
-- The setting applies to new chats. An open chat keeps the boundary it started with.
+- The setting applies to new chats. An open chat keeps the boundary and roots it started with.
 - A build that writes a cache outside these folders fails. Turn the sandbox off for that project.
 
-The sandbox needs macOS with `sandbox-exec`. PiS shows the setting as unavailable on other systems. The sandbox is a write boundary; it does not replace approvals.
+The sandbox needs macOS with `sandbox-exec` or Linux with bubblewrap (`bwrap`). PiS shows the setting as unavailable on other systems. The sandbox is a write boundary; it does not replace approvals.
 
 The PiS sandbox and an installed sandbox extension are independent. Enabling one does not disable the other: the extension runs inside pi, while the PiS sandbox wraps the pi process.
 
@@ -392,6 +392,14 @@ The macOS build uses an ad-hoc signature. Gatekeeper can ask again after an upda
 A build that cannot update itself, such as a development build, shows a message.
 Use the release page to download a new version for that build.
 
+## Security scan
+
+Open Security scan… from the command palette. Enter a relative file or folder, or leave Scope empty for the whole project. Select Scan.
+
+Findings show severity, file, and line. Select Dismiss to hide one. Turn on Show dismissed to show it again. Export JSON, Export SARIF, and Export Markdown save a report.
+
+The scan checks local risky patterns, secrets, and unsafe sinks. It stops at the file and finding limits and shows a warning. It is not a dependency audit or a full security review.
+
 ## Diagnostics
 
 Diagnostics shows:
@@ -403,14 +411,15 @@ Diagnostics shows:
 - pi path and version.
 - Settings load error, if any.
 
-Diagnostics does not contain prompts, credentials, or session content.
+Save diagnostics bundle… saves one zip file with app and pi versions, paths, redacted logs, settings, and live pi stderr tails. Diagnostics does not contain prompts, credentials, or session content.
 
 Buttons:
 
 - Copy report: copy the diagnostic text to the clipboard.
+- Save diagnostics bundle…: save the zip file.
 - Reveal data folder: open the PiS application data directory.
 
-Check the report for private paths before you send it.
+Check the report and bundle for private paths before you send them.
 
 ## Data directory
 

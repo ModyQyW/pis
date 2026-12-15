@@ -22,7 +22,7 @@ Tests: `internal/agent/manager_test.go`, `coalesce_test.go`, `process_test.go`, 
 
 `Sidebar` shows projects as expandable nodes with their live and recent sessions. A chat row has a trash action for single deletion. Hovering a project shows New chat, Select chats (bulk delete with checkboxes), and Remove project.
 
-`Desktop.RemoveRecent` forgets the workspace in `settings.json` and never touches project files. `App.tsx` loads up to 80 sessions per recent project and refreshes when the project list or open session paths change. `sessions.List` reads file metadata first, sorts newest first, and scans only until the requested limit is full.
+`Desktop.RemoveRecent` forgets the workspace in `settings.json` and never touches project files. `App.tsx` loads the first page of 80 sessions per recent project, refreshes when the project list or open session paths change, and loads more on scroll. `sessions.ListPageIndexed` reads file metadata first, sorts newest first, and scans only until the requested page is full. `internal/sessions/index.go` stores summaries and bounded search text in `<data>/session-index.json` keyed by path, cwd, mtime, and size. `SessionsService` saves the index after list and search calls.
 
 Delete closes each live session with `Agent.Close`, then calls `Sessions.Delete`, which moves the session file to the system Trash.
 
@@ -59,9 +59,14 @@ Tests: `frontend/src/lib/questions.test.ts`, `frontend/src/lib/transcript.test.t
 
 `SettingsDialog.tsx` holds the section table, search, General sections, and Pi configuration sections. The Pi sections render through `PiConfigPanel`, shared with the launch confirmation dialog `PiConfigDialog`. Search matches section labels and keywords in the current language and opens the first match. Settings uses Base UI `Select`, `Combobox`, and `Checkbox`; browser-native controls are not used.
 
-`internal/settings` stores a versioned JSON file. `merge` fills missing values and migrates old files. A read error returns defaults and reports it; the next `Update` first saves the unreadable file as `settings.json.corrupt-<timestamp>`. The current schema version is `settings.Version` (8). Version 6 added roles, presets, spend caps, and memory; version 7 records a resource fingerprint for each trust decision and drops old trust decisions without a resource set; version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles. `SetPreferences` validates ranges, rule text, stream rule patterns, keybinding overrides, sandbox support, and language values. `App.tsx` applies `--code-font-size` and `--ui-scale` before paint.
+`internal/settings` stores a versioned JSON file. `merge` fills missing values and migrates old files. A read error returns defaults and reports it; the next `Update` first saves the unreadable file as `settings.json.corrupt-<timestamp>`. The current schema version is `settings.Version` (9). Version 6 added roles, presets, spend caps, and memory; version 7 records a resource fingerprint for each trust decision and drops old trust decisions without a resource set; version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles; version 9 adds first-launch checklist dismissal. `SetPreferences` validates ranges, rule text, stream rule patterns, keybinding overrides, sandbox support, and language values. `App.tsx` applies `--code-font-size` and `--ui-scale` before paint.
 
 Settings → pi executable shows version and source. Automatic discovery tries Settings, `PIS_PI`, a compatible `pi` on `PATH`, common locations, then the bundled copy. `Use built-in` stores `piBundled` and puts the bundled copy before `PATH`. `Use path` pins one absolute path; PiS reports that path's error instead of switching.
+
+Settings includes sections for repository settings, Vibe team, live collaboration, security scan, diagnostics, and the first-launch checklist. The native menu uses the resolved app language. A repository language override also updates the page locale and native menu for the active workspace.
+- `internal/settings/repo.go` reads `.pis/settings.json` in a workspace. Overrides apply to theme, palette, language, send key, sandbox, permissions, and extra roots. Theme, palette, language, and send-key overrides merge for any project. Sandbox, permissions, and extra roots apply only after trust. `ResolveSettings` reports `user` or `repository` as the source of each field. A malformed file keeps user settings and reports an error. `SaveRepo` writes atomically only after an explicit user action. `RepositorySettings` edits overrides and clears them. `App.tsx` applies the effective theme, palette, locale, and send key when the workspace changes.
+- `WorkspaceRootsDialog` saves extra roots through `SetWorkspaceRoots` or `RemoveWorkspaceRoot`. The manager writes a roots file for each session and passes its path in `PIS_ROOTS_FILE`. `SetWorkspaceRoots` uses `agent.SetSessionRoots` for a trusted, unconfined live session. A sandboxed session keeps its start roots; open a new chat to apply root changes.
+- `App.tsx` calls `Auth.AuthReady` on first launch. `internal/piconf/auth_status.go` runs `pi auth check --provider <id> --json` for the default provider, configured providers, and up to four model providers. The checklist shows project open and sign-in steps. It hides after sign-in or after the user dismisses it, and stores `onboardingDismissed` in settings.
 
 `Composer.tsx` handles text, drafts, attachments, file search, commands, and the model picker entry point:
 
@@ -96,8 +101,10 @@ Tests: `internal/trust/trust_test.go`.
 - Always allow grants and rule edits apply to new sessions. Settings lists saved grants and can clear them.
 - Plan mode keeps active tools read-only and keeps `write`, `edit`, and `multi_edit` only for `PIS_PLAN_FILE` under the app data folder. It injects instructions through `before_agent_start`, blocks change tools, and checks shell commands against a read-only allowlist. It strips a directory prefix from `argv[0]` (so it validates the command name, not the binary), respects quotes, and refuses unquoted redirects, substitution, interpreters, and unknown binaries. `git` and package runners are checked by subcommand.
 - `plan_mode_complete({ plan })` records the plan, and PiS asks before sending `Implement the plan.` after leaving plan mode. Plan state lives in a `pis-plan` custom entry and restores without writing a new entry.
-- Goal: the built-in goal lives in a `pis-goal` entry, restores on session start, provides `/pis-goal set|clear`, adds the objective to the system prompt, and publishes the `pis:goal` status. `internal/guard/goal.go` detects `pi-goal-x` and `pi-codex-goal`; when the package is absent, Settings falls back to PiS. Both packages declare the same tools and pi exits when both load; Settings warns and does not disable a package.
-- `internal/guard/plan.go` detects `pi-plan-mode` and `plannotator` in pi `settings.json` and `node_modules`. `internal/guard/guard.go` classifies extensions: an approval package (`cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions`) owns prompts, so PiS approvals default off unless forced; a sandbox package (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`) only limits reach, so PiS approvals stay on. `Detected` counts a package only when pi loads resources from it (an entry with `autoload: false` and no resource list is skipped, and an unlisted installed package is skipped) and returns an empty slice, never nil.
+- Goal: the built-in goal lives in a `pis-goal` entry, restores on session start, provides `/pis-goal set|clear`, adds the objective to the system prompt, and publishes the `pis:goal` status. `internal/guard/goal.go` reads declared tools when package files exist and classifies goal packages from those tools. When package files are absent, it keeps the source-name match for `pi-goal-x` and `pi-codex-goal`. When the package is absent, Settings falls back to PiS. Settings also lists detected `declared:<source>` goal packages so the user can select them.
+- `internal/guard/plan.go` reads declared tools when package files exist and keeps the source-name match for `pi-plan-mode` and `plannotator` when files are absent. Settings lists detected `declared:<source>` planning packages as selectable sources. `internal/guard/guard.go` classifies extensions: an approval package (`cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions`) owns prompts, so PiS approvals default off unless forced; a sandbox package (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`) only limits reach, so PiS approvals stay on. `Detected` counts a package only when pi loads resources from it and returns an empty slice, never nil.
+- `internal/guard/declared.go` scans package `package.json` and bundled source for `registerTool` names. `Conflicts` reports active packages that declare a shared tool. Settings shows the conflict and calls `DisableGuardPackage`. `piconf.DisablePackage` marks one package inactive in pi settings with pi's settings lock and without uninstalling it.
+- Extra workspace roots from the session roots file are allowed by Smart approvals, the bridge system prompt, and the sandbox. A corrupt roots file leaves only the main workspace active.
 - `internal/guard/surface.go` detects the five known computer- and browser-control packages in pi settings and `node_modules`. Settings lists each package, its install state, and a documentation link, and warns when two browser packages share the `browser_` prefix. In plan mode the bridge keeps read-only observation tools and blocks changing tools; Smart approvals ask before changing surface calls.
 - Settings → Approvals, Plan mode, Goal, Computer control, and Browser control list sources with Active, Off, or Installed badges and documentation links. Selecting PiS forces the guard on; selecting an approval extension turns PiS off.
 
@@ -107,10 +114,9 @@ Tests: `internal/bridge/bridge.test.ts`, `internal/permissions/*_test.go`, `inte
 
 `internal/sandbox` wraps a pi process in a macOS seatbelt profile when the Sandbox setting is on.
 
-- The profile allows everything, denies `file-write*`, then allows the project, pi's agent directory, session directories, the plan file, `TMPDIR`, `/dev`, `~/Library/Caches`, `~/.bun`, and `~/go`.
-- After the allow list, deny rules block program folders that run outside the sandbox: `<agent-dir>/bin`, `~/.bun/bin`, `~/.bun/install/global`, `~/go/bin`, `~/.local/bin`, `~/Library/pnpm`, `~/.local/share/pnpm`, `~/.npm-global`, and `~/.volta`.
-- The profile runs `/usr/bin/sandbox-exec` by absolute path. Paths are resolved before they enter the policy.
-- Reads, credentials, and the network stay open. `Supported()` is false off macOS or without `sandbox-exec`; `SetPreferences` rejects the setting there.
+- On macOS, the profile allows everything, denies `file-write*`, then allows the project, extra workspace roots, pi's agent directory, session directories, the plan file, `TMPDIR`, `/dev`, `~/Library/Caches`, `~/.bun`, and `~/go`. Deny rules then block program folders that run outside the sandbox: `<agent-dir>/bin`, `~/.bun/bin`, `~/.bun/install/global`, `~/go/bin`, `~/.local/bin`, `~/Library/pnpm`, `~/.local/share/pnpm`, `~/.npm-global`, and `~/.volta`. The profile runs `/usr/bin/sandbox-exec` by absolute path. Paths are resolved before they enter the policy.
+- On Linux, `Wrap` requires `bwrap` on `PATH`. It uses a read-only root bind mount, writable bind mounts for the same allowed paths plus extra roots, and read-only bind mounts for the denied program folders. It also keeps `/proc` and `/dev` available.
+- Reads, credentials, and the network stay open. `Supported()` is true on macOS with `sandbox-exec` and on Linux with `bwrap`. `SetPreferences` rejects the setting when the platform has no sandbox.
 - `Manager.confine` wraps each new session and removes the temp profile on exit or start failure. Open sessions keep their starting boundary. A failure is reported instead of starting unconfined.
 
 Tests: `internal/sandbox/sandbox_test.go`.
@@ -149,7 +155,7 @@ Tests: `internal/forge/forge_test.go`, `internal/gitx/review_test.go`, `internal
 
 ## Roles, presets, and spend
 
-`settings.Version` 8 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), the version 7 `trustResources` fingerprints for trusted projects, and the version 8 workflow fields. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
+`settings.Version` 9 stores the version 6 fields `roles`, `presets`, `spendCap`, and `memory` (the `memory.enabled` switch), the version 7 `trustResources` fingerprints, the version 8 workflow fields, and the version 9 onboarding flag. A role is an ordered model chain: provider, model, and thinking level, with fallbacks. Settings edits them; the model picker applies a preset in one click.
 
 `Agent.ApplyRole` tries each model in order. The manager applies `default` at start; the frontend applies `plan` when plan mode turns on and `review` when a review starts; named agents start with `task`. Prewalk uses `smol` by default, and the advisor uses `advisor` then `slow`. The bridge receives all configured role models in `PIS_ROLE_MODELS`, so `/pis-prewalk <role>` and `/pis-prewalk @role` can pick any configured role. `vision`, `commit`, and `judge` are stored but not routed.
 
@@ -208,8 +214,9 @@ pi sends `extension_ui_request` records. Go forwards them as `extension-ui` even
 - `setTitle`: stored, not displayed.
 - `set_editor_text`: composer text.
 - `select`, `confirm`, `input`, `editor`: inline dialog dock.
+- `custom`: inline dialog dock with an explicit text fallback notice and the original method name. PiS does not render arbitrary `ctx.ui.custom()` components.
 
-Dialog responses go back with `Agent.RespondUI`. A dialog with a timeout is dismissed when the timeout expires. Events for a closed session are dropped.
+Dialog responses go back with `Agent.RespondUI`. A dialog with a timeout is dismissed when the timeout expires. Events for a closed session are dropped. `buildMenu` in `main.go` localizes native menu labels from the resolved language.
 
 Tests: `frontend/src/store/chat.test.ts`.
 
@@ -218,9 +225,9 @@ Tests: `frontend/src/store/chat.test.ts`.
 `internal/sessions.Search` scans recent sessions and the active branch:
 
 - It matches the title first.
-- It reads the newest 2 MB of each session for a query and walks the active branch inside that window, with a 32 MB total budget.
-- Summary reads cache by path, cwd, mtime, and size.
-- `List` filters a shared session directory by the header cwd.
+- It reads the newest 2 MB of each uncached session for a query and walks the active branch inside that window, with a 32 MB total read budget.
+- The persistent index caches summaries and bounded search text by path, cwd, mtime, and size. A changed file replaces its cached text. Cached search text is capped at 8 MB and 40,000 messages. Older text is dropped first and extracted again within the read budget when needed.
+- `ListPage` filters a shared session directory by the header cwd and returns a page with `hasMore`.
 
 `CommandPalette` debounces queries by 180 ms and merges command actions with session hits. Typing clears previous hits at once, and Enter ignores a session hit while its search is still running.
 
@@ -275,6 +282,54 @@ Tests: `internal/bridge/tools_extra.test.ts`, `internal/files/formats_test.go`.
 ## Extension catalog
 
 `internal/piconf/catalog.go` searches the npm registry for pi packages after a user query and returns name, version, description, source, and install state. `Packages` runs `pi install`, `pi remove`, and `pi update` with fixed timeouts after an explicit user action. `CatalogBrowser` in Settings → Packages and Skills works with both catalogs. Tests: `internal/piconf/catalog_test.go`, `internal/piconf/packages_test.go`.
+
+## Vibe mode
+
+`internal/vibe` starts a team of 2 to 8 persistent pi worker sessions from one prompt. The default is 3 workers. The service checks the workspace, prompt length, and worker range. Each worker gets its own session name and system prompt, then receives the same prompt. The service keeps the runs in memory, newest first, up to 20 runs; it closes sessions for an evicted run.
+
+When all workers settle, `startReview` opens a reviewer session and asks it to compare the worker outputs. A settled or running worker can receive a follow-up message. A follow-up clears the old review, sends the message to that worker, and starts a new review after it settles. If the follow-up prompt fails and every worker is terminal, the run becomes an error. A stopped or failed run rejects later follow-ups. `Stop` closes every worker and reviewer session and marks the run stopped. `Vibe` binds start, list, get, follow-up, and stop. Workers start with approvals off and have no approval surface.
+
+Tests: `internal/vibe/vibe_test.go`.
+
+## Multi-root workspaces and repository settings
+
+`internal/settings/repo.go` defines `.pis/settings.json` with optional overrides for theme, palette, language, send key, sandbox, permissions, and extra roots. Cosmetic overrides merge for every project. Sandbox, permissions, and extra roots apply only when the project is trusted. Relative extra roots resolve from the workspace. Missing folders are omitted, duplicates collapse, and at most 16 roots are accepted. The file must be a regular file, not a symlink, and at most 256 KB. `SaveRepo` writes atomically after an explicit user action.
+
+`internal/app/repo.go` binds `EffectiveSettings`, `SetRepoConfig`, `ChooseWorkspaceRoot`, `SetWorkspaceRoots`, `RemoveWorkspaceRoot`, and `DisableGuardPackage`. The manager applies repository overrides at session start only when the project is trusted. A repository approval override follows the same detected-guard rule as user settings. The manager resolves repository roots, writes a per-session roots file, and passes it as `PIS_ROOTS_FILE`. `SetWorkspaceRoots` resolves relative input from the workspace and checks that a session belongs to the workspace. It calls `agent.SetSessionRoots` only for a trusted, unconfined live session. A sandboxed session keeps its start roots. The bridge reads the file on the next check, and the sandbox gets the roots at process start. `RepositorySettings` and `WorkspaceRootsDialog` show and edit these values and warn when the project is untrusted.
+
+Tests: `internal/settings/repo_test.go`, `internal/agent/roots_test.go`, `internal/agent/repo_config_test.go`, `internal/app/repo_test.go`.
+
+## Security scans
+
+`internal/security` is a local pattern scanner. It checks common private keys, cloud and source-host tokens, hardcoded credentials, dynamic evaluation, shell execution, and raw HTML sinks. It skips common build and dependency folders, scans at most 5000 files of up to 1 MB each, and caps findings at 500. A scope can be a workspace folder or one file inside it; a path outside the workspace is rejected.
+
+`Service.Scan` saves and merges findings in `<data>/security-findings.json`. `Dismiss` marks one finding dismissed and keeps the last scan metadata (scope, time, file count, and truncation) for the open dialog. `Findings` returns the saved result. `Export` writes JSON, SARIF, or Markdown through a native save dialog. The dialog starts a scan, lists findings, and can export the report. The scan is not a dependency audit, binary scanner, or hosted service.
+
+Tests: `internal/security/security_test.go`.
+
+## Diagnostics
+
+`Service.CollectDiagnostics` asks for a save path and writes one zip atomically. It contains `diagnostics.json` with app version, platform, paths, and pi path/version, `report.txt`, `settings.json`, the last 10 log files (up to 512 KB each), and `logs/agent-stderr.txt` with live pi stderr tails. Known secret shapes are redacted from logs. The zip does not include prompts or session history.
+
+`main.go` writes `pis.log` under `<data>/logs/`. Settings can copy the short diagnostics report or save the zip bundle.
+
+Tests: `internal/app/diagnostics_test.go`.
+
+## Live collaboration
+
+`internal/collab` records session events as JSONL and metadata as JSON under `<data>/recordings/`. A recording can start and stop from the session menu. `Replay` turns recorded events into readable user, assistant, tool, and status steps. File permissions are owner-only.
+
+`StartShare` starts a local HTTP listener. The default listener is loopback; `network: true` listens on all interfaces and shows a LAN address. The URL includes a random token path prefix. The viewer is read-only, receives the live event stream through server-sent events, and keeps the last 500 events for a new viewer. A slow viewer drops a line instead of blocking pi events. A share stops when the user stops it or the session closes. This is a local share, not a hosted collaboration service.
+
+Tests: `internal/collab/collab_test.go`.
+
+## Onboarding and platform checks
+
+`internal/piconf/auth_status.go` adds `AuthReady`, which runs `pi auth check --provider <id> --json` and falls back to plain `ready` output for older pi builds. PiS never reads `auth.json`. The first-launch checklist shows project open and pi sign-in steps in the empty state and stores dismissal in `settings.json`.
+
+`main.go --self-check` runs settings, bridge, session index, security, collab, and diagnostics checks without opening a window. CI runs it on macOS, Windows, and Linux. `scripts/check-pi-version.sh --strict` checks the pinned pi version before release. `scripts/test-installed-update.sh` builds a signed local update and runs the installed update self-check. `scripts/check-i18n.mjs` checks literal Chinese key coverage and stale translation entries. `scripts/check-docs-links.mjs` checks relative and site-absolute Markdown link targets and anchors.
+
+Tests: `internal/piconf/auth_status.go` callers, `selfcheck.go`, and the scripts listed above.
 
 ## Updates and release
 

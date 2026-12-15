@@ -25,15 +25,18 @@ when you unpack or import a session.
 ## Status (2026-12-15)
 
 V1 is implemented and packaged for macOS arm64 validation; the release workflow
-builds macOS, Windows, and Linux artifacts for both amd64 and arm64. Core sessions,
-streaming Markdown, extensions, approvals, plan mode, review, source control,
-changes, model roles, usage, agents, memory, code intelligence, MCP
-configuration, worktrees, session search, workflow features, session
-operations, and the desktop shell work.
+builds macOS, Windows, and Linux artifacts for both amd64 and arm64. CI runs a
+runtime self-check on macOS, Windows, and Linux. Core sessions, streaming
+Markdown, extensions, approvals, plan mode, review, source control, changes,
+model roles, usage, agents, memory, code intelligence, MCP configuration,
+worktrees, session search, workflow features, session operations, multi-root
+workspaces, security scans, diagnostics, collaboration, and the desktop shell
+work.
 Current public release: **[0.0.33](https://github.com/ModyQyW/pis/releases/tag/v0.0.33)**.
 The update feed resolves to `0.0.33`. The release and
-update feed are public. macOS is ad-hoc signed, so Gatekeeper requires a
-one-time approval. English is the default. Chinese is available in Settings.
+update feed are public. The default macOS build is ad-hoc signed, so Gatekeeper
+requires a one-time approval; set the signing secrets to publish a signed and
+notarized build. English is the default. Chinese is available in Settings.
 See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
 [`docs-dev/history.md`](docs-dev/history.md) for the project history.
 
@@ -77,9 +80,22 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   checkpoints, bulk content drop, plan review with comments and an
   implementation model, voice dictation and spoken replies, custom keybindings,
   and Vim prompt mode.
-- **Session operations and profiles**: schedule prompts, pack, unpack, redact,
-  import Claude or Codex sessions, archive old sessions, and keep named
-  profiles with separate pi agent folders.
+ - **Session operations and profiles**: schedule prompts, pack, unpack, redact,
+   import Claude or Codex sessions, archive old sessions, and keep named
+   profiles with separate pi agent folders.
+- **Vibe mode**: send one prompt to a team of 2 to 8 parallel persistent
+  workers, read a review of their outputs, follow up with any worker, and stop
+  the run.
+- **Live collaboration**: record a live session and replay its readable steps,
+  or share a token-protected read-only viewer on loopback or the local network.
+- **Multi-root workspaces and repository settings**: add extra roots to one
+  session, merge `.pis/settings.json` with user settings, and show which source
+  supplied each effective value.
+- **Security scans and diagnostics**: scan a project or scope for common risky
+  patterns, dismiss findings, export JSON, SARIF, or Markdown, and save one
+  diagnostics zip with redacted logs and configuration.
+- **First-launch checklist**: shows project open and pi sign-in steps until the
+  user signs in or dismisses it.
 - **Read formats and editing tools**: preview images, audio, video, PDF text,
   Office text, archive entries, SQLite tables, and public web pages. The bridge
   adds notebook cell edit, conflict resolution, AST edit, archive read, and
@@ -152,7 +168,7 @@ More screenshots: [chat](docs-user/public/images/chat.png),
 
 ## Requirements
 
-- macOS (arm64 verified; Windows/Linux builds are produced but runtime-untested).
+- macOS, Windows, and Linux. CI runs runtime self-checks on all three systems.
 - Go 1.27.3+ and Bun for building.
 - A provider signed in once for pi. PiS uses a compatible installed pi, or the
   bundled copy when none is installed. To pin another pi, set its path in
@@ -187,9 +203,12 @@ bun run build
 open "build/darwin-arm64/PiS.app"
 ```
 
-Release builds are ad-hoc signed and not notarized; macOS may require
-System Settings → Privacy & Security → Open Anyway. Published artifacts are on
-[GitHub Releases](https://github.com/ModyQyW/pis/releases).
+Release builds are ad-hoc signed and not notarized when the macOS signing
+secrets are unset. In that case macOS may require System Settings → Privacy &
+Security → Open Anyway. Published artifacts are on
+[GitHub Releases](https://github.com/ModyQyW/pis/releases). The signed and
+notarized path uses the `MACOS_SIGNING_*` and `MACOS_NOTARY_*` repository
+secrets documented in `docs-dev/release.md`.
 
 ## Verify
 
@@ -201,9 +220,9 @@ bun run format
 ```
 
 `bun run format` only formats: `go fmt` on module packages and Vite+'s `vp fmt`.
-`./scripts/check.sh` runs Go formatting/build/vet/tests, Vite+ format/lint/
-typecheck, bridge and frontend tests, the frontend build, and the docs-user
-build. `bun run check` is the same gate. `bun install` installs a Vite+
+`./scripts/check.sh` runs Go formatting/build/vet/tests, i18n coverage,
+Vite+ format/lint/typecheck, bridge and frontend tests, the frontend build,
+docs link checks, and the docs-user build. `bun run check` is the same gate. `bun install` installs a Vite+
 pre-commit hook that runs `./scripts/check.sh`. Vite+ is a project dependency;
 no global `vp` install is required. A real-pi integration
 test is opt-in:
@@ -231,7 +250,8 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
 
 ## Known limits
 
-- macOS arm64 is runtime-validated; Windows/Linux artifacts build but have not had runtime QA.
+- macOS arm64 is runtime-validated; Windows and Linux have CI runtime
+  self-checks, but full manual desktop QA is still limited.
 - PiS does not auto-install pi. An installed compatible pi starts first; the bundled copy is the fallback.
 - RPC supports extension dialogs, statuses, and widgets, but not
   `ctx.ui.custom()` TUI components or custom editors/themes. Some extensions
@@ -239,11 +259,12 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
 - Auto-update uses GitHub Releases and an Ed25519 update key. The signed
   0.0.1 → 0.0.2 update was verified. The public `0.0.4` manifest and
   `0.0.2 → 0.0.4` delta were verified. Delta files are no longer published;
-  updates download the full archive. The installed-app update path was not
-  run. macOS builds are ad-hoc signed, not notarized; Gatekeeper requires a
-  one-time Open Anyway approval.
-- Extension dialogs and generic tool cards remain the fallback for custom
-  extension UIs; native menu labels stay English in Chinese mode.
+  updates download the full archive. Use `scripts/test-installed-update.sh` to
+  run a local installed update. A signed and notarized macOS build needs the
+  Apple signing secrets; without them the build is ad-hoc signed, and
+  Gatekeeper requires a one-time Open Anyway approval.
+- Custom extension UI requests open in the dialog dock as an explicit text
+  fallback. PiS still does not render arbitrary `ctx.ui.custom()` components.
 - Markdown images from remote URLs load automatically, so model output or an
   imported session can cause network requests. Links still open only after a
   click. See ADR-019 in [`docs-dev/decisions.md`](docs-dev/decisions.md).

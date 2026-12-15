@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- macOS 使用 ad-hoc 签名。Windows 安装器未签名。Linux 使用 tar、deb、rpm 和 `install.sh`。
+- 未设置 Apple 签名 secret 时，macOS 使用 ad-hoc 签名。设置下方 secret 后，workflow 导入证书、把临时 keychain 加入用户 keychain 搜索列表，并可以公证应用。构建任务结束后会删除临时 keychain。Windows 安装器未签名。Linux 使用 tar、deb、rpm 和 `install.sh`。
 
 发布前用 `git tag`、`gh release list` 和 `gh release view` 确认 tag、Release 列表和资产大小。
 
@@ -45,8 +45,15 @@ git log --oneline -5
 | `PIS_UPDATE_PUBLIC_KEY` | variable | 更新公钥 |
 | `MYGO_UPDATER_PRIVATE_KEY` | secret | 更新私钥 |
 | `PIS_UPDATE_GITHUB` | variable | 仓库，例如 `ModyQyW/pis` |
+| `MACOS_SIGNING_CERTIFICATE` | secret | 可选 base64 PKCS12 签名证书 |
+| `MACOS_SIGNING_CERTIFICATE_PASSWORD` | secret | 可选证书密码 |
 | `MACOS_SIGNING_IDENTITY` | secret | 可选 Apple 签名身份 |
 | `MACOS_NOTARY_PROFILE` | secret | 可选 notarytool profile |
+| `MACOS_NOTARY_APPLE_ID` | secret | 可选公证 Apple ID |
+| `MACOS_NOTARY_TEAM_ID` | secret | 可选 Apple team ID |
+| `MACOS_NOTARY_APPLE_ID_PASSWORD` | secret | 可选 Apple ID 应用专用密码 |
+
+未设置 `MACOS_SIGNING_CERTIFICATE` 时，workflow 构建 ad-hoc 签名应用，并在任务摘要中写入说明。设置后，需要证书密码和签名身份。设置 `MACOS_NOTARY_PROFILE` 时，还需要 Apple ID、team ID 和应用专用密码。
 
 没有更新私钥时，构建会跳过更新归档。用户可以安装新版本，但更新 feed 不完整。
 
@@ -70,16 +77,17 @@ PIS_VERSION=0.0.22 ./scripts/release.sh
 
 1. 检查分支、工作区和 `gh` 登录。
 2. 快进到 `origin/main`。
-3. 安装依赖，运行 `bun run check`。
-4. 生成 CHANGELOG 小节。
-5. 拼接下载指引和 CHANGELOG 版本小节，供发布使用。
-6. 修改 `mygo.config.ts` 的默认版本。
-7. 提交 `chore(release): prepare <version>`。
-8. 推送 `main`，创建并推送 `v<version>` tag。
-9. 等待 Release workflow。
-10. 校验 draft 资产和 `SHA256SUMS`。
-11. 发布 draft，设为 latest。
-12. 校验 `isDraft`、`isLatest` 和 `publishedAt`。
+3. 用 `scripts/check-pi-version.sh --strict` 检查固定 pi 版本。
+4. 安装依赖，运行 `bun run check`。
+5. 生成 CHANGELOG 小节。
+6. 拼接下载指引和 CHANGELOG 版本小节，供发布使用。
+7. 修改 `mygo.config.ts` 的默认版本。
+8. 提交 `chore(release): prepare <version>`。
+9. 推送 `main`，创建并推送 `v<version>` tag。
+10. 等待 Release workflow。
+11. 校验 draft 资产和 `SHA256SUMS`。
+12. 发布 draft，设为 latest。
+13. 校验 `isDraft`、`isLatest` 和 `publishedAt`。
 
 tag 已存在且指向 `HEAD` 时，脚本从等待 workflow 继续。它不会重复提交或打 tag。如果 tag 对应的 Release workflow 一分钟后仍未出现，脚本会失败；用 `gh workflow run release.yml -f version=v<version>` 手动启动。
 
@@ -109,8 +117,10 @@ Job：
 |---|---|
 | `draft` | 创建 draft Release |
 | `quality` | 运行 `bun run check:web` |
-| `build` | 构建 macOS、Windows、Linux 产物 |
+| `build` | 配置可选 macOS 签名，构建 macOS、Windows、Linux 产物 |
 | `verify` | 检查资产是否存在 |
+
+发布 workflow 没有运行时自检任务。`.github/workflows/ci.yml` 在 macOS、Windows 和 Linux 上运行 `go run . --self-check`。
 
 构建矩阵：
 
@@ -262,6 +272,8 @@ gh release list --limit 1 --json tagName,isLatest
 7. 在 macOS 验证 Gatekeeper 放行。
 8. 在 Windows 和 Linux 安装一次。
 
+本地更新检查使用 `scripts/test-installed-update.sh` 和两个已签名的本地构建。脚本用新版本 manifest 启动旧构建，并检查已安装应用报告的版本。它不替代从上一个公开版本执行的真实更新。
+
 没有对应机器时，记录「跳过」和原因。不得用构建成功代替运行时验证。
 
 ## 失败和重跑
@@ -286,7 +298,7 @@ tag 已存在且指向 `HEAD` 时，脚本跳过提交和 tag，继续等待和�
 
 ## 签名和 Gatekeeper
 
-- macOS：ad-hoc 签名，不 notarize。
+- macOS：未设置签名 secret 时使用 ad-hoc 签名；设置后使用 Developer ID 签名和公证。
 - Windows：未签名。
 - Linux：安装包和 `install.sh`。
 

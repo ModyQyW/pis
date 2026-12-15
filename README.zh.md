@@ -15,9 +15,9 @@ PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 R
 
 ## 状态（2026-12-15）
 
-V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作和桌面外壳均可用。
+V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。CI 在 macOS、Windows 和 Linux 上运行运行时自检。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作、多根目录工作区、安全扫描、诊断、协作和桌面外壳均可用。
 
-当前公开版本是 **[0.0.33](https://github.com/ModyQyW/pis/releases/tag/v0.0.33)**。更新 feed 指向 `0.0.33`。Release 和更新 feed 公开。macOS 使用 ad-hoc 签名，Gatekeeper 需要一次手动放行。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.33](https://github.com/ModyQyW/pis/releases/tag/v0.0.33)**。更新 feed 指向 `0.0.33`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 
@@ -34,6 +34,11 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 - **目标**：每个会话一个持续目标，保留在系统上下文中并显示在输入区上方。设置可选择内置目标、检测到的 `pi-goal-x` 或 `pi-codex-goal` 包，或关闭。两个包不能同时运行。内置目标可以有 token 预算、shell 完成检查、提示循环、ratchet 和 autoresearch 循环。
 - **工作流**：Prewalk 模型切换、顾问审查、流规则、压缩阈值和中途检查、带焦点压缩、交接检查点、批量内容丢弃、带评论和执行模型选择的计划审查、语音听写和朗读、自定义快捷键，以及输入框 Vim 模式。
 - **会话操作和配置**：安排提示、打包、解包、脱敏、导入 Claude 或 Codex 会话、归档旧会话，以及保存独立 pi agent 目录的命名配置。
+- **Vibe 模式**：把一条提示交给 2 到 8 个并行、持久的 worker，查看输出审查结果，向任意 worker 追问，并停止运行。
+- **实时协作**：录制实时会话并回放可读步骤，或在回环地址或本地网络中分享带令牌保护的只读查看页面。
+- **多根目录工作区和仓库设置**：为一个会话添加额外根目录，把 `.pis/settings.json` 与用户设置合并，并显示每个生效值的来源。
+- **安全扫描和诊断**：扫描项目或指定范围中的常见风险模式，忽略结果，导出 JSON、SARIF 或 Markdown，并保存包含脱敏日志和配置的诊断 zip。
+- **首次启动设置清单**：在用户登录前显示打开项目和登录 pi 的步骤，并记住关闭状态。
 - **读取格式和编辑工具**：预览图片、音频、视频、PDF 文本、Office 文本、压缩包条目、SQLite 表和公共网页。bridge 增加 notebook 单元格编辑、冲突解决、AST 编辑、压缩包读取和只读 SQLite 查询工具。
 - **更改与文件**：Git 分支和状态、逐文件统一 diff、复制 patch、文件和 hunk 暂存、hunk 丢弃、逐文件还原到 HEAD 并确认、提交暂存文件或用临时索引只提交选中文件、显示文件、文件列表和只读预览。
 - **审查**：审查工作区、某次提交、某个分支以来的更改或 PR/MR 差异，审查时不改文件。问题带文件和行号，结束时给出结论。
@@ -66,7 +71,7 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 
 ## 要求
 
-- macOS（arm64 已验证；Windows/Linux 产物可构建，但运行时未完整测试）。
+- macOS、Windows 和 Linux。CI 在三个系统上运行运行时自检。
 - 构建需要 Go 1.27.3+ 和 Bun。
 - 一个已登录的提供商。PiS 优先使用兼容的已装 pi；没有时使用内置副本。要固定使用其他 pi，在设置中填写路径；该 pi 必须满足 **>= 1.6 < 2**。
   使用 `pi auth login`（也可以在应用内运行）连接提供商。
@@ -97,7 +102,7 @@ bun run build
 open "build/darwin-arm64/PiS.app"
 ```
 
-Release 构建使用 ad-hoc 签名，未 notarize。macOS 可能需要“系统设置 → 隐私与安全性 → 仍要打开”。发布产物见 [GitHub Releases](https://github.com/ModyQyW/pis/releases)。
+未设置 macOS 签名 secret 时，Release 构建使用 ad-hoc 签名，未 notarize。此时 macOS 可能需要“系统设置 → 隐私与安全性 → 仍要打开”。发布产物见 [GitHub Releases](https://github.com/ModyQyW/pis/releases)。签名和公证路径使用 `docs-dev/release.zh.md` 中记录的 `MACOS_SIGNING_*` 和 `MACOS_NOTARY_*` 仓库 secret。
 
 ## 验证
 
@@ -109,7 +114,7 @@ bun run format
 ```
 
 `bun run format` 只做格式化：对模块包运行 `go fmt`，再运行 Vite+ 的 `vp fmt`。
-`./scripts/check.sh` 运行 Go 格式、构建、vet、测试，Vite+ 格式、lint、类型检查，bridge 和前端测试，前端构建，以及中英文文档构建。`bun run check` 使用同一个门禁。`bun install` 会安装 Vite+ pre-commit hook，提交时运行 `./scripts/check.sh`。Vite+ 是项目依赖，不需要全局 `vp`。真实 pi 集成测试是可选：
+`./scripts/check.sh` 运行 Go 格式、构建、vet、测试，翻译覆盖率检查，Vite+ 格式、lint、类型检查，bridge 和前端测试，前端构建，文档链接检查，以及中英文文档构建。`bun run check` 使用同一个门禁。`bun install` 会安装 Vite+ pre-commit hook，提交时运行 `./scripts/check.sh`。Vite+ 是项目依赖，不需要全局 `vp`。真实 pi 集成测试是可选：
 
 ```sh
 PIS_INTEGRATION=1 go test ./internal/agent -run TestStartAndInspectRealPi
@@ -131,11 +136,11 @@ mygo 窗口（Go，系统 WebView）
 
 ## 已知限制
 
-- macOS arm64 已验证运行时；Windows/Linux 产物可构建，但运行时 QA 未完成。
+- macOS arm64 已验证运行时；Windows 和 Linux 有 CI 运行时自检，但完整的手动桌面 QA 仍有限。
 - PiS 不自动安装 pi。已装的兼容 pi 优先启动；内置副本作为后备。内置副本随 PiS 更新；`pi update` 不更新内置副本。外置 pi 必须是兼容版本（`>= 1.6 < 2`）。
 - RPC 支持扩展对话框、状态和 widget，但不支持 `ctx.ui.custom()` TUI 组件或自定义编辑器/主题。部分扩展会降级或提供文本回退；PiS 不伪造。
-- 自动更新使用 GitHub Releases 和 Ed25519 密钥。`0.0.1 → 0.0.2` 签名更新已验证。公开的 `0.0.4` manifest 和 `0.0.2 → 0.0.4` delta 已验证。现在不再发布 delta 文件，更新下载完整 archive。已安装应用的更新流程未运行。macOS 构建是 ad-hoc 签名，未 notarize；Gatekeeper 需要一次“仍要打开”。
-- 扩展对话框和通用工具卡片仍是自定义扩展 UI 的回退；中文模式下原生菜单保持英文。
+- 自动更新使用 GitHub Releases 和 Ed25519 密钥。`0.0.1 → 0.0.2` 签名更新已验证。公开的 `0.0.4` manifest 和 `0.0.2 → 0.0.4` delta 已验证。现在不再发布 delta 文件，更新下载完整 archive。使用 `scripts/test-installed-update.sh` 执行本地已安装更新。签名并公证的 macOS 构建需要 Apple 签名 secret；没有 secret 时构建使用 ad-hoc 签名，Gatekeeper 需要一次“仍要打开”。
+- 自定义扩展 UI 请求以明确的文本降级形式显示在对话框坞中。PiS 仍不渲染任意 `ctx.ui.custom()` 组件。
 - Markdown 中的远程图片会自动加载。模型输出或导入的会话可能发起网络请求。链接仍然只有点击后才会打开。见 [`docs-dev/decisions.zh.md`](docs-dev/decisions.zh.md) 的 ADR-019。
 - Smart 审批和计划模式是启发式规则，不是沙箱。需要真实边界时使用 OS、容器或 pi 自己的隔离。
 - PiS 不记录哪些行由代理写入。部分提交前需要手动选择 hunk。

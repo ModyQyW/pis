@@ -20,16 +20,16 @@ The research compared mygo, the pi RPC and SDK paths, and five existing pi clien
 
 The main architecture choices are RPC, one pi process per open session, app-side trust before spawn, JSONL first paint with pi as authority, delta-only streaming with a 16 ms coalescer, a bundled `pis-*` bridge, pi-owned sessions and credentials, and a small versioned settings file in a system webview. The ADRs record the full reasoning.
 
-The V1 build moved from the Go/React shell to real pi sessions, streaming Markdown, tool cards, approvals, plan mode, changes, worktrees, search, extensions, localization, and packaging. Later releases added a Pi configuration GUI, a macOS write sandbox, permission rules and grants, shipped pi, and the 0.0.30 workflow features: review, staging and commit, forge access, roles, spend tracking, named agents, local memory, and LSP/DAP tools. 0.0.31 fixed the safety and correctness findings from the 0.0.30 review. 0.0.32 added goal budgets and loops, prewalk, advisor, voice, plan review, structural editing, file preview formats, compaction control, stream rules, session operations, profiles, an extension catalog, keybindings, and Vim prompt mode. 0.0.33 fixed the correctness, safety, and data-loss findings from the 0.0.32 review.
+The V1 build moved from the Go/React shell to real pi sessions, streaming Markdown, tool cards, approvals, plan mode, changes, worktrees, search, extensions, localization, and packaging. Later releases added a Pi configuration GUI, a macOS write sandbox, permission rules and grants, shipped pi, and the 0.0.30 workflow features: review, staging and commit, forge access, roles, spend tracking, named agents, local memory, and LSP/DAP tools. 0.0.31 fixed the safety and correctness findings from the 0.0.30 review. 0.0.32 added goal budgets and loops, prewalk, advisor, voice, plan review, structural editing, file preview formats, compaction control, stream rules, session operations, profiles, an extension catalog, keybindings, and Vim prompt mode. 0.0.33 fixed the safety and correctness findings from the 0.0.32 review. 0.0.34 added Vibe mode, multi-root workspaces, security scans, diagnostics bundles, live collaboration, per-repository settings, a Linux bubblewrap sandbox, session paging and a persistent index, localized native menus, package conflict detection, a first-launch checklist, CI runtime self-checks, optional macOS signing and notarization secrets, a pinned pi release check, and translation and documentation link checks.
 
 [Features](features.md) maps the result to the current code. [Testing](testing.md) lists the verification layers and the latest release checks.
 
 ## Current state
 
-- Version 0.0.33 is the current public release.
-- macOS arm64 is the main runtime-validated platform. Windows and Linux artifacts build, but runtime QA is incomplete.
-- macOS uses an ad-hoc signature and is not notarized. The Windows installer is unsigned.
-- Updates use GitHub Releases with an Ed25519 key and full archives (no deltas).
+- Version 0.0.34 is the current public release.
+- macOS arm64 is the main manually validated platform. CI runs a runtime self-check on macOS, Windows, and Linux; full manual desktop QA on Windows and Linux is still limited.
+- Without Apple signing secrets, macOS uses an ad-hoc signature and is not notarized. With the secrets, the release workflow can sign and notarize the app. The Windows installer is unsigned.
+- Updates use GitHub Releases with an Ed25519 key and full archives (no deltas). `scripts/test-installed-update.sh` checks a local signed update.
 - The documentation site is at `https://pis.modyqyw.top`.
 - The user guide, developer guides, and CHANGELOG are bilingual.
 

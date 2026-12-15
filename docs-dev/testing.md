@@ -16,7 +16,10 @@ Narrower commands:
 bun run test
 bun run test:bridge
 bun run check:web
+bun run check:i18n
+bun run check:docs
 go test ./internal/...
+go run . --self-check
 ```
 
 ## Layers
@@ -25,7 +28,8 @@ go test ./internal/...
 |---|---|---|
 | Frontend unit | `bun run test` | Chat store, transcript, diff, review parsing, i18n, questions, todos, subagents, focus rings, session selection, keybindings, Vim |
 | bridge | `bun run test:bridge` | Approval policies, rules and grants, plan mode, paths, goals, surfaces, review, memory, agent tool, LSP, DAP, workflows, structural editing, archives, SQLite |
-| Go unit | `go test ./internal/...` | Services, settings, session operations, profiles, Git, forge, guard, permissions, sandbox, memory, agents, auth, process, file formats, package catalog |
+| Go unit | `go test ./internal/...` | Services, settings, repository settings, session operations, profiles, Git, forge, guard, permissions, sandbox, memory, agents, auth, process, file formats, package catalog, Vibe, security scans, collaboration, diagnostics, session index |
+| Runtime self-check | `go run . --self-check` | Settings, bridge, session index, security scan, collaboration, diagnostics without a window |
 | Real pi | `PIS_INTEGRATION=1 ...` | RPC start, bridge load, state, session reads |
 | Manual QA | `bun run dev` | Interface, tools, approvals, layout, and cross-platform behavior |
 
@@ -33,11 +37,13 @@ go test ./internal/...
 
 1. `gofmt` check on tracked Go files.
 2. Go build, vet, and test, excluding packages in `node_modules`.
-3. Vite+ format, lint, and type checks (`bun run check:web`).
-4. `bun run test:bridge`, which runs all test files under `internal/bridge`.
-5. Frontend Vitest.
-6. Production frontend build.
-7. User documentation build.
+3. Translation key coverage and stale-entry check (`bun run check:i18n`).
+4. Vite+ format, lint, and type checks (`bun run check:web`).
+5. `bun run test:bridge`, which runs all test files under `internal/bridge`.
+6. Frontend Vitest.
+7. Production frontend build.
+8. Markdown link and anchor check for relative and site-absolute targets (`bun run check:docs`).
+9. User documentation build.
 
 ## Frontend unit tests
 
@@ -78,28 +84,31 @@ go test ./internal/...
 
 Coverage by package:
 
-- `agent`: delta coalescing, record limits, stderr drain, spend cap per run, session reuse by file, roles, usage ledger.
+- `agent`: delta coalescing, record limits, stderr drain, spend cap per run, session reuse by file, roles, usage ledger, extra roots, repository config trust, and detected-guard policy.
 - `agents`: definition store and validation, handler token check, run settlement and process close.
-- `app`: project path normalization, recent deduplication, trust storage, preferences validation, rule and grant handling, external URL schemes, discovery retry, guard policy, session operations, schedules, and profiles.
+- `app`: project path normalization, recent deduplication, trust storage, preferences validation, rule and grant handling, external URL schemes, discovery retry, guard policy, session operations, schedules, profiles, diagnostics, repository settings trust and relative roots, declared package modes, and security API.
 - `auth`: pty input, output, UTF-8 handling, and exit.
 - `bridge`: versioned extension files and source checks.
+- `collab`: recording metadata, replay steps, token-protected viewer, and loopback or network share.
 - `files`: file ranking, symlink boundaries, FIFO rejection, media, PDF, Office, archive, SQLite, and web preview.
 - `forge`: fake `gh` and `glab` executables for detect, list, view, checks, diff, checkout, create, update, and errors.
 - `gitx`: status, rename stats, diff, revert, literal pathspecs, worktree lifecycle, staging, hunk patches, review targets, temporary-index commit.
-- `guard`: approval, plan, goal, and surface package detection.
+- `guard`: approval, plan, goal, surface, and declared-tool package detection, plus conflict disable.
 - `jsonx`: JSONC parsing and regular-file checks.
 - `mcp`: merge, override, add, enable, remove, unknown field preservation, duplicate name rejection.
 - `memory`: append, update, forget, pin, search, malformed lines, torn tail, concurrent appends.
 - `permissions`: rule parsing, limits, grants file.
-- `piconf`: reads, key redaction, atomic writes, unknown field preservation, skill discovery, corrupt-file write refusal, npm catalog search, and pi package command arguments.
+- `piconf`: reads, key redaction, atomic writes, unknown field preservation, skill discovery, corrupt-file write refusal, npm catalog search, pi package command arguments, and auth status parsing.
 - `piinfo`: version parsing, supported range, discovery order.
-- `sandbox`: profile rules and a real `/bin/sh` write inside and outside the project.
-- `sessions`: active branch, nested subagent exclusion, newest-window search, summary cache refresh, pack, unpack, redact, import, and collect.
-- `settings`: defaults, damaged file backup, migration, validation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, stream rule validation, and keybinding validation.
+- `sandbox`: macOS profile rules and a real `/bin/sh` write inside and outside the project, plus Linux bubblewrap argument construction.
+- `security`: local scan patterns, scope boundaries, saved findings, dismiss metadata, and JSON, SARIF, and Markdown export.
+- `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, pack, unpack, redact, import, and collect.
+- `settings`: defaults, damaged file backup, migration, validation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
 - `shellpath`: login shell PATH lookup.
-- `trust`: resource detection, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.
+- `trust`: resource detection, repository config trust requirement, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.
+- `vibe`: worker range, parallel prompt start, review, follow-up failure state, eviction cleanup, stop, and session cleanup.
 
-Git tests need `git` on the machine and skip when it is missing. Sandbox tests skip off macOS.
+Git tests need `git` on the machine and skip when it is missing. Sandbox tests use the host launcher and skip when it is absent.
 
 ## Real pi tests
 
@@ -141,7 +150,7 @@ Use real pi and a disposable project. Check:
 - Changes: diff, copy patch, revert, file and hunk staging, discard, commit staged or selected files, and review targets.
 - Source control: list PRs/MRs and issues, details, checks, checkout, create and edit.
 - Settings: all sections search and open; comboboxes filter; Appearance and Notifications are separate; pi, models, skills, extensions, packages, and MCP write after user action and hide stored keys.
-- Settings → Plan mode, Goal, Approvals, Sandbox, Computer control, and Browser control list sources with badges, documentation links, and disabled uninstalled rows. Sandbox asks before it turns on and a new chat runs under `sandbox-exec`.
+- Settings → Plan mode, Goal, Approvals, Sandbox, Computer control, and Browser control list sources with badges, documentation links, and disabled uninstalled rows. Detected declared-tool packages can be selected. Sandbox asks before it turns on and a new chat runs under `sandbox-exec`.
 - Settings → Prewalk, Advisor, Voice, Compaction, Stream rules, Keybindings, and Profiles save and reload. Invalid stream patterns and keybindings show an error. Vim mode works in the composer. Dictation and spoken replies work when the webview supports the Web Speech API.
 - Plan review: edit the plan, add comments, choose an implementation model, and start. Session actions: schedule a prompt, pack, redact, import, and archive old sessions. Profiles: switch the active profile and start a new session.
 - Files: preview PDF, Office, archive, SQLite, image, video, and web page. Structural tools: notebook edit, conflict resolution, AST preview and apply, archive read, SQLite query.
@@ -149,7 +158,14 @@ Use real pi and a disposable project. Check:
 - Worktrees: create, open, remove, dirty-removal confirmation.
 - Sidebar tree, search, project actions, bulk delete to Trash, and keyboard focus.
 - Composer: attachment-only send, context panel, steer while streaming.
-- Settings language follows or overrides the system; raw extension widgets ask before turning on.
+- Settings language follows or overrides the system; raw extension widgets ask before turning on; custom UI requests show the explicit text fallback; native menus follow Chinese mode.
+- Vibe team: start 2 to 8 workers, read the review, follow up with one worker, and stop the run. Confirm workers have no approval prompts.
+- Multi-root workspaces and repository settings: save `.pis/settings.json`, show effective values and sources, warn when the project is untrusted, add relative and absolute roots, and confirm an open unconfined session sees new roots while a sandboxed session keeps its start roots. Confirm repository theme, language, and send-key overrides apply to the active workspace and native menu.
+- Security scan: run a workspace and file scan, dismiss a finding, and confirm the scope, file count, and truncation state stay visible. Export JSON, SARIF, and Markdown. Diagnostics: copy the report and save the zip; confirm logs are redacted.
+- Live collaboration: record and replay a session, share on loopback, copy the token URL, open the viewer, and stop the share.
+- First-launch checklist: shows project and sign-in steps, updates after sign-in, and stays dismissed after restart.
+- Settings → Repository settings, Vibe team, Live collaboration, Security scan, Diagnostics, and the platform sandbox state show the expected values. On Linux, sandbox uses `bwrap` when installed.
+- Sidebar paging loads more chats on scroll; search survives a restart through the session index.
 - Quit guard while a session runs. Update check and Gatekeeper flow.
 
 ## Browser checks
@@ -207,6 +223,8 @@ The budgets are in ADR-013. Re-measure when you change session first paint, sess
 `.github/workflows/ci.yml` runs:
 
 - Go format, build, vet, and tests.
+- Translation key coverage including stale entries, and Markdown link and anchor checks including site-absolute targets.
+- Runtime self-check (`go run . --self-check`) on macOS, Windows, and Linux.
 - Cross-compiles six targets (linux, windows, darwin; amd64 and arm64).
 - Frontend format, lint, type checks, bridge tests, Vitest, frontend build, and docs build.
 - macOS app packages for arm64 and amd64.
@@ -215,10 +233,11 @@ The budgets are in ADR-013. Re-measure when you change session first paint, sess
 
 ## Known gaps
 
-- Windows and Linux lack full runtime QA.
+- Windows and Linux have a CI runtime self-check but lack full manual desktop QA.
 - The packaged WKWebView has no automated UI test.
-- The update install path needs manual verification.
+- `scripts/test-installed-update.sh` checks a local signed update, but an update from the previous public release still needs a machine with that release.
 - Component-level DOM tests are not set up.
+- PiS shows custom extension UI as a text fallback; it does not render arbitrary `ctx.ui.custom()` components.
 
 Record a gap and its check scope in the pull request and the release checklist.
 

@@ -7,7 +7,8 @@
 - Go 1.27.3 or newer.
 - Bun 1.4.5.
 - A working pi for real session tests. `./scripts/fetch-pi.sh` downloads the bundled pi for the host platform.
-- macOS is the main development and runtime validation platform.
+- macOS is the main development and manual validation platform. CI runs a runtime self-check on macOS, Windows, and Linux.
+- Linux sandbox tests need `bwrap` (bubblewrap). macOS sandbox tests need `sandbox-exec`.
 
 ```sh
 git clone https://github.com/ModyQyW/pis.git
@@ -49,6 +50,8 @@ The browser preview writes to no real file, so a `code-inspector` jump needs the
 | `bun run format` | `go fmt` and Vite+ formatting |
 | `bun run check` | Full check gate |
 | `bun run check:web` | Vite+ formatting, lint, and type checks |
+| `bun run check:i18n` | Chinese translation key coverage check |
+| `bun run check:docs` | Local Markdown link and anchor check |
 | `bun run test` | Frontend Vitest |
 | `bun run test:bridge` | bridge Bun tests |
 | `bun run build` | Build the local app |
@@ -59,16 +62,21 @@ The browser preview writes to no real file, so a `code-inspector` jump needs the
 | `bun run docs:dev` | Start the user documentation site |
 | `bun run docs:build` | Build the user documentation site |
 | `bun run docs:preview` | Preview the user documentation site |
+| `go run . --self-check` | Runtime self-check without a window |
+| `scripts/check-pi-version.sh --strict` | Release check of the pinned pi version |
+| `scripts/test-installed-update.sh` | Local signed update install check |
 
 The full gate `scripts/check.sh` runs:
 
 1. Go format check on Git-tracked Go files.
 2. Go build, vet, and test, excluding Go packages in `node_modules`.
-3. Vite+ format, lint, and type checks.
-4. bridge Bun tests.
-5. Frontend Vitest.
-6. Production frontend build.
-7. User documentation build in English and Chinese.
+3. Translation key coverage check (`bun run check:i18n`).
+4. Vite+ format, lint, and type checks.
+5. bridge Bun tests.
+6. Frontend Vitest.
+7. Production frontend build.
+8. Local documentation link and anchor check (`bun run check:docs`).
+9. User documentation build in English and Chinese.
 
 Before a commit:
 
@@ -137,7 +145,9 @@ To add a user setting:
 
 Define the default when the field is missing. When a boolean cannot tell "unset" from `false`, use a schema version migration.
 
-The current schema version is `settings.Version` (7). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
+The current schema version is `settings.Version` (9). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
+
+Repository overrides live in `internal/settings/repo.go` and use `.pis/settings.json` in a workspace. `ResolveSettings` reports each field source. Cosmetic fields always merge. Security fields need project trust. Add a new overridable field in both `RepoConfig` and `ResolveSettings`, then update `RepositorySettings` and its tests.
 
 ## Change the bridge
 

@@ -6,7 +6,7 @@ This page records the capability gaps against omp and the improvements PiS needs
 
 ## Scope and method
 
-Comparison date: 2026-12-15 (PiS 0.0.33). Requirements R-01 to R-09 and R-11 to R-22 are implemented and listed below. R-10 is not planned. Sources:
+Comparison date: 2026-12-15 (PiS 0.0.34). Requirements R-01 to R-09 and R-11 to R-28 are implemented and listed below. R-10 is not planned. Sources:
 
 - omp documentation: <https://omp.sh/docs> and its full text at <https://omp.sh/llms-full.txt>.
 - pi documentation: <https://docs.pi.dev/latest>.
@@ -33,7 +33,7 @@ Priority is not a schedule.
 
 ## Completed requirements
 
-No P0 or P1 requirement is open. This table records how R-01 to R-09 and R-11 to R-22 are implemented.
+No P0, P1, or P2 requirement is open. This table records how R-01 to R-09 and R-11 to R-28 are implemented.
 
 | ID | Requirement | Implementation and limits |
 |---|---|---|
@@ -58,36 +58,31 @@ No P0 or P1 requirement is open. This table records how R-01 to R-09 and R-11 to
 | R-20 | Session operations | Schedule prompts, archive old sessions, keep named profiles, pack, unpack, redact, and import Claude or Codex sessions. Profiles keep separate pi agent folders. `internal/sessions/ops.go`, `internal/app/session_ops.go` |
 | R-21 | Extension ecosystem | Browse the npm registry for packages and skills, install or remove packages through pi, and update all packages. Pi configuration still lists loaded resources. `internal/piconf/catalog.go`, `internal/piconf/packages.go` |
 | R-22 | Keybindings | Remap app shortcuts in Settings and use Vim normal and insert modes in the prompt. Overrides need a primary modifier. `frontend/src/lib/keybindings.ts`, `frontend/src/lib/vim.ts` |
+| R-23 | Vibe mode | One prompt starts 2 to 8 parallel persistent pi workers, then a reviewer session compares their outputs. Follow up with one worker or stop the run. Worker sessions run with approvals off. `internal/vibe`, `internal/app/vibe_api.go`, `frontend/src/components/VibeDialog.tsx` |
+| R-24 | Multi-root workspace | Extra roots are saved in `.pis/settings.json`, passed to a live session through a roots file, and allowed in approvals and the sandbox. Changes apply on the next tool call. `internal/agent`, `internal/bridge/bridge.ts`, `internal/sandbox`, `frontend/src/components/WorkspaceRootsDialog.tsx` |
+| R-25 | Security scans | A local pattern scan checks common secret, unsafe sink, and shell patterns. It stores findings, lets the user dismiss them, and exports JSON, SARIF, or Markdown. It is not a dependency or binary audit. `internal/security`, `internal/app/security_api.go`, `frontend/src/components/SecurityDialog.tsx` |
+| R-26 | Diagnostics | Settings saves one zip with versions, paths, redacted logs, settings, diagnostics JSON, and live pi stderr tails. `internal/app/diagnostics.go`, `frontend/src/components/SettingsDialog.tsx` |
+| R-27 | Live collaboration | A session recording stores events and replays readable steps. A token-protected read-only viewer streams events on loopback or the local network. It is not a remote hosted service. `internal/collab`, `internal/app/collab_api.go`, `frontend/src/components/CollabDialog.tsx` |
+| R-28 | Per-repository settings | `.pis/settings.json` overrides theme, palette, language, send key, sandbox, permission policy and rules, and extra roots. Settings shows the effective value and source. `internal/settings/repo.go`, `internal/app/repo.go`, `frontend/src/components/RepositorySettings.tsx` |
 
-## P1 requirements
+## P1 and P2 requirements
 
-No P1 requirement is open.
+No P1 or P2 requirement is open.
 
-## P2 requirements
+## Completed improvements
 
-| ID | Feature and description | Reference | Layer | PiS today |
-|---|---|---|---|---|
-| R-23 | **Vibe mode.** Run a team of parallel persistent workers from one prompt, then review their output. | `omp.sh/docs/vibe` | PiS | Nothing. |
-| R-24 | **Multi-root workspace.** Add a second workspace root to one session. | `omp.sh/docs/files` | PiS | One folder per session. |
-| R-25 | **Security scans.** Scan a scope for vulnerabilities, track findings, and export them. | `omp.sh/docs/security` | service | Nothing. |
-| R-26 | **Diagnostics.** Collect one bundle with versions, logs, and configuration for a bug report. | `omp.sh/docs/troubleshooting` | PiS | Settings → Diagnostics copies the app version, platform, data and settings paths, and pi path and version. No log bundle. `internal/app/service.go` |
-| R-27 | **Live collaboration.** Share a live session, stream it, record it, and replay it. | `omp.sh/docs/collab` | PiS | Nothing. |
-| R-28 | **Per-repository settings.** Merge a repository config with user settings and show which value wins. | `omp.sh/docs/settings` | PiS | Global app settings only. `internal/settings/settings.go` |
-
-## Improvements to existing features
-
-| ID | Priority | Problem | Requirement | Evidence |
-|---|---|---|---|---|
-| O-01 | P0 | Windows and Linux builds have no runtime QA. macOS is ad-hoc signed and not notarized. | Runtime QA on both platforms. A signed and notarized macOS build. | `README.md` known limits |
-| O-02 | P1 | The installed-app update path was never run. Only full archives are published. | Test one installed update from the current release to the next. | `README.md` known limits |
-| O-03 | P1 | Extension custom UI falls back to text. Native menu labels stay English in Chinese mode. | Map custom UI to the dock or show an explicit fallback. Localize the menus. | `README.md` known limits |
-| O-04 | P1 | Guard detection matches fixed package names. Two goal packages only warn. | Detect declared tools, not names. Offer to disable one conflicting package. | `internal/guard` |
-| O-05 | P1 | The sandbox is macOS-only and uses the deprecated `sandbox-exec`. The UI states the macOS limit. | Add a Linux boundary, or keep the stated limit and replace `sandbox-exec` before Apple removes it. | `internal/sandbox`, `frontend/src/components/SettingsDialog.tsx` |
-| O-06 | P1 | A project lists up to 80 sessions. Search reads the newest 2 MB per session (32 MB total). No cleanup exists. | Add collection, paging, and an index. | `frontend/src/app/App.tsx`, `internal/sessions` |
-| O-07 | P2 | The bundled pi is a fallback pinned by `scripts/fetch-pi.sh`, and it updates only with PiS. | Check the pinned version at each release, or download a managed copy to user data. | `internal/piinfo`, `scripts/fetch-pi.sh` |
-| O-09 | P2 | A missing translation falls back to English without a signal. | Add a key coverage check to the gate. | `frontend/src/lib/i18n.ts` |
-| O-10 | P2 | Three doc sets exist in two languages. The gate builds the user docs but checks no links. | Add a link and anchor check to the gate. | `scripts/check.sh` |
-| O-11 | P2 | A new user must sign in once before the first session. | Add a sign-in checklist on first launch. | `internal/app`, `frontend/src` |
+| ID | Requirement | Implementation and limits |
+|---|---|---|
+| O-01 | Windows and Linux runtime checks, macOS signing | CI runs `go run . --self-check` on macOS, Windows, and Linux. The release workflow imports a signing certificate and notarization credentials when secrets exist; otherwise it builds an ad-hoc signed app. Full manual desktop QA on Windows and Linux is still limited. `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `selfcheck.go` |
+| O-02 | Installed update test | `scripts/test-installed-update.sh` builds an update from signed local builds and runs the install path. A real update between two public releases still needs a machine with the previous release installed. `scripts/test-installed-update.sh`, `selfcheck.go` |
+| O-03 | Custom extension UI and menu language | A `custom` UI request opens in the dialog dock with an explicit text fallback. Native menus follow the app language. `frontend/src/store/chat.ts`, `frontend/src/components/DialogDock.tsx`, `main.go` |
+| O-04 | Guard detection and conflicts | Guard, goal, and plan detection reads declared tools when package files exist. Settings lists shared tool conflicts and can mark one package inactive without uninstalling it. `internal/guard/declared.go`, `internal/guard/goal.go`, `internal/guard/plan.go`, `frontend/src/components/SettingsDialog.tsx` |
+| O-05 | Linux sandbox | Linux uses bubblewrap (`bwrap`) with a read-only root and writable bind mounts. macOS keeps the seatbelt profile. Both include extra roots. macOS still depends on `sandbox-exec`. `internal/sandbox/sandbox.go` |
+| O-06 | Session paging and index | The sidebar loads pages of 80 sessions and loads more on scroll. A persistent index caches summaries and search text until a session file changes. `internal/sessions/index.go`, `internal/app/sessions.go`, `frontend/src/components/Sidebar.tsx` |
+| O-07 | Pinned pi check | `scripts/check-pi-version.sh --strict` runs in `scripts/release.sh` before a release. `scripts/check-pi-version.sh`, `scripts/release.sh` |
+| O-09 | Translation coverage | `bun run check:i18n` reports missing or extra Chinese keys and runs in the full gate. `scripts/check-i18n.mjs`, `frontend/src/lib/i18n.ts` |
+| O-10 | Documentation links | `bun run check:docs` checks local Markdown links and anchors and runs in the full gate. `scripts/check-docs-links.mjs` |
+| O-11 | First-launch checklist | The empty state shows project open and pi sign-in steps. It uses `pi auth check` and stores dismissal in settings. `internal/piconf/auth_status.go`, `frontend/src/components/OnboardingChecklist.tsx` |
 
 ## Non-goals
 

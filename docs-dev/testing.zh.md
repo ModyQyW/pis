@@ -16,7 +16,10 @@ bun run check
 bun run test
 bun run test:bridge
 bun run check:web
+bun run check:i18n
+bun run check:docs
 go test ./internal/...
+go run . --self-check
 ```
 
 ## 测试分层
@@ -25,7 +28,8 @@ go test ./internal/...
 |---|---|---|
 | 前端单元 | `bun run test` | 对话状态、转录、差异、审查解析、i18n、问题、待办、子代理、焦点环、会话选择、快捷键、Vim |
 | bridge | `bun run test:bridge` | 审批策略、规则和授权、计划模式、路径、目标、界面控制、审查、记忆、代理工具、LSP、DAP、工作流、结构化编辑、压缩包、SQLite |
-| Go 单元 | `go test ./internal/...` | 服务、设置、会话操作、配置、Git、代码托管、guard、权限、沙箱、记忆、代理、登录、进程、文件格式、包目录 |
+| Go 单元 | `go test ./internal/...` | 服务、设置、仓库设置、会话操作、配置、Git、代码托管、guard、权限、沙箱、记忆、代理、登录、进程、文件格式、包目录、Vibe、安全扫描、协作、诊断、会话索引 |
+| 运行时自检 | `go run . --self-check` | 不打开窗口检查设置、bridge、会话索引、安全扫描、协作和诊断 |
 | 真实 pi | `PIS_INTEGRATION=1 ...` | RPC 启动、bridge 加载、状态、会话读取 |
 | 手工 QA | `bun run dev` | 界面、工具、审批、布局和跨平台行为 |
 
@@ -33,11 +37,13 @@ go test ./internal/...
 
 1. 检查已跟踪 Go 文件的 `gofmt`。
 2. Go 构建、vet 和测试，排除 `node_modules` 中的包。
-3. Vite+ 格式、lint 和类型检查（`bun run check:web`）。
-4. `bun run test:bridge`，运行 `internal/bridge` 下的全部测试文件。
-5. 前端 Vitest。
-6. 生产前端构建。
-7. 用户文档构建。
+3. 翻译键覆盖率和过期条目检查（`bun run check:i18n`）。
+4. Vite+ 格式、lint 和类型检查（`bun run check:web`）。
+5. `bun run test:bridge`，运行 `internal/bridge` 下的全部测试文件。
+6. 前端 Vitest。
+7. 生产前端构建。
+8. 相对和站点绝对 Markdown 链接及锚点检查（`bun run check:docs`）。
+9. 用户文档构建。
 
 ## 前端单元测试
 
@@ -78,28 +84,31 @@ go test ./internal/...
 
 按包覆盖：
 
-- `agent`：增量合并、记录限制、stderr 排空、每次运行的费用上限、按文件复用会话、角色、用量账本。
+- `agent`：增量合并、记录限制、stderr 排空、每次运行的费用上限、按文件复用会话、角色、用量账本、额外根目录、仓库配置信任和已检测 guard 策略。
 - `agents`：定义存储和校验、处理器 token 检查、运行结算和进程关闭。
-- `app`：项目路径规范化、最近项目去重、信任存储、偏好校验、规则和授权处理、外部 URL 协议、查找重试、guard 策略、会话操作、计划和配置。
+- `app`：项目路径规范化、最近项目去重、信任存储、偏好校验、规则和授权处理、外部 URL 协议、查找重试、guard 策略、会话操作、计划、配置、诊断、仓库设置信任和相对根目录、声明包模式以及安全 API。
 - `auth`：pty 输入、输出、UTF-8 处理和退出。
 - `bridge`：带版本的扩展文件和源码检查。
+- `collab`：录制元数据、回放步骤、带令牌页面和回环或网络分享。
 - `files`：文件排序、符号链接边界、FIFO 拒绝，以及媒体、PDF、Office、压缩包、SQLite 和网页预览。
 - `forge`：模拟 `gh` 和 `glab`，覆盖检测、列表、详情、检查、差异、检出、创建、更新和错误。
 - `gitx`：状态、重命名统计、差异、还原、字面路径、工作树生命周期、暂存、hunk 补丁、审查目标、临时索引提交。
-- `guard`：审批、计划、目标和界面控制包检测。
+- `guard`：审批、计划、目标和界面控制包检测，以及声明工具检测和冲突禁用。
 - `jsonx`：JSONC 解析和普通文件检查。
 - `mcp`：合并、覆盖、添加、启用、删除、保留未知字段、拒绝重名。
 - `memory`：添加、更新、忘记、置顶、搜索、格式错误行、残缺尾行、并发添加。
 - `permissions`：规则解析、限制、授权文件。
-- `piconf`：读取、密钥隐藏、原子写入、保留未知字段、技能发现、拒绝写入损坏文件、npm 目录搜索和 pi 包命令参数。
+- `piconf`：读取、密钥隐藏、原子写入、保留未知字段、技能发现、拒绝写入损坏文件、npm 目录搜索、pi 包命令参数和登录状态解析。
 - `piinfo`：版本解析、支持范围、查找顺序。
-- `sandbox`：配置规则，以及在项目内外用真实 `/bin/sh` 写入。
-- `sessions`：活动分支、排除嵌套子代理、最新窗口搜索、摘要缓存刷新、打包、解包、脱敏、导入、收集。
-- `settings`：默认值、损坏文件备份、迁移、校验、角色、预设、费用、schema 版本 7 清理信任决定、版本 8 工作流设置、流规则校验和快捷键校验。
+- `sandbox`：macOS 配置规则，在项目内外用真实 `/bin/sh` 写入，以及 Linux bubblewrap 参数构造。
+- `security`：本地扫描模式、范围边界、保存结果、忽略元数据，以及 JSON、SARIF 与 Markdown 导出。
+- `sessions`：活动分支、排除嵌套子代理、最新窗口搜索、读取预算、分页、持久索引、摘要缓存刷新、打包、解包、脱敏、导入和收集。
+- `settings`：默认值、损坏文件备份、迁移、校验、角色、预设、费用、schema 版本 7 清理信任决定、版本 8 工作流设置、版本 9 首次启动标记、流规则校验、快捷键校验，以及阻止未信任安全字段的仓库配置合并。
 - `shellpath`：登录 shell PATH 查找。
-- `trust`：资源检测、祖先 `.agents/skills`、排除用户全局技能、pi 信任记录、资源集合变化后重新询问。
+- `trust`：资源检测、仓库配置信任要求、祖先 `.agents/skills`、排除用户全局技能、pi 信任记录、资源集合变化后重新询问。
+- `vibe`：worker 范围、并行提示启动、审查、追问失败状态、淘汰清理、停止和会话清理。
 
-Git 测试需要本机有 `git`，缺失时跳过。沙箱测试在非 macOS 系统跳过。
+Git 测试需要本机有 `git`，缺失时跳过。沙箱测试使用系统启动器，缺少时跳过。
 
 ## 真实 pi 测试
 
@@ -141,7 +150,7 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 - 更改：差异、复制补丁、还原、文件和 hunk 暂存、丢弃、提交暂存或选中文件，以及审查目标。
 - 源代码管理：列出 PR/MR 和议题、详情、检查、检出、创建和编辑。
 - 设置：所有分区可搜索和打开；组合框可过滤；外观和通知分区分开；pi、模型、技能、扩展、包和 MCP 在用户操作后写入，不显示已存密钥。
-- 设置 → 计划模式、目标、审批、沙箱、电脑控制和浏览器控制列出各来源，带有徽标、文档链接和禁用的未安装行。沙箱开启前询问，新对话在 `sandbox-exec` 下运行。
+- 设置 → 计划模式、目标、审批、沙箱、电脑控制和浏览器控制列出各来源，带有徽标、文档链接和禁用的未安装行。检测到的声明工具包可以选择。沙箱开启前询问，新对话在 `sandbox-exec` 下运行。
 - 设置 → Prewalk、顾问、语音、压缩、流规则、快捷键和配置可以保存并重新读取。无效的流规则模式和快捷键会显示错误。Vim 模式在输入框中生效。webview 支持 Web Speech API 时，听写和朗读回复可用。
 - 计划审查：编辑计划、添加评论、选择执行模型并开始。会话操作：安排提示、打包、脱敏、导入和归档旧会话。配置：切换活动配置并新建会话。
 - 文件：预览 PDF、Office、压缩包、SQLite、图片、视频和网页。结构化工具：编辑 notebook、解决冲突、AST 预览和应用、读取压缩包、查询 SQLite。
@@ -149,7 +158,14 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 - 工作树：创建、打开、删除、脏工作树删除确认。
 - 侧边栏树、搜索、项目操作、批量删除到废纸篓和键盘焦点。
 - 输入框：只有附件的发送、上下文面板、流式期间引导。
-- 设置语言跟随或覆盖系统；原生扩展控件开启前询问。
+- 设置语言跟随或覆盖系统；原生扩展控件开启前询问；自定义 UI 请求明确显示文本降级；原生菜单跟随中文模式。
+- Vibe 团队：启动 2 到 8 个 worker，读取审查结果，向一个 worker 追问并停止运行。确认 worker 没有审批提示。
+- 多根目录工作区和仓库设置：保存 `.pis/settings.json`，显示生效值和来源，项目未信任时显示警告，添加相对和绝对根目录，并确认打开的未沙箱会话看到新根目录，而沙箱会话保持启动时的根目录。确认仓库主题、语言和发送键覆盖应用到当前工作区和原生菜单。
+- 安全扫描：运行工作区扫描和文件扫描，忽略一条结果，并确认范围、文件数和截断状态仍然显示。导出 JSON、SARIF 和 Markdown。诊断：复制报告并保存 zip；确认日志已脱敏。
+- 实时协作：录制和回放会话，在回环地址分享，复制令牌 URL，打开页面并停止分享。
+- 首次启动清单：显示项目和登录步骤，登录后更新，重启后保持关闭。
+- 设置 → 仓库设置、Vibe 团队、实时协作、安全扫描、诊断和平台沙箱状态显示预期值。Linux 安装 `bwrap` 时沙箱使用它。
+- 侧边栏分页在滚动时加载更多对话；搜索通过会话索引在重启后仍可用。
 - 会话运行时退出确认。更新检查和 Gatekeeper 流程。
 
 ## 浏览器检查
@@ -207,6 +223,8 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 `.github/workflows/ci.yml` 运行：
 
 - Go 格式、构建、vet 和测试。
+- 翻译键覆盖率（包括过期条目）以及 Markdown 链接和锚点检查（包括站点绝对目标）。
+- macOS、Windows 和 Linux 上的运行时自检（`go run . --self-check`）。
 - 交叉编译六个目标（linux、windows、darwin；amd64 和 arm64）。
 - 前端格式、lint、类型检查、bridge 测试、Vitest、前端构建和文档构建。
 - macOS 的 arm64 和 amd64 应用包。
@@ -215,10 +233,11 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 
 ## 已知缺口
 
-- Windows 和 Linux 缺少完整运行 QA。
+- Windows 和 Linux 有 CI 运行时自检，但缺少完整手动桌面 QA。
 - 打包的 WKWebView 没有自动 UI 测试。
-- 更新安装路径需要手工验证。
+- `scripts/test-installed-update.sh` 检查本地已签名更新，但从上一个公开版本更新仍需要装有该版本的机器。
 - 没有组件级 DOM 测试。
+- PiS 以文本降级显示自定义扩展 UI；不渲染任意 `ctx.ui.custom()` 组件。
 
 在 PR 和发布检查清单中记录缺口及其检查范围。
 

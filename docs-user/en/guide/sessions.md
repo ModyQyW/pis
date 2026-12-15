@@ -172,6 +172,15 @@ Settings → Profiles keeps separate pi agent folders. Each profile has its own 
 
 Select a profile to make it active. New sessions use the active profile. An open session keeps the profile it started with. A new pi process uses the active profile after you switch it.
 
+## Record and share a session
+
+Open Live collaboration… from the command palette while a session is active.
+
+- Record session saves the session event stream. Stop recording, then select Replay to read the saved entries.
+- Share live session opens a token-protected read-only viewer on loopback. Turn on Share on local network to let other devices on the same network open it. Stop sharing closes the viewer.
+
+The link contains the access token. Give it only to people who may read the session.
+
 ## Multiple sessions
 
 PiS can open multiple sessions. Each session has its own pi process.

@@ -33,7 +33,7 @@ Use `arm64` for Apple Silicon, and `amd64` for Intel.
 2. Drag `PiS.app` to the Applications folder.
 3. Open `PiS.app`.
 
-The macOS build uses an ad-hoc signature. It is not notarized. Gatekeeper can block the first launch.
+The default macOS build uses an ad-hoc signature. It is not notarized. Gatekeeper can block the first launch. Builds with repository signing secrets are signed and notarized.
 
 If macOS says it cannot check the app:
 
@@ -84,6 +84,8 @@ PiS opens on an empty page.
 ![PiS empty page](/images/empty.png)
 
 The empty page shows the current project and recent sessions. Open a project first.
+
+The setup checklist has two steps: open a project and sign in to pi once. Select the close button to dismiss it. PiS remembers the dismissal.
 
 ### 1. Open a project
 
