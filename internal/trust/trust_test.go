@@ -17,13 +17,45 @@ func TestInspectResourcesAndAppDecision(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".pi", "extensions", "x.ts"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	info := Inspect(dir, t.TempDir(), map[string]settings.TrustDecision{dir: settings.TrustTrusted})
+	base := Inspect(dir, t.TempDir(), nil, nil)
+	fingerprints := map[string]string{dir: Fingerprint(base.Resources)}
+	info := Inspect(dir, t.TempDir(), map[string]settings.TrustDecision{dir: settings.TrustTrusted}, fingerprints)
 	if !info.RequiresTrust || info.Source != "app" || !info.Effective {
 		t.Fatalf("unexpected: %+v", info)
 	}
-	info = Inspect(dir, t.TempDir(), map[string]settings.TrustDecision{dir: settings.TrustUntrusted})
+	info = Inspect(dir, t.TempDir(), map[string]settings.TrustDecision{dir: settings.TrustUntrusted}, fingerprints)
 	if info.Effective || info.Decision != "untrusted" {
 		t.Fatalf("unexpected: %+v", info)
+	}
+}
+
+func TestInspectRepromptsWhenResourcesChange(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".pi", "SYSTEM.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	agent := t.TempDir()
+	decisions := map[string]settings.TrustDecision{dir: settings.TrustTrusted}
+	fingerprints := map[string]string{dir: Fingerprint(Inspect(dir, agent, nil, nil).Resources)}
+	if info := Inspect(dir, agent, decisions, fingerprints); !info.Effective {
+		t.Fatalf("matching set must stay trusted: %+v", info)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".pi", "extensions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".pi", "extensions", "x.ts"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info := Inspect(dir, agent, decisions, fingerprints)
+	if info.Effective || info.Decision != "undecided" || !info.Changed {
+		t.Fatalf("changed set must ask again: %+v", info)
+	}
+	fingerprints[dir] = Fingerprint(info.Resources)
+	if info := Inspect(dir, agent, decisions, fingerprints); !info.Effective || info.Changed {
+		t.Fatalf("new decision must be effective: %+v", info)
 	}
 }
 
@@ -42,7 +74,7 @@ func TestInspectHonorsPiAncestor(t *testing.T) {
 	if err := os.WriteFile(trustFile, []byte(`{"`+project+`":true}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	info := Inspect(sub, agent, nil)
+	info := Inspect(sub, agent, nil, nil)
 	if info.Source != "pi" || !info.Effective {
 		t.Fatalf("unexpected: %+v", info)
 	}
@@ -59,7 +91,7 @@ func TestInspectRequiresTrustForAncestorSkills(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	info := Inspect(sub, t.TempDir(), nil)
+	info := Inspect(sub, t.TempDir(), nil, nil)
 	if !info.RequiresTrust {
 		t.Fatalf("ancestor skills must require trust: %+v", info)
 	}
@@ -80,7 +112,7 @@ func TestInspectIgnoresUserSkillsAtHome(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, ".agents", "skills", "example"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	info := Inspect(home, t.TempDir(), nil)
+	info := Inspect(home, t.TempDir(), nil, nil)
 	if info.RequiresTrust {
 		t.Fatalf("the user's own skills are global: %+v", info)
 	}

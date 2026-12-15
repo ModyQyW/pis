@@ -349,6 +349,8 @@ const zh: Record<string, string> = {
   "Resources found": "发现的资源",
   "The decision is stored by PiS, not written to pi's trust store. Existing sessions keep their current trust until restarted.":
     "决定由 PiS 保存，不会写入 pi 的信任存储。现有会话在重启前保持当前信任状态。",
+  "The project's resources changed since you trusted it. Check the list and trust the project again.":
+    "你信任项目后，项目的资源有变化。请检查列表并重新信任项目。",
   "Don't trust": "不信任",
   "Trust project": "信任项目",
   "Rename session": "重命名会话",

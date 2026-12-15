@@ -14,7 +14,7 @@ import (
 )
 
 // Version is the current settings schema version.
-const Version = 6
+const Version = 7
 
 // Theme is the application appearance.
 type Theme string
@@ -150,8 +150,11 @@ type Settings struct {
 	LastWorkspace string                   `json:"lastWorkspace,omitempty"`
 	Recents       []Recent                 `json:"recents"`
 	Trust         map[string]TrustDecision `json:"trust"`
-	Permissions   Permissions              `json:"permissions"`
-	PiPath        string                   `json:"piPath,omitempty"`
+	// TrustResources records the fingerprint of the trust-requiring resources
+	// at each trusted decision. A new set of resources needs a new decision.
+	TrustResources map[string]string `json:"trustResources,omitempty"`
+	Permissions    Permissions       `json:"permissions"`
+	PiPath         string            `json:"piPath,omitempty"`
 	// PiBundled forces the pi copy that ships with the app. An explicit
 	// PiPath still wins. A false value uses a compatible installed pi first.
 	// An older file without the field keeps the automatic order.
@@ -216,6 +219,7 @@ func Defaults() Settings {
 		Palette:                 PaletteAmber,
 		Recents:                 []Recent{},
 		Trust:                   map[string]TrustDecision{},
+		TrustResources:          map[string]string{},
 		Permissions:             Permissions{Policy: PolicySmart},
 		ShowWidgets:             false,
 		Notifications:           true,
@@ -288,6 +292,12 @@ func merge(def, cfg Settings) Settings {
 			cfg.ResumeAfterUpdate = def.ResumeAfterUpdate
 			cfg.BlockUpdateWhileRunning = def.BlockUpdateWhileRunning
 		}
+		// Version 7 records the resource set for each trusted project. Earlier
+		// files have no set to compare, so PiS asks again.
+		if cfg.Version < 7 {
+			cfg.Trust = map[string]TrustDecision{}
+			cfg.TrustResources = nil
+		}
 		cfg.Version = Version
 	}
 	if cfg.Theme != ThemeLight && cfg.Theme != ThemeDark {
@@ -316,6 +326,9 @@ func merge(def, cfg Settings) Settings {
 	}
 	if cfg.Trust == nil {
 		cfg.Trust = map[string]TrustDecision{}
+	}
+	if cfg.TrustResources == nil {
+		cfg.TrustResources = map[string]string{}
 	}
 	cfg.Roles = CleanRoles(cfg.Roles)
 	cfg.Presets = CleanPresets(cfg.Presets)
@@ -442,6 +455,10 @@ func (s *Store) Snapshot() Settings {
 	cfg.Trust = make(map[string]TrustDecision, len(s.cfg.Trust))
 	for k, v := range s.cfg.Trust {
 		cfg.Trust[k] = v
+	}
+	cfg.TrustResources = make(map[string]string, len(s.cfg.TrustResources))
+	for k, v := range s.cfg.TrustResources {
+		cfg.TrustResources[k] = v
 	}
 	cfg.Roles = make(map[string]Role, len(s.cfg.Roles))
 	for id, role := range s.cfg.Roles {

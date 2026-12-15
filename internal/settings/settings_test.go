@@ -174,12 +174,29 @@ func TestPiBundledRoundTrip(t *testing.T) {
 func TestSnapshotCopiesMapsAndSlices(t *testing.T) {
 	store := &Store{cfg: Defaults()}
 	store.cfg.Trust["/x"] = TrustTrusted
+	store.cfg.TrustResources["/x"] = "fp"
 	store.cfg.Recents = append(store.cfg.Recents, Recent{Path: "/x", Name: "x"})
 	snap := store.Snapshot()
 	snap.Trust["/x"] = TrustUntrusted
+	snap.TrustResources["/x"] = "changed"
 	snap.Recents[0].Name = "changed"
-	if store.cfg.Trust["/x"] != TrustTrusted || store.cfg.Recents[0].Name != "x" {
+	if store.cfg.Trust["/x"] != TrustTrusted || store.cfg.TrustResources["/x"] != "fp" || store.cfg.Recents[0].Name != "x" {
 		t.Fatal("Snapshot leaked mutable state")
+	}
+}
+
+func TestVersion7ClearsTrustDecisions(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":6,"trust":{"/x":"trusted"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.Version != Version || len(cfg.Trust) != 0 {
+		t.Fatalf("version = %d, trust = %v; earlier decisions have no resource set", cfg.Version, cfg.Trust)
 	}
 }
 

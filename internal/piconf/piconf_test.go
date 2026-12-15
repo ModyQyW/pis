@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pis/internal/settings"
+	"pis/internal/trust"
 )
 
 func setupAgent(t *testing.T) string {
@@ -650,6 +651,7 @@ func TestProjectDefaultsAreReportedSeparately(t *testing.T) {
 	}
 	if err := store.Update(func(c *settings.Settings) error {
 		c.Trust[ws] = settings.TrustTrusted
+		c.TrustResources[ws] = trust.Fingerprint(trust.Inspect(ws, agent, nil, nil).Resources)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

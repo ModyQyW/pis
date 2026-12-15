@@ -152,10 +152,13 @@ func (s *Service) Inspect(workspace string) (Snapshot, error) {
 		if err == nil {
 			ws = abs
 			var decisions map[string]settings.TrustDecision
+			var fingerprints map[string]string
 			if s.store != nil {
-				decisions = s.store.Snapshot().Trust
+				snap := s.store.Snapshot()
+				decisions = snap.Trust
+				fingerprints = snap.TrustResources
 			}
-			trusted = trust.Inspect(ws, agentDir, decisions).Effective
+			trusted = trust.Inspect(ws, agentDir, decisions, fingerprints).Effective
 			p, err := readObject(filepath.Join(ws, ".pi", "settings.json"))
 			if err != nil {
 				snap.Warnings = append(snap.Warnings, fmt.Sprintf(".pi/settings.json: %v", err))

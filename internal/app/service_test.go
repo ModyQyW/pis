@@ -69,6 +69,54 @@ func TestSetTrustStoresCanonicalPath(t *testing.T) {
 	}
 }
 
+func TestTrustNeedsNewDecisionWhenResourcesChange(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".pi", "SYSTEM.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	info, err := svc.SetTrust(dir, "trusted")
+	if err != nil || !info.Effective {
+		t.Fatalf("trust failed: %+v, %v", info, err)
+	}
+	canonical := canonicalPath(dir)
+	if store.Snapshot().TrustResources[canonical] == "" {
+		t.Fatal("trusted decision has no resource fingerprint")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".pi", "extensions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".pi", "extensions", "x.ts"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err = svc.WorkspaceTrust(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Effective || info.Decision != "undecided" || !info.Changed {
+		t.Fatalf("changed resources must ask again: %+v", info)
+	}
+	if workspaceTrusted(store.Snapshot(), canonical) {
+		t.Fatal("changed resources must not count as trusted")
+	}
+	if info, err = svc.SetTrust(dir, "trusted"); err != nil || !info.Effective || info.Changed {
+		t.Fatalf("new decision failed: %+v, %v", info, err)
+	}
+	if _, err = svc.SetTrust(dir, "untrusted"); err != nil {
+		t.Fatal(err)
+	}
+	if store.Snapshot().TrustResources[canonical] != "" {
+		t.Fatal("untrusted decision kept a resource fingerprint")
+	}
+}
+
 func TestRemoveRecentForgetsWorkspace(t *testing.T) {
 	root := t.TempDir()
 	keep := filepath.Join(root, "keep")

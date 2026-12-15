@@ -152,7 +152,8 @@ func (s *Service) Bootstrap() Bootstrap {
 	cfg := s.store.Snapshot()
 	cfg.LastWorkspace = canonicalPath(cfg.LastWorkspace)
 	s.startPiDiscovery()
-	computer, browser := guard.Surfaces(sessions.AgentDir(), cfg.LastWorkspace, cfg.Trust[cfg.LastWorkspace] == settings.TrustTrusted)
+	trusted := workspaceTrusted(cfg, cfg.LastWorkspace)
+	computer, browser := guard.Surfaces(sessions.AgentDir(), cfg.LastWorkspace, trusted)
 	return Bootstrap{
 		AppName:    mygo.App.Name(),
 		AppVersion: mygo.App.Version(),
@@ -174,7 +175,7 @@ func (s *Service) Bootstrap() Bootstrap {
 // planStatus resolves the plan implementation. Pis is the default; an
 // installed package wins only after the user selects it in settings.
 func (s *Service) planStatus(cfg settings.Settings) PlanStatus {
-	installed := guard.PlanPackages(sessions.AgentDir(), cfg.LastWorkspace, cfg.Trust[cfg.LastWorkspace] == settings.TrustTrusted)
+	installed := guard.PlanPackages(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace))
 	mode := cfg.PlanMode
 	if mode == "" || mode == guard.PlanModePis {
 		mode = guard.PlanModePis
@@ -199,7 +200,7 @@ func (s *Service) planStatus(cfg settings.Settings) PlanStatus {
 // hides the Goal button; an installed package wins only after the user
 // selects it, and a package that disappears falls back to Pis.
 func (s *Service) goalStatus(cfg settings.Settings) GoalStatus {
-	installed := guard.GoalPackages(sessions.AgentDir(), cfg.LastWorkspace, cfg.Trust[cfg.LastWorkspace] == settings.TrustTrusted)
+	installed := guard.GoalPackages(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace))
 	mode := cfg.GoalMode
 	if mode == "" {
 		mode = guard.GoalModePis

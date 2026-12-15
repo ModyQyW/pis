@@ -248,6 +248,7 @@ export interface Info {
   decision: string;
   source: string;
   effective: boolean;
+  changed?: boolean;
   defaultTrust?: string;
 }
 
@@ -568,6 +569,7 @@ export interface Settings {
   lastWorkspace?: string;
   recents: Recent[];
   trust: Record<string, TrustDecision>;
+  trustResources?: Record<string, string>;
   permissions: Permissions;
   piPath?: string;
   piBundled?: boolean;
@@ -886,7 +888,7 @@ export const Agent = {
   clone: bind<[string], SessionInfo>("Agent.Clone", (id: string) => [id]),
   /** Close stops one session. */
   close: bind<[string], void>("Agent.Close", (id: string) => [id]),
-  /** CloseByFile stops the live process for a session file, if any. */
+  /** CloseByFile stops every live process for a session file. */
   closeByFile: bind<[string], void>("Agent.CloseByFile", (path: string) => [path]),
   /** Compact compacts the context manually. */
   compact: bind<[string], unknown>("Agent.Compact", (id: string) => [id]),

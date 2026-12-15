@@ -14,7 +14,17 @@ func (s *Service) WorkspaceTrust(workspace string) (trust.Info, error) {
 	if err != nil {
 		return trust.Info{}, err
 	}
-	return trust.Inspect(abs, sessions.AgentDir(), s.store.Snapshot().Trust), nil
+	snap := s.store.Snapshot()
+	return trust.Inspect(abs, sessions.AgentDir(), snap.Trust, snap.TrustResources), nil
+}
+
+// workspaceTrusted reports whether the stored trust decision covers the
+// current resources in workspace.
+func workspaceTrusted(cfg settings.Settings, workspace string) bool {
+	if workspace == "" {
+		return false
+	}
+	return trust.Inspect(workspace, sessions.AgentDir(), cfg.Trust, cfg.TrustResources).Effective
 }
 
 // SetTrust persists the app's trust decision for one workspace. Pi's own
@@ -35,15 +45,26 @@ func (s *Service) SetTrust(workspace, decision string) (trust.Info, error) {
 	default:
 		return trust.Info{}, errors.New("trust decision must be trusted, untrusted, or undecided")
 	}
+	fingerprint := trust.Fingerprint(trust.Inspect(abs, sessions.AgentDir(), nil, nil).Resources)
 	if err := s.store.Update(func(c *settings.Settings) error {
-		if d == settings.TrustUnknown {
+		if c.TrustResources == nil {
+			c.TrustResources = map[string]string{}
+		}
+		switch d {
+		case settings.TrustUnknown:
 			delete(c.Trust, abs)
-		} else {
+			delete(c.TrustResources, abs)
+		case settings.TrustUntrusted:
 			c.Trust[abs] = d
+			delete(c.TrustResources, abs)
+		default:
+			c.Trust[abs] = d
+			c.TrustResources[abs] = fingerprint
 		}
 		return nil
 	}); err != nil {
 		return trust.Info{}, err
 	}
-	return trust.Inspect(abs, sessions.AgentDir(), s.store.Snapshot().Trust), nil
+	snap := s.store.Snapshot()
+	return trust.Inspect(abs, sessions.AgentDir(), snap.Trust, snap.TrustResources), nil
 }

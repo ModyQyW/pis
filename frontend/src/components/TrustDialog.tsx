@@ -55,6 +55,14 @@ export function TrustDialog({
             </ul>
           </div>
 
+          {info?.changed ? (
+            <p className="mt-3 text-label leading-5 text-warning">
+              {t(
+                "The project's resources changed since you trusted it. Check the list and trust the project again.",
+              )}
+            </p>
+          ) : null}
+
           <p className="mt-3 text-micro leading-4 text-faint">
             {t(
               "The decision is stored by PiS, not written to pi's trust store. Existing sessions keep their current trust until restarted.",

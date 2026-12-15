@@ -3,6 +3,8 @@
 package trust
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -20,7 +22,10 @@ type Info struct {
 	Decision      string   `json:"decision"` // trusted | untrusted | undecided
 	Source        string   `json:"source"`   // app | pi | none
 	Effective     bool     `json:"effective"`
-	DefaultTrust  string   `json:"defaultTrust,omitempty"`
+	// Changed reports that the trusted decision no longer matches the
+	// resources in the folder, so the user must decide again.
+	Changed      bool   `json:"changed,omitempty"`
+	DefaultTrust string `json:"defaultTrust,omitempty"`
 }
 
 var resourcePaths = []string{
@@ -37,8 +42,20 @@ var resourcePaths = []string{
 	".agents/skills",
 }
 
-// Inspect computes the effective trust for workspace.
-func Inspect(workspace, agentDir string, app map[string]settings.TrustDecision) Info {
+// Fingerprint identifies a resource set. A trusted decision stays valid only
+// while the fingerprint matches the resources that are present.
+func Fingerprint(resources []string) string {
+	sum := sha256.New()
+	for _, resource := range resources {
+		sum.Write([]byte(resource))
+		sum.Write([]byte{0})
+	}
+	return hex.EncodeToString(sum.Sum(nil))
+}
+
+// Inspect computes the effective trust for workspace. fingerprints maps a
+// trusted workspace to its resource fingerprint at the time of the decision.
+func Inspect(workspace, agentDir string, app map[string]settings.TrustDecision, fingerprints map[string]string) Info {
 	abs, err := filepath.Abs(workspace)
 	if err != nil {
 		abs = workspace
@@ -54,7 +71,14 @@ func Inspect(workspace, agentDir string, app map[string]settings.TrustDecision) 
 	if d, ok := app[abs]; ok && d != settings.TrustUnknown {
 		info.Decision = string(d)
 		info.Source = "app"
-		info.Effective = d == settings.TrustTrusted
+		if d == settings.TrustTrusted {
+			if stored := fingerprints[abs]; stored == "" || stored != Fingerprint(info.Resources) {
+				info.Decision = "undecided"
+				info.Changed = true
+				return info
+			}
+			info.Effective = true
+		}
 		return info
 	}
 	// pi's nearest-ancestor decision is read-only input.
