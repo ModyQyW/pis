@@ -17,6 +17,20 @@ export interface AddRequest {
   local: boolean;
 }
 
+export interface AdvisorSettings {
+  enabled: boolean;
+  role?: string;
+  watch?: string;
+  reviewMode?: string;
+  reviewInterval?: number;
+}
+
+/** ArchiveEntry is one member listed from an archive preview. */
+export interface ArchiveEntry {
+  name: string;
+  size: number;
+}
+
 /** Info identifies a running login terminal. */
 export interface AuthInfo {
   id: string;
@@ -58,6 +72,16 @@ export interface Bootstrap {
   locale: string;
 }
 
+/** CatalogItem is one pi package that can be installed from the app. */
+export interface CatalogItem {
+  name: string;
+  version: string;
+  description?: string;
+  source: string;
+  homepage?: string;
+  repository?: string;
+}
+
 /** Check is one CI check on a pull or merge request. */
 export interface Check {
   name: string;
@@ -79,6 +103,11 @@ export interface CommitRequest {
 export interface CommitResult {
   hash: string;
   summary: string;
+}
+
+export interface CompactionSettings {
+  thresholdTokens?: number;
+  midTurn?: boolean;
 }
 
 export interface ContextBreakdown {
@@ -175,13 +204,19 @@ export interface File {
   binary: boolean;
 }
 
-/** FileView is a read-only text preview. */
+/** FileView is a read-only preview of a workspace file. */
 export interface FileView {
   path: string;
   text: string;
   size: number;
   truncated: boolean;
   binary: boolean;
+  kind?: string;
+  mime?: string;
+  dataUrl?: string;
+  entries?: ArchiveEntry[];
+  /** Notice is a machine-readable message that replaces Text in the UI. */
+  notice?: string;
 }
 
 export interface GoalPackage {
@@ -400,11 +435,28 @@ export interface Preferences {
   spendCap?: number;
   /** MemoryEnabled turns the local memory store on or off. */
   memoryEnabled?: boolean;
+  /** Prewalk, Advisor, Voice, and Compaction replace the whole section. */
+  prewalk?: PrewalkSettings;
+  advisor?: AdvisorSettings;
+  voice?: VoiceSettings;
+  /** Compaction sets the token threshold and mid-turn checks. */
+  compaction?: CompactionSettings;
+  /** StreamRules replaces the whole rule list when non-nil. */
+  streamRules?: StreamRule[];
+  /** Keybindings replaces the whole map when non-nil. */
+  keybindings?: Record<string, string>;
+  /** VimMode enables Vim keys in the prompt editor. */
+  vimMode?: boolean;
 }
 
 export interface Preset {
   name: string;
   model: ModelChoice;
+}
+
+export interface PrewalkSettings {
+  enabled: boolean;
+  into?: string;
 }
 
 /** PromptRequest sends a message. */
@@ -512,6 +564,15 @@ export interface Run {
   depth: number;
 }
 
+/** Schedule is one prompt that PiS sends when its session is open at due time. */
+export interface Schedule {
+  id: string;
+  sessionFile: string;
+  workspace: string;
+  message: string;
+  dueAt: string;
+}
+
 export interface SearchHit {
   path: string;
   id: string;
@@ -591,6 +652,14 @@ export interface Settings {
   presets?: Preset[];
   spendCap?: number;
   memory: MemorySettings;
+  prewalk: PrewalkSettings;
+  advisor: AdvisorSettings;
+  voice: VoiceSettings;
+  compaction: CompactionSettings;
+  streamRules?: StreamRule[];
+  keybindings?: Record<string, string>;
+  vimMode?: boolean;
+  profile?: string;
 }
 
 /** Snapshot is the configuration shown in the page. */
@@ -666,6 +735,14 @@ export interface Status {
   ahead: number;
   behind: number;
   upstream?: string;
+}
+
+export interface StreamRule {
+  name?: string;
+  pattern: string;
+  scope?: string;
+  action?: string;
+  message: string;
 }
 
 export interface Summary {
@@ -752,6 +829,13 @@ export interface UsageToday {
   runs: number;
 }
 
+export interface VoiceSettings {
+  enabled: boolean;
+  dictationKey?: string;
+  speakReplies?: boolean;
+  voice?: string;
+}
+
 /** Workspace is a project the user can chat in. */
 export interface Workspace {
   path: string;
@@ -821,6 +905,8 @@ export const Desktop = {
   openExternal: bind<[string], void>("Desktop.OpenExternal", (raw: string) => [raw]),
   /** OpenProject validates and records a workspace. */
   openProject: bind<[string], Workspace>("Desktop.OpenProject", (path: string) => [path]),
+  /** Profiles lists the selectable profile names, default first. */
+  profiles: bind<[], string[]>("Desktop.Profiles", () => []),
   /**
    * RemoveRecent forgets a workspace without deleting any files. It works after
    * the project folder is gone, so a stale entry can always be cleared.
@@ -849,6 +935,11 @@ export const Desktop = {
   setPiPath: bind<[string], PiStatus>("Desktop.SetPiPath", (path: string) => [path]),
   /** SetPreferences applies non-nil preference fields. */
   setPreferences: bind<[Preferences], void>("Desktop.SetPreferences", (p: Preferences) => [p]),
+  /**
+   * SetProfile switches the active profile and persists the choice. Existing
+   * sessions keep the agent directory they started with.
+   */
+  setProfile: bind<[string], void>("Desktop.SetProfile", (name: string) => [name]),
   /** SetTheme persists the appearance choice. */
   setTheme: bind<[string], void>("Desktop.SetTheme", (theme: string) => [theme]),
   /**
@@ -892,6 +983,8 @@ export const Agent = {
   closeByFile: bind<[string], void>("Agent.CloseByFile", (path: string) => [path]),
   /** Compact compacts the context manually. */
   compact: bind<[string], unknown>("Agent.Compact", (id: string) => [id]),
+  /** CompactWithFocus compacts the session and directs the summary with focus text. */
+  compactWithFocus: bind<[string, string], unknown>("Agent.CompactWithFocus", (id: string, focus: string) => [id, focus]),
   /** Executable returns the configured binary, or resolves pi from PATH. */
   executable: bind<[], string>("Agent.Executable", () => []),
   /** ExportHtml asks a live session's pi to export HTML next to the session. */
@@ -966,7 +1059,6 @@ export const Agent = {
   setUsagePath: bind<[string], void>("Agent.SetUsagePath", (path: string) => [path]),
   /** Shutdown closes every session. */
   shutdown: bind<[], void>("Agent.Shutdown", () => []),
-  /** Start opens a pi session and waits until its state is readable. */
   start: bind<[StartRequest], SessionInfo>("Agent.Start", (req: StartRequest) => [req]),
   /** TodayUsage sums the ledger entries recorded since local midnight. */
   todayUsage: bind<[], UsageToday>("Agent.TodayUsage", () => []),
@@ -974,31 +1066,67 @@ export const Agent = {
 
 /**
  * SessionsService exposes pi's session files for display and management.
- * It never writes session content; deletion goes through the system trash.
+ * Explicit user actions can write session copies, archives, or imports;
+ * deletion goes through the system trash.
  */
 export const Sessions = {
+  /**
+   * AddSchedule stores a prompt for a session at a future time. The prompt runs
+   * after the session is open; a closed session waits until it opens again.
+   */
+  addSchedule: bind<[string, string, string, string], Schedule>("Sessions.AddSchedule", (sessionFile: string, workspace: string, message: string, dueAt: string) => [sessionFile, workspace, message, dueAt]),
+  /** CancelSchedule removes a saved schedule. */
+  cancelSchedule: bind<[string], void>("Sessions.CancelSchedule", (id: string) => [id]),
+  /** Collect moves old sessions for a known workspace into the archive folder. */
+  collect: bind<[string, number], string[]>("Sessions.Collect", (workspace: string, olderDays: number) => [workspace, olderDays]),
   /** Delete closes a live process for the file, then moves it to the trash. */
   delete: bind<[string], void>("Sessions.Delete", (path: string) => [path]),
   /** ExportHtml asks pi to export a session, returning the output path. */
   exportHtml: bind<[string], string>("Sessions.ExportHtml", (path: string) => [path]),
+  /**
+   * Import converts a session from another agent into pi's format. The source
+   * always comes from a file dialog.
+   */
+  import: bind<[string], string>("Sessions.Import", (cwd: string) => [cwd]),
   /** List returns recent sessions for a workspace. */
   list: bind<[string, number], Summary[]>("Sessions.List", (workspace: string, limit: number) => [workspace, limit]),
+  /** Pack writes a session file to a tar.gz archive chosen in a save dialog. */
+  pack: bind<[string], string>("Sessions.Pack", (path: string) => [path]),
   /** Read returns the fast display transcript for a session file. */
   read: bind<[string], Transcript>("Sessions.Read", (path: string) => [path]),
   /** ReadAt returns the active branch ending at a specific leaf. */
   readAt: bind<[string, string], Transcript>("Sessions.ReadAt", (path: string, leafID: string) => [path, leafID]),
+  /**
+   * Redact writes a copy of a session with secrets and email addresses masked.
+   * The destination always comes from a save dialog.
+   */
+  redact: bind<[string], string>("Sessions.Redact", (path: string) => [path]),
   /** Reveal shows a session file in the file manager. */
   reveal: bind<[string], void>("Sessions.Reveal", (path: string) => [path]),
+  /** Schedules returns saved schedules sorted by due time. */
+  schedules: bind<[], Schedule[]>("Sessions.Schedules", () => []),
   /** Search returns session text matches for the command palette. */
   search: bind<[string, string, number], SearchHit[]>("Sessions.Search", (workspace: string, query: string, limit: number) => [workspace, query, limit]),
   /** Summary returns one session's sidebar metadata. */
   summary: bind<[string], Summary>("Sessions.Summary", (path: string) => [path]),
+  /**
+   * Unpack installs a packed session into the session directory for cwd. The
+   * archive always comes from a file dialog.
+   */
+  unpack: bind<[string], string>("Sessions.Unpack", (cwd: string) => [cwd]),
 } as const;
 
 /** Service caches workspace file lists briefly; search is local and cheap. */
 export const Files = {
+  /** FetchURL fetches a web page and extracts its visible text. */
+  fetchURL: bind<[string], FileView>("Files.FetchURL", (raw: string) => [raw]),
   /** List returns up to limit workspace-relative files. */
   list: bind<[string, number], Hit[]>("Files.List", (workspace: string, limit: number) => [workspace, limit]),
+  /**
+   * Preview returns a read-only view suited to the file type. For archives,
+   * "archive.zip!member" reads one member as text.
+   */
+  preview: bind<[string, string, number], FileView>("Files.Preview", (workspace: string, rel: string, maxBytes: number) => [workspace, rel, maxBytes]),
   /** Read returns a UTF-8 preview, refusing paths outside the workspace. */
   read: bind<[string, string, number], FileView>("Files.Read", (workspace: string, rel: string, maxBytes: number) => [workspace, rel, maxBytes]),
   /** Search returns workspace-relative paths matching query, best first. */
@@ -1182,11 +1310,21 @@ export const PiConfig = {
   /** AddPath adds a skill or extension path to pi's user settings. */
   addPath: bind<[string, string], void>("PiConfig.AddPath", (kind: string, path: string) => [kind, path]),
   /**
+   * Catalog searches the npm registry for pi packages. The install action adds
+   * the returned source to pi's package list.
+   */
+  catalog: bind<[string], CatalogItem[]>("PiConfig.Catalog", (query: string) => [query]),
+  /**
    * Inspect reads pi's user configuration and the workspace's project
    * configuration. Before project trust, project-configured paths are listed
    * without reading them; Active reports whether pi would load a resource.
    */
   inspect: bind<[string], Snapshot>("PiConfig.Inspect", (workspace: string) => [workspace]),
+  /**
+   * InstallPackage installs a pi package and its dependencies through pi, which
+   * fetches the files and updates settings.json.
+   */
+  installPackage: bind<[string], void>("PiConfig.InstallPackage", (source: string) => [source]),
   /**
    * Models lists the models pi can use. It runs the same pi that discovery
    * selects, so the list includes built-in, configured, and signed-in providers.
@@ -1205,6 +1343,10 @@ export const PiConfig = {
    * so pi falls back to its automatic choice.
    */
   setDefaults: bind<[string, string, string], void>("PiConfig.SetDefaults", (provider: string, model: string, thinking: string) => [provider, model, thinking]),
+  /** UninstallPackage removes a package and its installed files through pi. */
+  uninstallPackage: bind<[string], void>("PiConfig.UninstallPackage", (source: string) => [source]),
+  /** UpdatePackages updates every installed pi package through pi. */
+  updatePackages: bind<[], void>("PiConfig.UpdatePackages", () => []),
 } as const;
 
 /** Manager owns at most one login terminal at a time. */

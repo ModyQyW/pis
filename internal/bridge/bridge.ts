@@ -18,13 +18,14 @@ import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { disposeDap, registerDapTools } from "./dap";
 import { disposeLsp, registerLspTools } from "./lsp";
+import { registerExtraTools } from "./tools_extra";
+import { Workflows } from "./workflows";
 
 const POLICY = (process.env.PIS_GUARD || "off") as "off" | "smart" | "ask" | "allow";
 const WORKSPACE = process.env.PIS_WORKSPACE || process.cwd();
 const RULES_TEXT = process.env.PIS_RULES || "";
 const GRANTS_FILE = process.env.PIS_GRANTS_FILE || "";
 const PLAN_STATUS = "pis:plan";
-const GOAL_STATUS = "pis:goal";
 const GUARD_STATUS = "pis:guard";
 const REVIEW_STATUS = "pis:review";
 const COMPLETE_TOOL = "plan_mode_complete";
@@ -65,6 +66,11 @@ const PLAN_TOOLS = new Set([
   "write",
   "edit",
   "multi_edit",
+  "pis_conflicts",
+  "pis_notebook",
+  "pis_ast_edit",
+  "pis_archive",
+  "pis_sqlite",
 ]);
 
 // Review mode is stricter than plan mode: the plan file is not writable and
@@ -83,6 +89,11 @@ const REVIEW_TOOLS = new Set([
   "pis_lsp_references",
   "pis_lsp_diagnostics",
   "pis_memory_search",
+  "pis_conflicts",
+  "pis_notebook",
+  "pis_ast_edit",
+  "pis_archive",
+  "pis_sqlite",
 ]);
 
 const PLAN_INSTRUCTIONS = `Plan mode is active.
@@ -105,14 +116,13 @@ const REVIEW_INSTRUCTIONS = `Review mode is active.
 
 Verdicts: approve means no blocking bug; comment means a fix is optional; request_changes means the change has a bug or a missing test that must be fixed.`;
 
-const GOAL_INSTRUCTIONS = `A standing goal is set for this session.
-
-- Keep the objective in mind and keep the work pointed at it across turns.
-- The user still drives each turn; do not treat the goal as permission to run unattended.
-- When the work meets the goal, say so and stop.
-
-Goal: {GOAL}`;
-const GOAL_MAX_CHARS = 4_000;
+function isMutatingExtra(name: string, input: Record<string, unknown>): boolean {
+  const action = typeof input.action === "string" ? input.action : "list";
+  if (name === "pis_conflicts") return action === "resolve";
+  if (name === "pis_notebook") return action === "edit" || action === "insert";
+  if (name === "pis_ast_edit") return input.apply === true;
+  return false;
+}
 
 /** The subset of pi's command/session context the goal command needs. */
 type UiContext = {
@@ -879,9 +889,15 @@ export default function (pi: ExtensionAPI) {
   // mode, or turning review off would drop them.
   registerLspTools(pi, WORKSPACE);
   registerDapTools(pi, WORKSPACE);
+  registerExtraTools(pi, WORKSPACE);
+  const workflows = new Workflows(pi, {
+    workspace: WORKSPACE,
+    planFile: PLAN_FILE,
+    planDir: dirname(PLAN_FILE),
+  });
+  workflows.registerCommands();
   let plan = false;
   let review = false;
-  let goal = "";
   let savedTools: string[] | null = null;
   const grants = new Set<string>();
 
@@ -1008,17 +1024,6 @@ export default function (pi: ExtensionAPI) {
   };
 
   const planInstructions = () => PLAN_INSTRUCTIONS.replace("{PLAN_FILE}", PLAN_FILE);
-
-  // record is false when the value comes from an existing entry: writing it
-  // again would add a duplicate entry on every resume.
-  const setGoal = (objective: string, ctx: UiContext, record = true) => {
-    goal = objective.trim().slice(0, GOAL_MAX_CHARS);
-    ctx.ui.setStatus(GOAL_STATUS, goal || undefined);
-    if (record) pi.appendEntry("pis-goal", { goal });
-    if (record && goal) ctx.ui.notify("Goal set.", "info");
-  };
-
-  const goalInstructions = () => GOAL_INSTRUCTIONS.replace("{GOAL}", goal);
 
   const setPlan = (on: boolean, ctx: UiContext, record = true) => {
     if (on === plan) {
@@ -1499,21 +1504,11 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("pis-goal", {
-    description: "Set or clear the session goal (used by PiS)",
+    description: "Set or inspect the session goal (used by PiS)",
     handler: async (args: string, ctx: unknown) => {
       const context = ctx as UiContext & { waitForIdle?: () => Promise<void> };
       await context.waitForIdle?.();
-      const text = args.trim();
-      if (!text || text === "status") {
-        context.ui.notify(goal ? `Goal: ${goal}` : "No goal is set.", "info");
-        return;
-      }
-      if (text === "clear") {
-        setGoal("", context);
-        context.ui.notify("Goal cleared.", "info");
-        return;
-      }
-      setGoal(text.startsWith("set ") ? text.slice(4) : text, context);
+      workflows.goalCommand(args, context);
     },
   });
 
@@ -1529,21 +1524,18 @@ export default function (pi: ExtensionAPI) {
       .reverse()
       .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-plan");
     if (last?.data?.plan) setPlan(true, ctx, false);
-    const lastGoal = [...entries]
-      .reverse()
-      .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-goal");
-    if (lastGoal?.data?.goal) setGoal(lastGoal.data.goal, ctx, false);
     const lastReview = [...entries]
       .reverse()
       .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-review");
     if (lastReview?.data?.review) setReview(true, ctx, false);
+    workflows.restore(entries, ctx);
   });
 
-  pi.on("before_agent_start", (event: any) => {
+  pi.on("before_agent_start", (event: any, ctx: any) => {
     const sections: Record<string, string> = {};
     if (plan) sections["pis-plan"] = planInstructions();
     if (review) sections["pis-review"] = REVIEW_INSTRUCTIONS;
-    if (goal) sections["pis-goal"] = goalInstructions();
+    Object.assign(sections, workflows.beforeAgentStart(event, ctx));
     if (MEMORY_ENABLED) {
       const memories = memoryPrompt();
       if (memories)
@@ -1564,10 +1556,48 @@ export default function (pi: ExtensionAPI) {
     };
   });
 
+  pi.on("agent_start", () => {
+    workflows.onAgentStart();
+  });
+
+  pi.on("message_update", (event: any, ctx: any) => {
+    workflows.onMessageUpdate(event, ctx);
+  });
+
+  pi.on("message_end", (event: any, ctx: any) => {
+    workflows.onMessageEnd(event, ctx);
+  });
+
+  pi.on("turn_end", async (_event: any, ctx: any) => {
+    await workflows.onTurnEnd(ctx);
+  });
+
+  pi.on("tool_execution_end", async (event: any, ctx: any) => {
+    await workflows.onToolExecutionEnd(event, ctx);
+  });
+
+  pi.on("agent_settled", async (event: any, ctx: any) => {
+    await workflows.onAgentSettled(event, ctx);
+  });
+
+  pi.on("context", (event: any) => workflows.onContext(event));
+
+  pi.on("session_compact", (event: any, ctx: any) => {
+    workflows.onSessionCompact(event, ctx);
+  });
+
   pi.on("tool_call", async (event: any, ctx: any) => {
     const name = String(event.toolName ?? "");
     const input = (event.input ?? {}) as Record<string, unknown>;
+    const workflowBlock = await workflows.onToolCall(name, input, ctx);
+    if (workflowBlock) return workflowBlock;
     if (review) {
+      if (isMutatingExtra(name, input)) {
+        return {
+          block: true,
+          reason: `Review mode: ${name} changes files or state. Review only, or turn review mode off.`,
+        };
+      }
       if (name === REVIEW_TOOL) return;
       if (name === "bash" || name === "powershell") {
         const command = typeof input.command === "string" ? input.command : "";
@@ -1606,6 +1636,12 @@ export default function (pi: ExtensionAPI) {
       }
     }
     if (plan) {
+      if (isMutatingExtra(name, input)) {
+        return {
+          block: true,
+          reason: `Plan mode: ${name} changes files or state. Plan only, or turn plan mode off.`,
+        };
+      }
       if (name === "bash" || name === "powershell") {
         const command = typeof input.command === "string" ? input.command : "";
         const risk = name === "powershell" ? planPowerShellRisk(command) : planShellRisk(command);
@@ -1670,6 +1706,20 @@ export default function (pi: ExtensionAPI) {
       reason = bashRisk(toolCommand(name, input));
     } else if (name === "edit" || name === "write" || name === "multi_edit") {
       reason = pathRisk(toolPath(input), "write");
+    } else if (name === "pis_ast_edit") {
+      const mode = input.apply === true ? "write" : "read";
+      const paths = Array.isArray(input.paths)
+        ? input.paths.filter((p): p is string => typeof p === "string")
+        : [toolPath(input)];
+      for (const p of paths) {
+        const risk = pathRisk(p || ".", mode);
+        if (risk) {
+          reason = risk;
+          break;
+        }
+      }
+    } else if (["pis_conflicts", "pis_notebook", "pis_archive", "pis_sqlite"].includes(name)) {
+      reason = pathRisk(toolPath(input), isMutatingExtra(name, input) ? "write" : "read");
     } else if (name === "read" || name === "ls") {
       reason = pathRisk(toolPath(input), "read");
     } else if (name === "grep" || name === "find" || name === "glob") {

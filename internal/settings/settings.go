@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
 // Version is the current settings schema version.
-const Version = 7
+const Version = 8
 
 // Theme is the application appearance.
 type Theme string
@@ -126,6 +127,210 @@ type MemorySettings struct {
 	Enabled bool `json:"enabled"`
 }
 
+// PrewalkSettings configures the model handoff after a planning turn.
+type PrewalkSettings struct {
+	Enabled bool `json:"enabled"`
+	// Into is a role id or provider/model[:thinking]. Empty means "smol".
+	Into string `json:"into,omitempty"`
+}
+
+// AdvisorSettings configures the second model that reviews a live run.
+type AdvisorSettings struct {
+	Enabled        bool   `json:"enabled"`
+	Role           string `json:"role,omitempty"`
+	Watch          string `json:"watch,omitempty"`
+	ReviewMode     string `json:"reviewMode,omitempty"`
+	ReviewInterval int    `json:"reviewInterval,omitempty"`
+}
+
+// VoiceSettings configures dictation and spoken replies.
+type VoiceSettings struct {
+	Enabled      bool   `json:"enabled"`
+	DictationKey string `json:"dictationKey,omitempty"`
+	SpeakReplies bool   `json:"speakReplies,omitempty"`
+	Voice        string `json:"voice,omitempty"`
+}
+
+// CompactionSettings configures automatic compaction checks.
+type CompactionSettings struct {
+	ThresholdTokens int  `json:"thresholdTokens,omitempty"`
+	MidTurn         bool `json:"midTurn,omitempty"`
+}
+
+// StreamRule stops model output or a tool call that matches a pattern.
+type StreamRule struct {
+	Name    string `json:"name,omitempty"`
+	Pattern string `json:"pattern"`
+	// Scope is "text", "tool", or "tool:<name>". Empty means "text".
+	Scope  string `json:"scope,omitempty"`
+	Action string `json:"action,omitempty"`
+	// Message is the correction the model receives.
+	Message string `json:"message"`
+}
+
+// ValidateStreamRules checks patterns and actions before they reach the bridge.
+func ValidateStreamRules(rules []StreamRule) error {
+	if len(rules) > 50 {
+		return errors.New("too many stream rules")
+	}
+	for i, rule := range rules {
+		if len(rule.Pattern) > 512 {
+			return fmt.Errorf("stream rule %d pattern is too long", i+1)
+		}
+		pattern := strings.TrimSpace(rule.Pattern)
+		if _, err := regexp.Compile(pattern); err != nil {
+			return fmt.Errorf("stream rule %d pattern: %w", i+1, err)
+		}
+		if !jsCompatiblePattern(pattern) {
+			return fmt.Errorf("stream rule %d pattern uses syntax that JavaScript does not support", i+1)
+		}
+		if strings.TrimSpace(rule.Message) == "" {
+			return fmt.Errorf("stream rule %d has no message", i+1)
+		}
+		if len(rule.Message) > 2000 {
+			return fmt.Errorf("stream rule %d message is too long", i+1)
+		}
+		if len(rule.Name) > 80 {
+			return fmt.Errorf("stream rule %d name is too long", i+1)
+		}
+		scope := strings.TrimSpace(rule.Scope)
+		if scope != "" && scope != "text" && scope != "tool" && !strings.HasPrefix(scope, "tool:") {
+			return fmt.Errorf("stream rule %d has unknown scope %q", i+1, rule.Scope)
+		}
+		if strings.HasPrefix(scope, "tool:") && len(strings.TrimPrefix(scope, "tool:")) == 0 {
+			return fmt.Errorf("stream rule %d tool scope needs a tool name", i+1)
+		}
+		action := strings.TrimSpace(rule.Action)
+		if action != "" && action != "block" && action != "remind" {
+			return fmt.Errorf("stream rule %d has unknown action %q", i+1, rule.Action)
+		}
+	}
+	return nil
+}
+
+// jsCompatiblePattern rejects Go regexp syntax that the bridge cannot compile
+// with JavaScript RegExp. The bridge supports one leading (?i) flag.
+func jsCompatiblePattern(pattern string) bool {
+	check := pattern
+	if strings.HasPrefix(check, "(?i)") {
+		check = check[4:]
+	}
+	// Go accepts \A and \z, but JavaScript uses ^ and $. Named groups in Go
+	// use (?P<name>), while JavaScript uses (?<name>).
+	escaped := false
+	inClass := false
+	for i := 0; i < len(check); i++ {
+		c := check[i]
+		if escaped {
+			escaped = false
+			if c == 'A' || c == 'Z' || c == 'z' {
+				return false
+			}
+			continue
+		}
+		if c == '\\' {
+			escaped = true
+			continue
+		}
+		if c == '[' {
+			inClass = true
+			continue
+		}
+		if c == ']' && inClass {
+			inClass = false
+			continue
+		}
+		if inClass || c != '(' || i+2 >= len(check) || check[i+1] != '?' {
+			continue
+		}
+		// Reject Go-only (?P<name>) and inline flags other than a leading (?i).
+		if check[i+2] == 'P' && i+3 < len(check) && check[i+3] == '<' {
+			return false
+		}
+		if strings.ContainsRune("imsxU-", rune(check[i+2])) {
+			return false
+		}
+	}
+	return true
+}
+
+// CleanStreamRules trims fields and fills the default name, scope, and action.
+func CleanStreamRules(rules []StreamRule) []StreamRule {
+	out := make([]StreamRule, 0, len(rules))
+	for i, rule := range rules {
+		rule.Name = strings.TrimSpace(rule.Name)
+		if rule.Name == "" {
+			rule.Name = fmt.Sprintf("rule %d", i+1)
+		}
+		rule.Pattern = strings.TrimSpace(rule.Pattern)
+		rule.Scope = strings.TrimSpace(rule.Scope)
+		if rule.Scope == "" {
+			rule.Scope = "text"
+		}
+		rule.Action = strings.TrimSpace(rule.Action)
+		if rule.Action == "" {
+			rule.Action = "block"
+		}
+		rule.Message = strings.TrimSpace(rule.Message)
+		out = append(out, rule)
+	}
+	return out
+}
+
+var keybindingName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,31}$`)
+
+// ValidateKeybindings rejects oversized or malformed shortcut overrides.
+// Every override needs a primary modifier so it cannot intercept typing.
+func ValidateKeybindings(bindings map[string]string) error {
+	if len(bindings) > 50 {
+		return errors.New("too many keybindings")
+	}
+	for action, combo := range bindings {
+		if !keybindingName.MatchString(action) {
+			return fmt.Errorf("invalid keybinding action %q", action)
+		}
+		if combo == "" {
+			continue
+		}
+		if len(combo) > 60 || strings.ContainsAny(combo, "\r\n") {
+			return fmt.Errorf("invalid keybinding for %s", action)
+		}
+		parts := strings.Split(combo, "+")
+		if len(parts) < 2 {
+			return fmt.Errorf("invalid keybinding for %s", action)
+		}
+		hasModifier := false
+		key := ""
+		for _, part := range parts {
+			p := strings.ToLower(strings.TrimSpace(part))
+			if p == "" {
+				return fmt.Errorf("invalid keybinding for %s", action)
+			}
+			switch p {
+			case "mod", "meta", "cmd", "command", "ctrl", "control", "alt", "option":
+				hasModifier = true
+			case "shift":
+			default:
+				if key != "" {
+					return fmt.Errorf("invalid keybinding for %s", action)
+				}
+				key = p
+			}
+		}
+		if !hasModifier || key == "" {
+			return fmt.Errorf("invalid keybinding for %s: add a modifier key", action)
+		}
+	}
+	return nil
+}
+
+var profileName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+// ValidProfileName reports whether a named profile is safe for a folder name.
+func ValidProfileName(name string) bool {
+	return name == "" || profileName.MatchString(name)
+}
+
 // Recent is a project the user opened before.
 type Recent struct {
 	Path       string    `json:"path"`
@@ -197,6 +402,22 @@ type Settings struct {
 	SpendCap float64 `json:"spendCap,omitempty"`
 	// Memory configures the local memory store.
 	Memory MemorySettings `json:"memory"`
+	// Prewalk switches to another model after the first edit.
+	Prewalk PrewalkSettings `json:"prewalk"`
+	// Advisor runs a reviewer model on the live conversation.
+	Advisor AdvisorSettings `json:"advisor"`
+	// Voice configures dictation and spoken replies in the page.
+	Voice VoiceSettings `json:"voice"`
+	// Compaction sets a token threshold and mid-turn checks.
+	Compaction CompactionSettings `json:"compaction"`
+	// StreamRules watch assistant text and tool calls for a pattern.
+	StreamRules []StreamRule `json:"streamRules,omitempty"`
+	// Keybindings map a page action to a key combination.
+	Keybindings map[string]string `json:"keybindings,omitempty"`
+	// VimMode enables normal and insert modes in the prompt editor.
+	VimMode bool `json:"vimMode,omitempty"`
+	// Profile selects a named pi agent directory. Empty uses the default.
+	Profile string `json:"profile,omitempty"`
 }
 
 // Permissions configures the bundled bridge guard.
@@ -234,6 +455,7 @@ func Defaults() Settings {
 		Roles:                   map[string]Role{},
 		Presets:                 []Preset{},
 		Memory:                  MemorySettings{Enabled: false},
+		Keybindings:             map[string]string{},
 	}
 }
 
@@ -298,6 +520,18 @@ func merge(def, cfg Settings) Settings {
 			cfg.Trust = map[string]TrustDecision{}
 			cfg.TrustResources = nil
 		}
+		// Version 8 adds workflow settings, stream rules, keybindings, Vim
+		// mode, and profiles. Older files get the defaults.
+		if cfg.Version < 8 {
+			cfg.Prewalk = def.Prewalk
+			cfg.Advisor = def.Advisor
+			cfg.Voice = def.Voice
+			cfg.Compaction = def.Compaction
+			cfg.StreamRules = nil
+			cfg.Keybindings = def.Keybindings
+			cfg.VimMode = def.VimMode
+			cfg.Profile = def.Profile
+		}
 		cfg.Version = Version
 	}
 	if cfg.Theme != ThemeLight && cfg.Theme != ThemeDark {
@@ -329,6 +563,9 @@ func merge(def, cfg Settings) Settings {
 	}
 	if cfg.TrustResources == nil {
 		cfg.TrustResources = map[string]string{}
+	}
+	if cfg.Keybindings == nil {
+		cfg.Keybindings = map[string]string{}
 	}
 	cfg.Roles = CleanRoles(cfg.Roles)
 	cfg.Presets = CleanPresets(cfg.Presets)
@@ -459,6 +696,11 @@ func (s *Store) Snapshot() Settings {
 	cfg.TrustResources = make(map[string]string, len(s.cfg.TrustResources))
 	for k, v := range s.cfg.TrustResources {
 		cfg.TrustResources[k] = v
+	}
+	cfg.StreamRules = append([]StreamRule(nil), s.cfg.StreamRules...)
+	cfg.Keybindings = make(map[string]string, len(s.cfg.Keybindings))
+	for k, v := range s.cfg.Keybindings {
+		cfg.Keybindings[k] = v
 	}
 	cfg.Roles = make(map[string]Role, len(s.cfg.Roles))
 	for id, role := range s.cfg.Roles {

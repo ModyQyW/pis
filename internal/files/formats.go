@@ -1,0 +1,734 @@
+package files
+
+import (
+	"archive/tar"
+	"archive/zip"
+	"bufio"
+	"bytes"
+	"compress/bzip2"
+	"compress/gzip"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const mediaLimit = 25 << 20
+
+var mimeTypes = map[string]string{
+	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+	".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+	".svg": "image/svg+xml", ".ico": "image/x-icon",
+	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime", ".m4v": "video/mp4",
+	".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4", ".ogg": "audio/ogg", ".flac": "audio/flac",
+}
+
+// Preview returns a read-only view suited to the file type. For archives,
+// "archive.zip!member" reads one member as text.
+func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error) {
+	if maxBytes <= 0 || maxBytes > 2<<20 {
+		maxBytes = 512 << 10
+	}
+	archiveRel, member, hasMember := rel, "", false
+	if i := strings.Index(rel, "!"); i > 0 {
+		archiveRel, member, hasMember = rel[:i], rel[i+1:], true
+	}
+	clean, full, info, err := resolveFile(workspace, archiveRel)
+	if err != nil {
+		return FileView{}, err
+	}
+	lower := strings.ToLower(clean)
+	ext := strings.ToLower(filepath.Ext(clean))
+	if strings.HasSuffix(lower, ".tar.gz") {
+		ext = ".tar.gz"
+	} else if strings.HasSuffix(lower, ".tar.bz2") {
+		ext = ".tar.bz2"
+	}
+	if hasMember {
+		return previewMember(clean, full, member, maxBytes)
+	}
+	if mime, ok := mimeTypes[ext]; ok {
+		return previewMedia(clean, full, info.Size(), ext, mime)
+	}
+	switch ext {
+	case ".ipynb":
+		return previewNotebook(clean, full, info.Size(), maxBytes)
+	case ".docx", ".pptx", ".xlsx", ".epub":
+		return previewOffice(clean, full, info.Size(), ext, maxBytes)
+	case ".pdf":
+		return previewPDF(clean, full, info.Size(), maxBytes)
+	case ".zip", ".jar", ".war", ".ear", ".whl", ".apk":
+		return previewArchive(clean, full, info.Size(), "zip", maxBytes)
+	case ".tar":
+		return previewArchive(clean, full, info.Size(), "tar", maxBytes)
+	case ".tar.gz", ".tgz":
+		return previewArchive(clean, full, info.Size(), "targz", maxBytes)
+	case ".tar.bz2", ".tbz2":
+		return previewArchive(clean, full, info.Size(), "tarbz2", maxBytes)
+	case ".sqlite", ".sqlite3", ".db", ".db3":
+		return previewSQLite(clean, full, info.Size())
+	}
+	view, err := s.Read(workspace, clean, maxBytes)
+	if err != nil {
+		return FileView{}, err
+	}
+	view.Kind = "text"
+	return view, nil
+}
+
+func previewMedia(path, full string, size int64, ext, mime string) (FileView, error) {
+	view := FileView{Path: path, Size: size, MIMEType: mime, Kind: "image"}
+	base := strings.TrimPrefix(ext, ".")
+	if base == "mp4" || base == "webm" || base == "mov" || base == "m4v" {
+		view.Kind = "video"
+	} else if base == "mp3" || base == "wav" || base == "m4a" || base == "ogg" || base == "flac" {
+		view.Kind = "audio"
+	}
+	if size > mediaLimit {
+		view.Truncated = true
+		view.Notice = "media-too-large"
+		return view, nil
+	}
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return FileView{}, err
+	}
+	view.DataURL = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+	return view, nil
+}
+
+type notebookDoc struct {
+	Cells []struct {
+		CellType string          `json:"cell_type"`
+		Source   json.RawMessage `json:"source"`
+	} `json:"cells"`
+}
+
+func cellSource(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	var lines []string
+	if json.Unmarshal(raw, &lines) == nil {
+		return strings.Join(lines, "")
+	}
+	return ""
+}
+
+func previewNotebook(path, full string, size int64, maxBytes int) (FileView, error) {
+	data, err := os.ReadFile(full)
+	if err != nil {
+		return FileView{}, err
+	}
+	var doc notebookDoc
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return FileView{}, errors.New("not a valid Jupyter notebook")
+	}
+	var b strings.Builder
+	for i, cell := range doc.Cells {
+		fmt.Fprintf(&b, "## Cell %d (%s)\n\n%s\n\n", i, cell.CellType, cellSource(cell.Source))
+		if b.Len() > maxBytes {
+			break
+		}
+	}
+	view := FileView{Path: path, Size: size, Kind: "notebook"}
+	view.Text, view.Truncated = clipText(b.String(), maxBytes)
+	return view, nil
+}
+
+func previewOffice(path, full string, size int64, ext string, maxBytes int) (FileView, error) {
+	reader, err := zip.OpenReader(full)
+	if err != nil {
+		return FileView{}, fmt.Errorf("open %s: %w", ext, err)
+	}
+	defer reader.Close()
+	var names []string
+	for _, f := range reader.File {
+		names = append(names, f.Name)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	switch ext {
+	case ".docx":
+		if err := appendZipText(&b, &reader.Reader, "word/document.xml", "w:t", "w:p", maxBytes); err != nil {
+			return FileView{}, err
+		}
+	case ".pptx":
+		for _, name := range names {
+			if strings.HasPrefix(name, "ppt/slides/slide") && strings.HasSuffix(name, ".xml") {
+				if b.Len() > 0 {
+					b.WriteString("\n\n")
+				}
+				_ = appendZipText(&b, &reader.Reader, name, "a:t", "a:p", maxBytes-b.Len())
+			}
+		}
+	case ".xlsx":
+		if err := appendXLSX(&b, &reader.Reader, names, maxBytes); err != nil {
+			return FileView{}, err
+		}
+	case ".epub":
+		for _, name := range names {
+			lower := strings.ToLower(name)
+			if strings.HasSuffix(lower, ".xhtml") || strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm") {
+				text, err := readZipFile(&reader.Reader, name, maxBytes)
+				if err == nil {
+					_, body := extractHTML(string(text))
+					b.WriteString(body)
+					b.WriteString("\n\n")
+				}
+			}
+			if b.Len() > maxBytes {
+				break
+			}
+		}
+	}
+	view := FileView{Path: path, Size: size, Kind: "document"}
+	view.Text, view.Truncated = clipText(b.String(), maxBytes)
+	if strings.TrimSpace(view.Text) == "" {
+		view.Notice = "no-text"
+	}
+	return view, nil
+}
+
+func readZipFile(r *zip.Reader, name string, max int) ([]byte, error) {
+	for _, f := range r.File {
+		if f.Name != name {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, err
+		}
+		defer rc.Close()
+		if max <= 0 {
+			max = 512 << 10
+		}
+		return io.ReadAll(io.LimitReader(rc, int64(max)))
+	}
+	return nil, errors.New("entry not found")
+}
+
+// appendZipText collects text inside wantTag elements, starts a new line on
+// each endTag with namespace prefix. The local tag names replace the prefix.
+func appendZipText(b *strings.Builder, r *zip.Reader, name, wantTag, endTag string, max int) error {
+	data, err := readZipFile(r, name, max*2+1024)
+	if err != nil {
+		return err
+	}
+	want := wantTag[strings.Index(wantTag, ":")+1:]
+	end := endTag[strings.Index(endTag, ":")+1:]
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	inText := false
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			break
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if t.Name.Local == want {
+				inText = true
+			}
+		case xml.EndElement:
+			if t.Name.Local == want {
+				inText = false
+			} else if t.Name.Local == end {
+				b.WriteString("\n")
+			}
+		case xml.CharData:
+			if inText {
+				b.Write(t)
+			}
+		}
+		if b.Len() > max {
+			return nil
+		}
+	}
+	return nil
+}
+
+func appendXLSX(b *strings.Builder, r *zip.Reader, names []string, max int) error {
+	var shared []string
+	if data, err := readZipFile(r, "xl/sharedStrings.xml", 4<<20); err == nil {
+		dec := xml.NewDecoder(bytes.NewReader(data))
+		cur := strings.Builder{}
+		inSI, inT := false, false
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			switch t := tok.(type) {
+			case xml.StartElement:
+				if t.Name.Local == "si" {
+					inSI = true
+					cur.Reset()
+				} else if inSI && t.Name.Local == "t" {
+					inT = true
+				}
+			case xml.EndElement:
+				if t.Name.Local == "t" {
+					inT = false
+				} else if t.Name.Local == "si" {
+					shared = append(shared, cur.String())
+					inSI = false
+				}
+			case xml.CharData:
+				if inT {
+					cur.Write(t)
+				}
+			}
+		}
+	}
+	for _, name := range names {
+		if !strings.HasPrefix(name, "xl/worksheets/sheet") || !strings.HasSuffix(name, ".xml") {
+			continue
+		}
+		data, err := readZipFile(r, name, max*2+1024)
+		if err != nil {
+			continue
+		}
+		dec := xml.NewDecoder(bytes.NewReader(data))
+		var row []string
+		cellType := ""
+		value := strings.Builder{}
+		inCell, inValue, inV := false, false, false
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			switch t := tok.(type) {
+			case xml.StartElement:
+				switch t.Name.Local {
+				case "row":
+					row = row[:0]
+				case "c":
+					inCell = true
+					cellType = ""
+					value.Reset()
+					for _, attr := range t.Attr {
+						if attr.Name.Local == "t" {
+							cellType = attr.Value
+						}
+					}
+				case "v":
+					if inCell {
+						inV = true
+					}
+				case "is":
+					inValue = true
+				case "t":
+					if inValue {
+						cellType = "inlineStr"
+						inV = true
+					}
+				}
+			case xml.EndElement:
+				switch t.Name.Local {
+				case "v":
+					inV = false
+				case "t":
+					if inValue {
+						inV = false
+					}
+				case "is":
+					inValue = false
+				case "c":
+					text := value.String()
+					if cellType == "s" {
+						if idx, err := strconv.Atoi(strings.TrimSpace(text)); err == nil && idx >= 0 && idx < len(shared) {
+							text = shared[idx]
+						}
+					}
+					row = append(row, text)
+					inCell = false
+				case "row":
+					if len(row) > 0 {
+						b.WriteString(strings.Join(row, "\t"))
+						b.WriteString("\n")
+					}
+				}
+			case xml.CharData:
+				if inV {
+					value.Write(t)
+				}
+			}
+			if b.Len() > max {
+				return nil
+			}
+		}
+		b.WriteString("\n")
+	}
+	return nil
+}
+
+func previewPDF(path, full string, size int64, maxBytes int) (FileView, error) {
+	bin, err := exec.LookPath("pdftotext")
+	if err != nil {
+		return FileView{}, errors.New("PDF preview needs the pdftotext command on PATH")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, full, "-").Output()
+	if err != nil {
+		return FileView{}, fmt.Errorf("extract PDF text: %w", err)
+	}
+	text := string(out)
+	view := FileView{Path: path, Size: size, Kind: "pdf"}
+	view.Text, view.Truncated = clipText(text, maxBytes)
+	if strings.TrimSpace(view.Text) == "" {
+		view.Notice = "pdf-scanned"
+	}
+	return view, nil
+}
+
+func previewArchive(path, full string, size int64, kind string, maxBytes int) (FileView, error) {
+	view := FileView{Path: path, Size: size, Kind: "archive"}
+	switch kind {
+	case "zip":
+		r, err := zip.OpenReader(full)
+		if err != nil {
+			return FileView{}, fmt.Errorf("open zip: %w", err)
+		}
+		defer r.Close()
+		for _, f := range r.File {
+			view.Entries = append(view.Entries, ArchiveEntry{Name: f.Name, Size: int64(f.UncompressedSize64)})
+			if len(view.Entries) >= 500 {
+				view.Truncated = true
+				break
+			}
+		}
+	default:
+		f, err := os.Open(full)
+		if err != nil {
+			return FileView{}, err
+		}
+		defer f.Close()
+		var reader io.Reader = f
+		if kind == "targz" {
+			gz, err := gzip.NewReader(f)
+			if err != nil {
+				return FileView{}, fmt.Errorf("open gzip: %w", err)
+			}
+			defer gz.Close()
+			reader = gz
+		} else if kind == "tarbz2" {
+			reader = bzip2.NewReader(f)
+		}
+		tarReader := tar.NewReader(reader)
+		for {
+			header, err := tarReader.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				return FileView{}, fmt.Errorf("read tar: %w", err)
+			}
+			if header.Typeflag == tar.TypeDir {
+				continue
+			}
+			view.Entries = append(view.Entries, ArchiveEntry{Name: header.Name, Size: header.Size})
+			if len(view.Entries) >= 500 {
+				view.Truncated = true
+				break
+			}
+		}
+	}
+	return view, nil
+}
+
+func previewMember(path, full, member string, maxBytes int) (FileView, error) {
+	if member == "" || strings.HasPrefix(member, "/") || strings.Contains(member, "!") {
+		return FileView{}, errors.New("invalid archive member")
+	}
+	for _, part := range strings.Split(strings.ReplaceAll(member, "\\", "/"), "/") {
+		if part == ".." {
+			return FileView{}, errors.New("invalid archive member")
+		}
+	}
+	lower := strings.ToLower(path)
+	var data []byte
+	var err error
+	if strings.HasSuffix(lower, ".zip") || strings.HasSuffix(lower, ".jar") || strings.HasSuffix(lower, ".war") ||
+		strings.HasSuffix(lower, ".ear") || strings.HasSuffix(lower, ".whl") || strings.HasSuffix(lower, ".apk") {
+		var r *zip.ReadCloser
+		r, err = zip.OpenReader(full)
+		if err == nil {
+			defer r.Close()
+			data, err = readZipFile(&r.Reader, member, maxBytes)
+		}
+	} else {
+		var f *os.File
+		f, err = os.Open(full)
+		if err == nil {
+			defer f.Close()
+			var reader io.Reader = f
+			if strings.HasSuffix(lower, ".gz") || strings.HasSuffix(lower, ".tgz") {
+				var gz *gzip.Reader
+				gz, err = gzip.NewReader(f)
+				if err == nil {
+					defer gz.Close()
+					reader = gz
+				}
+			} else if strings.HasSuffix(lower, ".bz2") || strings.HasSuffix(lower, ".tbz2") {
+				reader = bzip2.NewReader(f)
+			}
+			if err == nil {
+				tarReader := tar.NewReader(reader)
+				for {
+					header, nextErr := tarReader.Next()
+					if nextErr == io.EOF {
+						err = errors.New("archive member not found")
+						break
+					}
+					if nextErr != nil {
+						err = nextErr
+						break
+					}
+					if header.Name == member {
+						data, err = io.ReadAll(io.LimitReader(tarReader, int64(maxBytes)))
+						break
+					}
+				}
+			}
+		}
+	}
+	if err != nil {
+		return FileView{}, err
+	}
+	view := FileView{Path: path + "!" + member, Size: int64(len(data)), Kind: "text"}
+	if bytes.IndexByte(data, 0) >= 0 {
+		view.Binary = true
+		return view, nil
+	}
+	view.Text, view.Truncated = clipText(string(data), maxBytes)
+	return view, nil
+}
+
+func previewSQLite(path, full string, size int64) (FileView, error) {
+	bin, err := exec.LookPath("sqlite3")
+	if err != nil {
+		return FileView{}, errors.New("SQLite preview needs the sqlite3 command on PATH")
+	}
+	run := func(sql string) (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		out, err := exec.CommandContext(ctx, bin, "-readonly", "-json", full, sql).Output()
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(out)), nil
+	}
+	tablesJSON, err := run("SELECT name, type FROM sqlite_master WHERE type IN ('table','view') ORDER BY name;")
+	if err != nil {
+		return FileView{}, fmt.Errorf("read SQLite database: %w", err)
+	}
+	var tables []struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+	}
+	if tablesJSON != "" {
+		if err := json.Unmarshal([]byte(tablesJSON), &tables); err != nil {
+			return FileView{}, err
+		}
+	}
+	var b strings.Builder
+	notice := ""
+	if len(tables) == 0 {
+		notice = "no-tables"
+	}
+	for i, table := range tables {
+		if i >= 20 {
+			notice = "tables-omitted"
+			break
+		}
+		fmt.Fprintf(&b, "## %s (%s)\n\n", table.Name, table.Type)
+		quoted := strings.ReplaceAll(table.Name, `"`, `""`)
+		if schema, err := run(fmt.Sprintf("SELECT sql FROM sqlite_master WHERE name = '%s';", strings.ReplaceAll(table.Name, "'", "''"))); err == nil && schema != "" {
+			b.WriteString(schema)
+			b.WriteString("\n\n")
+		}
+		if rows, err := run(fmt.Sprintf(`SELECT * FROM "%s" LIMIT 5;`, quoted)); err == nil && rows != "" {
+			b.WriteString(rows)
+			b.WriteString("\n\n")
+		}
+	}
+	view := FileView{Path: path, Size: size, Kind: "database", Notice: notice}
+	view.Text, view.Truncated = clipText(b.String(), 512<<10)
+	return view, nil
+}
+
+func clipText(text string, max int) (string, bool) {
+	if len(text) <= max {
+		return text, false
+	}
+	return text[:max], true
+}
+
+// FetchURL fetches a web page and extracts its visible text.
+func (s *Service) FetchURL(raw string) (FileView, error) {
+	return FetchURL(raw)
+}
+
+// FetchURL fetches a web page and extracts its visible text.
+func FetchURL(raw string) (FileView, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return FileView{}, errors.New("only http and https URLs are supported")
+	}
+	client := &http.Client{Timeout: 15 * time.Second, Transport: safeTransport()}
+	resp, err := client.Get(parsed.String())
+	if err != nil {
+		return FileView{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return FileView{}, fmt.Errorf("page returned HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return FileView{}, err
+	}
+	title, text := extractHTML(string(data))
+	view := FileView{
+		Path:     parsed.String(),
+		Size:     int64(len(data)),
+		Kind:     "web",
+		MIMEType: "text/html",
+	}
+	if title != "" {
+		text = title + "\n\n" + text
+	}
+	view.Text, view.Truncated = clipText(text, 512<<10)
+	return view, nil
+}
+
+// safeTransport resolves each host at connect time and refuses loopback,
+// private, link-local, and multicast addresses. DNS rebinding cannot bypass
+// the check because the dialer connects to the checked IP address.
+func safeTransport() *http.Transport {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	return &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			if len(ips) == 0 {
+				return nil, errors.New("host has no addresses")
+			}
+			for _, ip := range ips {
+				if !publicIP(ip.IP) {
+					return nil, fmt.Errorf("refusing private or local address %s", host)
+				}
+			}
+			var lastErr error
+			for _, ip := range ips {
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			return nil, lastErr
+		},
+	}
+}
+
+func publicIP(ip net.IP) bool {
+	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
+		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() ||
+		ip.IsMulticast() {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 {
+		return false
+	}
+	return true
+}
+
+func extractHTML(source string) (string, string) {
+	var title, body strings.Builder
+	inTitle := false
+	// A small tokenizer avoids a dependency: strip tags while keeping block breaks.
+	scanner := bufio.NewScanner(strings.NewReader(source))
+	scanner.Buffer(make([]byte, 64<<10), 4<<20)
+	var raw strings.Builder
+	for scanner.Scan() {
+		raw.WriteString(scanner.Text())
+		raw.WriteByte('\n')
+	}
+	text := raw.String()
+	lower := strings.ToLower(text)
+	for i := 0; i < len(text); {
+		if text[i] == '<' {
+			end := strings.IndexByte(text[i:], '>')
+			if end < 0 {
+				break
+			}
+			tag := strings.ToLower(strings.TrimSpace(text[i+1 : i+end]))
+			if strings.HasPrefix(tag, "title") {
+				inTitle = !strings.HasPrefix(tag, "/")
+			}
+			if strings.HasPrefix(tag, "script") || strings.HasPrefix(tag, "style") || strings.HasPrefix(tag, "noscript") {
+				stop := strings.Index(lower[i:], "</"+strings.Fields(tag)[0]+">")
+				if stop >= 0 {
+					i += stop + len("</"+strings.Fields(tag)[0]+">")
+					continue
+				}
+			}
+			if strings.HasPrefix(tag, "/p") || strings.HasPrefix(tag, "/div") || strings.HasPrefix(tag, "/li") ||
+				strings.HasPrefix(tag, "br") || strings.HasPrefix(tag, "/h") || strings.HasPrefix(tag, "/tr") {
+				body.WriteByte('\n')
+			}
+			i += end + 1
+			continue
+		}
+		next := strings.IndexByte(text[i:], '<')
+		if next < 0 {
+			next = len(text) - i
+		}
+		chunk := html.UnescapeString(text[i : i+next])
+		if inTitle {
+			title.WriteString(chunk)
+		} else {
+			body.WriteString(chunk)
+		}
+		i += next
+	}
+	clean := func(s string) string {
+		lines := strings.Split(s, "\n")
+		out := make([]string, 0, len(lines))
+		for _, line := range lines {
+			if trimmed := strings.TrimSpace(line); trimmed != "" {
+				out = append(out, trimmed)
+			}
+		}
+		return strings.Join(out, "\n")
+	}
+	return clean(title.String()), clean(body.String())
+}

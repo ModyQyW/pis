@@ -225,13 +225,25 @@ func subseqScore(s, q string) int {
 	return max(80, 500-gaps*4)
 }
 
-// FileView is a read-only text preview.
+// ArchiveEntry is one member listed from an archive preview.
+type ArchiveEntry struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// FileView is a read-only preview of a workspace file.
 type FileView struct {
-	Path      string `json:"path"`
-	Text      string `json:"text"`
-	Size      int64  `json:"size"`
-	Truncated bool   `json:"truncated"`
-	Binary    bool   `json:"binary"`
+	Path      string         `json:"path"`
+	Text      string         `json:"text"`
+	Size      int64          `json:"size"`
+	Truncated bool           `json:"truncated"`
+	Binary    bool           `json:"binary"`
+	Kind      string         `json:"kind,omitempty"`
+	MIMEType  string         `json:"mime,omitempty"`
+	DataURL   string         `json:"dataUrl,omitempty"`
+	Entries   []ArchiveEntry `json:"entries,omitempty"`
+	// Notice is a machine-readable message that replaces Text in the UI.
+	Notice string `json:"notice,omitempty"`
 }
 
 // List returns up to limit workspace-relative files.
@@ -257,36 +269,45 @@ func (s *Service) List(workspace string, limit int) ([]Hit, error) {
 	return out, nil
 }
 
-// Read returns a UTF-8 preview, refusing paths outside the workspace.
-func (s *Service) Read(workspace, rel string, maxBytes int) (FileView, error) {
+// resolveFile checks that rel names a regular file inside the workspace.
+func resolveFile(workspace, rel string) (clean, full string, info os.FileInfo, err error) {
 	abs, err := filepath.Abs(workspace)
 	if err != nil {
-		return FileView{}, err
+		return "", "", nil, err
 	}
 	root := abs
 	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
 		root = resolved
 	}
 	if rel == "" || filepath.IsAbs(rel) {
-		return FileView{}, errors.New("invalid path")
+		return "", "", nil, errors.New("invalid path")
 	}
-	clean := filepath.Clean(rel)
+	clean = filepath.Clean(rel)
 	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return FileView{}, errors.New("path escapes the workspace")
+		return "", "", nil, errors.New("path escapes the workspace")
 	}
-	full, err := filepath.EvalSymlinks(filepath.Join(abs, clean))
+	full, err = filepath.EvalSymlinks(filepath.Join(abs, clean))
 	if err != nil {
-		return FileView{}, errors.New("file not found")
+		return "", "", nil, errors.New("file not found")
 	}
 	if !within(root, full) {
-		return FileView{}, errors.New("path escapes the workspace")
+		return "", "", nil, errors.New("path escapes the workspace")
 	}
-	info, err := os.Stat(full)
+	info, err = os.Stat(full)
 	if err != nil || info.IsDir() {
-		return FileView{}, errors.New("file not found")
+		return "", "", nil, errors.New("file not found")
 	}
 	if !info.Mode().IsRegular() {
-		return FileView{}, errors.New("not a regular file")
+		return "", "", nil, errors.New("not a regular file")
+	}
+	return clean, full, info, nil
+}
+
+// Read returns a UTF-8 preview, refusing paths outside the workspace.
+func (s *Service) Read(workspace, rel string, maxBytes int) (FileView, error) {
+	clean, full, info, err := resolveFile(workspace, rel)
+	if err != nil {
+		return FileView{}, err
 	}
 	if maxBytes <= 0 || maxBytes > 2<<20 {
 		maxBytes = 512 << 10

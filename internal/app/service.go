@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -462,7 +463,26 @@ type Preferences struct {
 	SpendCap *float64 `json:"spendCap,omitempty"`
 	// MemoryEnabled turns the local memory store on or off.
 	MemoryEnabled *bool `json:"memoryEnabled,omitempty"`
+	// Prewalk, Advisor, Voice, and Compaction replace the whole section.
+	Prewalk *settings.PrewalkSettings `json:"prewalk,omitempty"`
+	Advisor *settings.AdvisorSettings `json:"advisor,omitempty"`
+	Voice   *settings.VoiceSettings   `json:"voice,omitempty"`
+	// Compaction sets the token threshold and mid-turn checks.
+	Compaction *settings.CompactionSettings `json:"compaction,omitempty"`
+	// StreamRules replaces the whole rule list when non-nil.
+	StreamRules *[]settings.StreamRule `json:"streamRules,omitempty"`
+	// Keybindings replaces the whole map when non-nil.
+	Keybindings *map[string]string `json:"keybindings,omitempty"`
+	// VimMode enables Vim keys in the prompt editor.
+	VimMode *bool `json:"vimMode,omitempty"`
 }
+
+// menuRefresh rebuilds the native menu after keybinding changes. main sets
+// it; it is a package variable so it is not part of the IPC surface.
+var menuRefresh func()
+
+// SetMenuRefresh registers the native menu rebuild callback.
+func SetMenuRefresh(fn func()) { menuRefresh = fn }
 
 // SetPreferences applies non-nil preference fields.
 func (s *Service) SetPreferences(p Preferences) error {
@@ -579,12 +599,83 @@ func (s *Service) SetPreferences(p Preferences) error {
 		if p.MemoryEnabled != nil {
 			c.Memory.Enabled = *p.MemoryEnabled
 		}
+		if p.Prewalk != nil {
+			next := *p.Prewalk
+			next.Into = strings.TrimSpace(next.Into)
+			if len(next.Into) > 120 {
+				return errors.New("prewalk target is too long")
+			}
+			c.Prewalk = next
+		}
+		if p.Advisor != nil {
+			next := *p.Advisor
+			next.Role = strings.TrimSpace(next.Role)
+			if next.Role != "" && !settings.ValidRoleID(next.Role) {
+				return fmt.Errorf("unknown advisor role %q", next.Role)
+			}
+			next.ReviewMode = strings.TrimSpace(next.ReviewMode)
+			if next.ReviewMode == "" {
+				next.ReviewMode = "turn"
+			}
+			if next.ReviewMode != "turn" && next.ReviewMode != "agent-end" {
+				return fmt.Errorf("unknown advisor mode %q", next.ReviewMode)
+			}
+			if next.ReviewInterval <= 0 {
+				next.ReviewInterval = 1
+			}
+			if next.ReviewInterval > 20 {
+				return errors.New("advisor review interval is too large")
+			}
+			if len(next.Watch) > 4000 {
+				return errors.New("advisor watch text is too long")
+			}
+			c.Advisor = next
+		}
+		if p.Voice != nil {
+			next := *p.Voice
+			next.DictationKey = strings.TrimSpace(next.DictationKey)
+			if len(next.DictationKey) > 60 || len(next.Voice) > 80 {
+				return errors.New("voice setting is too long")
+			}
+			c.Voice = next
+		}
+		if p.Compaction != nil {
+			next := *p.Compaction
+			if next.ThresholdTokens < 0 || next.ThresholdTokens > 10_000_000 {
+				return fmt.Errorf("compaction threshold %d is out of range", next.ThresholdTokens)
+			}
+			c.Compaction = next
+		}
+		if p.StreamRules != nil {
+			if err := settings.ValidateStreamRules(*p.StreamRules); err != nil {
+				return err
+			}
+			c.StreamRules = settings.CleanStreamRules(*p.StreamRules)
+		}
+		if p.Keybindings != nil {
+			if err := settings.ValidateKeybindings(*p.Keybindings); err != nil {
+				return err
+			}
+			c.Keybindings = map[string]string{}
+			for action, combo := range *p.Keybindings {
+				combo = strings.TrimSpace(combo)
+				if combo != "" {
+					c.Keybindings[action] = combo
+				}
+			}
+		}
+		if p.VimMode != nil {
+			c.VimMode = *p.VimMode
+		}
 		return nil
 	})
 	if err == nil {
 		s.refreshAgentPolicy()
 		s.SyncAgentSettings()
 		ApplyLanguage(s.store.Snapshot().Language)
+		if p.Keybindings != nil && menuRefresh != nil {
+			menuRefresh()
+		}
 	}
 	return err
 }
@@ -599,6 +690,85 @@ func (s *Service) SyncAgentSettings() {
 	s.agent.SetRoles(cfg.Roles)
 	s.agent.SetSpendCap(cfg.SpendCap)
 	s.agent.SetMemory(filepath.Join(s.dir, "memory.jsonl"), cfg.Memory.Enabled)
+	agent.SetFeatures(s.agent, bridgeFeatures(cfg))
+}
+
+// bridgeFeatures resolves settings into the environment values the bridge reads.
+func bridgeFeatures(cfg settings.Settings) agent.RuntimeFeatures {
+	out := agent.RuntimeFeatures{
+		CompactionThreshold: cfg.Compaction.ThresholdTokens,
+		CompactionMidTurn:   cfg.Compaction.MidTurn,
+	}
+	if cfg.Prewalk.Enabled {
+		into := cfg.Prewalk.Into
+		if into == "" {
+			into = "smol"
+		}
+		if choice, ok := resolveModelRef(cfg.Roles, into); ok {
+			out.PrewalkTarget = encodeModel(choice)
+		}
+	}
+	if cfg.Advisor.Enabled {
+		role := cfg.Advisor.Role
+		if role == "" {
+			role = "advisor"
+		}
+		choice, ok := resolveModelRef(cfg.Roles, role)
+		if !ok {
+			if choice, ok = resolveModelRef(cfg.Roles, "slow"); !ok {
+				choice = settings.ModelChoice{}
+			}
+		}
+		if !choice.Empty() {
+			mode := cfg.Advisor.ReviewMode
+			if mode == "" {
+				mode = "turn"
+			}
+			interval := cfg.Advisor.ReviewInterval
+			if interval <= 0 {
+				interval = 1
+			}
+			payload, _ := json.Marshal(map[string]any{
+				"model":    choice,
+				"mode":     mode,
+				"interval": interval,
+				"watch":    cfg.Advisor.Watch,
+			})
+			out.Advisor = string(payload)
+		}
+	}
+	if len(cfg.StreamRules) > 0 {
+		if payload, err := json.Marshal(cfg.StreamRules); err == nil {
+			out.StreamRules = string(payload)
+		}
+	}
+	return out
+}
+
+func resolveModelRef(roles map[string]settings.Role, ref string) (settings.ModelChoice, bool) {
+	if role, ok := roles[ref]; ok && !role.Model.Empty() {
+		return role.Model, true
+	}
+	if ref == "" || strings.Contains(ref, " ") {
+		return settings.ModelChoice{}, false
+	}
+	thinking := ""
+	if idx := strings.LastIndex(ref, ":"); idx > 0 {
+		if settings.ValidThinking(ref[idx+1:]) {
+			thinking = ref[idx+1:]
+			ref = ref[:idx]
+		}
+	}
+	provider, model, ok := strings.Cut(ref, "/")
+	if !ok || provider == "" || model == "" {
+		return settings.ModelChoice{}, false
+	}
+	return settings.ModelChoice{Provider: provider, Model: model, Thinking: thinking}, true
+}
+
+func encodeModel(choice settings.ModelChoice) string {
+	payload, _ := json.Marshal(choice)
+	return string(payload)
 }
 
 // ApplyLanguage sets the native shell language and the updater window.

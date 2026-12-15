@@ -901,10 +901,12 @@ func samePath(a, b string) bool {
 	}
 	ca, err1 := filepath.Abs(a)
 	cb, err2 := filepath.Abs(b)
-	if err1 != nil || err2 != nil {
-		return false
+	if err1 == nil && err2 == nil && filepath.Clean(ca) == filepath.Clean(cb) {
+		return true
 	}
-	return filepath.Clean(ca) == filepath.Clean(cb)
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
 // ReadSummary returns a single file's summary without a workspace filter.

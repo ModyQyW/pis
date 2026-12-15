@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,8 +52,27 @@ type Manager struct {
 	memoryEnabled   bool
 	agentsURL       string
 	agentsToken     string
+	features        RuntimeFeatures
 	emit            func(Event)
 	coalesce        *coalescer
+}
+
+// RuntimeFeatures carries settings that the bridge reads when a session starts.
+// Model values are JSON objects with provider, model, and thinking fields.
+type RuntimeFeatures struct {
+	PrewalkTarget       string
+	Advisor             string
+	CompactionThreshold int
+	CompactionMidTurn   bool
+	StreamRules         string
+}
+
+// SetFeatures replaces the bridge feature configuration for new sessions.
+// It is a package function so the bound Manager does not expose it to the page.
+func SetFeatures(m *Manager, f RuntimeFeatures) {
+	m.mu.Lock()
+	m.features = f
+	m.mu.Unlock()
 }
 
 // NewManager creates a manager. emit receives every UI event, including
@@ -222,6 +242,13 @@ func (m *Manager) Shutdown() {
 }
 
 // Start opens a pi session and waits until its state is readable.
+func boolFlag(v bool) string {
+	if v {
+		return "1"
+	}
+	return "0"
+}
+
 func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, error) {
 	shellpath.Apply()
 	exe := m.Executable()
@@ -314,6 +341,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	memoryEnabled := m.memoryEnabled
 	agentsURL := m.agentsURL
 	agentsToken := m.agentsToken
+	features := m.features
 	m.mu.Unlock()
 	if req.GuardPolicy == "off" || req.GuardPolicy == "smart" || req.GuardPolicy == "ask" || req.GuardPolicy == "allow" {
 		guardPolicy = req.GuardPolicy
@@ -345,6 +373,11 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_AGENTS_TOKEN="+agentsToken,
 		"PIS_PARENT_SESSION="+req.Parent,
 		"PIS_AGENT="+req.Agent,
+		"PIS_PREWALK_TARGET="+features.PrewalkTarget,
+		"PIS_ADVISOR="+features.Advisor,
+		"PIS_COMPACT_THRESHOLD="+strconv.Itoa(features.CompactionThreshold),
+		"PIS_COMPACT_MIDTURN="+boolFlag(features.CompactionMidTurn),
+		"PIS_STREAM_RULES="+features.StreamRules,
 	)
 
 	s := &session{info: SessionInfo{
@@ -470,6 +503,23 @@ func sameFile(a, b string) bool {
 	ia, errA := os.Stat(a)
 	ib, errB := os.Stat(b)
 	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
+// LiveSessionByFile returns the live session that owns a session file. It is
+// a package function so the bound Manager does not expose it to the page.
+func LiveSessionByFile(m *Manager, path string) (SessionInfo, error) {
+	info, ok := m.liveSessionForFile(path)
+	if !ok {
+		return SessionInfo{}, errors.New("session is not open")
+	}
+	return info, nil
+}
+
+// IsFileOpen reports whether a live session owns a session file. It is a
+// package function so the bound Manager does not expose it to the page.
+func IsFileOpen(m *Manager, path string) bool {
+	_, ok := m.liveSessionForFile(path)
+	return ok
 }
 
 // applyStartModel applies an explicit model, a requested role, or the
@@ -1056,6 +1106,22 @@ func (m *Manager) SetName(ctx context.Context, id, name string) error {
 // Compact compacts the context manually.
 func (m *Manager) Compact(ctx context.Context, id string) (RawJSON, error) {
 	resp, err := m.call(ctx, id, map[string]any{"type": "compact"}, 180*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	return RawJSON(resp.Data), nil
+}
+
+// CompactWithFocus compacts the session and directs the summary with focus text.
+func (m *Manager) CompactWithFocus(ctx context.Context, id, focus string) (RawJSON, error) {
+	body := map[string]any{"type": "compact"}
+	if focus = strings.TrimSpace(focus); focus != "" {
+		if len(focus) > 4000 {
+			focus = focus[:4000]
+		}
+		body["customInstructions"] = focus
+	}
+	resp, err := m.call(ctx, id, body, 180*time.Second)
 	if err != nil {
 		return nil, err
 	}

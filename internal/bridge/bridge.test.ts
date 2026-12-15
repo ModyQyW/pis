@@ -543,6 +543,46 @@ describe("bridge plan and path rules", () => {
     );
     expect(prompt).toContain("sensitive");
   });
+
+  it("asks before extra edit tools touch sensitive or outside paths", async () => {
+    const { handlers } = await loadBridge("smart", [
+      "pis_conflicts",
+      "pis_notebook",
+      "pis_ast_edit",
+    ]);
+    let prompt = "";
+    const notebook = await handlers.get("tool_call")!(
+      { toolName: "pis_notebook", input: { path: "/tmp/auth.json", action: "edit" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("sensitive");
+    expect(notebook.reason).toBe("Denied by the user.");
+
+    prompt = "";
+    const resolve = await handlers.get("tool_call")!(
+      { toolName: "pis_conflicts", input: { path: "/etc/passwd", action: "resolve" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("outside the workspace");
+    expect(resolve.reason).toBe("Denied by the user.");
+
+    prompt = "";
+    const edit = await handlers.get("tool_call")!(
+      {
+        toolName: "pis_ast_edit",
+        input: { pattern: "x", lang: "ts", paths: ["/etc/passwd"], apply: true },
+      },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("outside the workspace");
+    expect(edit.reason).toBe("Denied by the user.");
+  });
 });
 
 describe("bridge rules and grants", () => {

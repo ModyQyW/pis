@@ -28,5 +28,9 @@ declare module "@earendil-works/pi-coding-agent" {
     getActiveTools(): string[] | null;
     setActiveTools(tools: string[]): void;
     appendEntry(customType: string, data: unknown): void;
+    setModel?(model: unknown): Promise<boolean>;
+    setThinkingLevel?(level: string): void;
+    sendMessage?(message: unknown, options?: unknown): void;
+    sendUserMessage?(content: string, options?: unknown): void;
   }
 }

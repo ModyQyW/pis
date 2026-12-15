@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/egoist/mygo"
 
@@ -14,16 +15,31 @@ import (
 )
 
 // SessionsService exposes pi's session files for display and management.
-// It never writes session content; deletion goes through the system trash.
+// Explicit user actions can write session copies, archives, or imports;
+// deletion goes through the system trash.
 type SessionsService struct {
 	agent   *agent.Manager
 	trusted func(cwd string) bool
+	known   func(cwd string) bool
+	dataDir string
+
+	mu              sync.Mutex
+	schedules       []Schedule
+	schedulesLoaded bool
+	attempts        map[string]int
+	stop            chan struct{}
 }
 
 // NewSessions creates the session service. trusted reports whether a project
-// may use its own sessionDir; nil means user-level directories only.
-func NewSessions(mgr *agent.Manager, trusted func(cwd string) bool) *SessionsService {
-	return &SessionsService{agent: mgr, trusted: trusted}
+// may use its own sessionDir; known reports whether a workspace is open in
+// PiS. nil skips the corresponding check. dataDir stores saved schedules.
+func NewSessions(
+	mgr *agent.Manager,
+	trusted func(cwd string) bool,
+	known func(cwd string) bool,
+	dataDir string,
+) *SessionsService {
+	return &SessionsService{agent: mgr, trusted: trusted, known: known, dataDir: dataDir}
 }
 
 func (s *SessionsService) allowProject(cwd string) bool {

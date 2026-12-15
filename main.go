@@ -47,6 +47,9 @@ func main() {
 		log.Printf("pis: %v (using defaults)", err)
 	}
 	cfg := store.Snapshot()
+	if err := app.ApplyProfileDir(dataDir, cfg.Profile); err != nil {
+		log.Printf("pis: profile: %v", err)
+	}
 	// The updater plugin fixes its interval when it starts, so a changed
 	// interval applies at the next launch.
 	mygo.Use(updater.New(updater.Options{Interval: time.Duration(cfg.CheckInterval) * time.Minute}))
@@ -107,10 +110,29 @@ func main() {
 	}
 	mygo.BindAs("Desktop", svc)
 	mygo.BindAs("Agent", mgr)
-	mygo.BindAs("Sessions", app.NewSessions(mgr, func(path string) bool {
+	sessionsSvc := app.NewSessions(mgr, func(path string) bool {
 		info, err := svc.WorkspaceTrust(path)
 		return err == nil && info.Effective
-	}))
+	}, func(path string) bool {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return false
+		}
+		cfg := store.Snapshot()
+		if cfg.LastWorkspace != "" {
+			if last, err := filepath.Abs(cfg.LastWorkspace); err == nil && last == abs {
+				return true
+			}
+		}
+		for _, recent := range cfg.Recents {
+			if known, err := filepath.Abs(recent.Path); err == nil && known == abs {
+				return true
+			}
+		}
+		return false
+	}, dataDir)
+	app.StartScheduler(sessionsSvc)
+	mygo.BindAs("Sessions", sessionsSvc)
 	mygo.BindAs("Files", files.New())
 	mygo.BindAs("Git", gitx.New())
 	mygo.BindAs("Forge", forge.New())
@@ -122,7 +144,10 @@ func main() {
 	mygo.BindAs("Auth", authMgr)
 
 	mygo.App.WhenReady(func() {
-		mygo.App.SetMenu(buildMenu())
+		app.SetMenuRefresh(func() {
+			mygo.App.SetMenu(buildMenu(store.Snapshot().Keybindings))
+		})
+		mygo.App.SetMenu(buildMenu(store.Snapshot().Keybindings))
 		openWindow()
 	})
 	mygo.App.OnWindowAllClosed(func() {
@@ -163,6 +188,7 @@ func main() {
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		authMgr.Shutdown()
+		app.ShutdownSessions(sessionsSvc)
 		_ = agentServer.Close()
 		mgr.Shutdown()
 	})
@@ -218,7 +244,42 @@ func plural(n int) string {
 	return "s are"
 }
 
-func buildMenu() *mygo.Menu {
+// menuAccel returns the native accelerator for a bound action, or the fallback
+// when the user kept the default shortcut.
+func menuAccel(bindings map[string]string, action, fallback string) string {
+	raw := strings.TrimSpace(bindings[action])
+	if raw == "" {
+		return fallback
+	}
+	parts := strings.Split(raw, "+")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		switch strings.ToLower(strings.TrimSpace(part)) {
+		case "mod":
+			out = append(out, "CmdOrCtrl")
+		case "meta", "cmd", "command":
+			out = append(out, "Cmd")
+		case "ctrl", "control":
+			out = append(out, "Ctrl")
+		case "alt", "option":
+			out = append(out, "Alt")
+		case "shift":
+			out = append(out, "Shift")
+		default:
+			token := strings.TrimSpace(part)
+			if len(token) == 1 {
+				token = strings.ToUpper(token)
+			}
+			out = append(out, token)
+		}
+	}
+	if len(out) == 0 {
+		return fallback
+	}
+	return strings.Join(out, "+")
+}
+
+func buildMenu(bindings map[string]string) *mygo.Menu {
 	emit := func(command string) func(*mygo.MenuItem, *mygo.Window) {
 		return func(_ *mygo.MenuItem, win *mygo.Window) {
 			msg := app.MenuCommand{Command: command}
@@ -232,21 +293,21 @@ func buildMenu() *mygo.Menu {
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
 		{Label: "File", Submenu: []*mygo.MenuItem{
-			{Label: "New Chat", Accelerator: "CmdOrCtrl+N", Click: emit("newChat")},
-			{Label: "Open Project…", Accelerator: "CmdOrCtrl+O", Click: emit("openProject")},
+			{Label: "New Chat", Accelerator: menuAccel(bindings, "newChat", "CmdOrCtrl+N"), Click: emit("newChat")},
+			{Label: "Open Project…", Accelerator: menuAccel(bindings, "openProject", "CmdOrCtrl+O"), Click: emit("openProject")},
 			mygo.Separator(),
 			{Label: "Close Session", Accelerator: "CmdOrCtrl+W", Click: emit("closeSession")},
 			mygo.Separator(),
-			{Label: "Settings…", Accelerator: "CmdOrCtrl+,", Click: emit("settings")},
+			{Label: "Settings…", Accelerator: menuAccel(bindings, "settings", "CmdOrCtrl+,"), Click: emit("settings")},
 			mygo.Separator(),
 			{Role: mygo.RoleQuit},
 		}},
 		{Role: mygo.RoleEditMenu},
 		{Label: "View", Submenu: []*mygo.MenuItem{
-			{Label: "Command Palette…", Accelerator: "CmdOrCtrl+K", Click: emit("commandPalette")},
+			{Label: "Command Palette…", Accelerator: menuAccel(bindings, "commandPalette", "CmdOrCtrl+K"), Click: emit("commandPalette")},
 			mygo.Separator(),
-			{Label: "Toggle Sidebar", Accelerator: "CmdOrCtrl+B", Click: emit("toggleSidebar")},
-			{Label: "Toggle Changes", Accelerator: "CmdOrCtrl+Shift+G", Click: emit("toggleChanges")},
+			{Label: "Toggle Sidebar", Accelerator: menuAccel(bindings, "toggleSidebar", "CmdOrCtrl+B"), Click: emit("toggleSidebar")},
+			{Label: "Toggle Changes", Accelerator: menuAccel(bindings, "toggleRight", "CmdOrCtrl+Shift+G"), Click: emit("toggleChanges")},
 			mygo.Separator(),
 			{Role: mygo.RoleReload},
 			{Role: mygo.RoleToggleDevTools},
@@ -259,9 +320,9 @@ func buildMenu() *mygo.Menu {
 		}},
 		{Label: "Session", Submenu: []*mygo.MenuItem{
 			{Label: "Stop Run", Click: emit("stop")},
-			{Label: "Compact Context…", Accelerator: "CmdOrCtrl+Shift+C", Click: emit("compact")},
-			{Label: "Session Tree…", Accelerator: "CmdOrCtrl+Shift+T", Click: emit("sessionTree")},
-			{Label: "Model & Thinking…", Accelerator: "CmdOrCtrl+Shift+M", Click: emit("modelPicker")},
+			{Label: "Compact Context…", Accelerator: menuAccel(bindings, "compact", "CmdOrCtrl+Shift+C"), Click: emit("compact")},
+			{Label: "Session Tree…", Accelerator: menuAccel(bindings, "sessionTree", "CmdOrCtrl+Shift+T"), Click: emit("sessionTree")},
+			{Label: "Model & Thinking…", Accelerator: menuAccel(bindings, "modelPicker", "CmdOrCtrl+Shift+M"), Click: emit("modelPicker")},
 			mygo.Separator(),
 			{Label: "Rename Session…", Click: emit("renameSession")},
 			{Label: "Export as HTML…", Click: emit("exportHtml")},
