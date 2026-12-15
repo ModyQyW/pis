@@ -170,6 +170,13 @@ Browser mode uses mock data. It does not replace a real pi test.
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
 
+### 0.0.33 (2026-12-15)
+
+- `bun run check`: pass. Go format, build, vet, and tests; Vite+ 126 files formatted and 114 linted; bridge 89 tests in 5 files; Vitest 58 tests in 12 files; frontend and docs builds (38 pages).
+- New tests cover prompt recovery after a failed send, programmatic prompts that keep the draft, failed session cleanup, Vim word and line deletion behavior, and Chinese dynamic labels. The trust ancestor test now uses the `.pi/SYSTEM.md` resource path.
+- Release workflow `49468152410`: all jobs passed (draft, quality, macOS, Windows, Linux, verify). Release `v0.0.33` is published and latest with 23 assets and no delta files.
+- Update from 0.0.32, Windows/Linux runtime QA, and packaged desktop QA: skipped. No installed previous version or test machines.
+
 ### 0.0.32 (2026-12-15)
 
 - `bun run check`: pass. Go format, build, vet, and tests; Vite+ 114 files; bridge 89 tests in 5 files; Vitest 53 tests in 12 files; frontend and docs builds (38 pages).

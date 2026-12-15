@@ -170,6 +170,13 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 
 每次发布时，在这里和发布检查清单中记录完整检查结果和跳过的检查。旧记录保留在 Git 历史中。
 
+### 0.0.33（2026-12-15）
+
+- `bun run check`：通过。Go 格式、构建、vet 和测试；Vite+ 检查 126 个格式文件和 114 个 lint 文件；bridge 5 个文件 89 项测试；Vitest 12 个文件 58 项测试；前端和文档构建（38 页）。
+- 新测试覆盖发送失败后的提示恢复、保留草稿的程序化提示、失败会话清理、Vim 单词和整行删除行为，以及中文动态标签。项目信任祖先测试改用 `.pi/SYSTEM.md` 资源路径。
+- 发布工作流 `49468152410`：所有任务通过（draft、quality、macOS、Windows、Linux、verify）。`v0.0.33` 已发布且为最新版本，有 23 个资源，无增量文件。
+- 从 0.0.32 升级、Windows/Linux 运行检查和打包桌面检查：跳过。没有旧版安装环境或测试机。
+
 ### 0.0.32（2026-12-15）
 
 - `bun run check`：通过。Go 格式、构建、vet 和测试；Vite+ 114 个文件；bridge 5 个文件 89 项测试；Vitest 12 个文件 53 项测试；前端和文档构建（38 页）。
