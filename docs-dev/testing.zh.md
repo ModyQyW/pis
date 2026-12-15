@@ -174,6 +174,7 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 
 - `bun run check`：通过。Go 格式、构建、vet 和测试；Vite+ 114 个文件；bridge 5 个文件 89 项测试；Vitest 12 个文件 53 项测试；前端和文档构建（38 页）。
 - 新测试覆盖会话打包、解包、脱敏、导入、收集、计划、配置、版本 8 设置迁移、流规则和快捷键校验、流工具只搜索行为、工作流功能、结构化编辑工具、文件预览格式和包目录搜索。
+- 发布工作流 `49459038944`：所有任务通过（draft、quality、macOS、Windows、Linux、verify）。`v0.0.32` 已发布且为最新版本，有 23 个资源，无增量文件。
 - 从 0.0.31 升级、Windows/Linux 运行检查和打包桌面检查：跳过。没有旧版安装环境或测试机。
 
 ### 0.0.31（2026-12-15）

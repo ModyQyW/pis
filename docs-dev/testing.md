@@ -174,6 +174,7 @@ Record the gate result and any skipped check for each release here and in the re
 
 - `bun run check`: pass. Go format, build, vet, and tests; Vite+ 114 files; bridge 89 tests in 5 files; Vitest 53 tests in 12 files; frontend and docs builds (38 pages).
 - New tests cover session pack, unpack, redact, import, collect, schedules, profiles, v8 settings migration, stream rule and keybinding validation, stream tool search-only behavior, workflow features, structural editing tools, file preview formats, and package catalog search.
+- Release workflow `49459038944`: all jobs passed (draft, quality, macOS, Windows, Linux, verify). Release `v0.0.32` is published and latest with 23 assets and no delta files.
 - Update from 0.0.31, Windows/Linux runtime QA, and packaged desktop QA: skipped. No installed previous version or test machines.
 
 ### 0.0.31 (2026-12-15)
