@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -661,6 +662,140 @@ func clipText(text string, max int) (string, bool) {
 		return text, false
 	}
 	return text[:max], true
+}
+
+// ReadDocument returns text for a PDF or Office document inside the
+// workspace. Other file types stay with Preview and the text read tools.
+func (s *Service) ReadDocument(workspace, rel string, maxBytes int) (FileView, error) {
+	ext := strings.ToLower(filepath.Ext(rel))
+	switch ext {
+	case ".pdf", ".docx", ".pptx", ".xlsx", ".epub":
+	default:
+		return FileView{}, errors.New("only PDF and Office documents are supported")
+	}
+	view, err := s.Preview(workspace, rel, maxBytes)
+	if err != nil {
+		return FileView{}, err
+	}
+	return view, nil
+}
+
+// SearchResult is one web search hit.
+type SearchResult struct {
+	Title   string `json:"title"`
+	URL     string `json:"url"`
+	Snippet string `json:"snippet"`
+}
+
+var (
+	searchAnchor  = regexp.MustCompile(`(?is)<a\b([^>]*\bclass="[^"]*result__a[^"]*"[^>]*)>(.*?)</a>`)
+	searchSnippet = regexp.MustCompile(`(?is)<a\b[^>]*\bclass="[^"]*result__snippet[^"]*"[^>]*>(.*?)</a>`)
+	searchHref    = regexp.MustCompile(`(?i)\bhref="([^"]*)"`)
+	searchTags    = regexp.MustCompile(`(?s)<[^>]*>`)
+)
+
+// SearchWeb runs a web search through DuckDuckGo HTML and returns a small
+// list of public results. It uses the same public-address dialer as FetchURL.
+func (s *Service) SearchWeb(query string, limit int) ([]SearchResult, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, errors.New("search query is empty")
+	}
+	if len(query) > 300 {
+		return nil, errors.New("search query is too long")
+	}
+	if limit <= 0 || limit > 10 {
+		limit = 6
+	}
+	endpoint := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(query)
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; PiS web search)")
+	client := &http.Client{Timeout: 15 * time.Second, Transport: safeTransport()}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("search returned HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	return parseSearchHTML(string(data), limit), nil
+}
+
+func parseSearchHTML(source string, limit int) []SearchResult {
+	anchors := searchAnchor.FindAllStringSubmatch(source, -1)
+	snippets := searchSnippet.FindAllStringSubmatch(source, -1)
+	out := make([]SearchResult, 0, limit)
+	seen := map[string]bool{}
+	for i, match := range anchors {
+		if len(out) >= limit {
+			break
+		}
+		href := searchHref.FindStringSubmatch(match[1])
+		if len(href) < 2 {
+			continue
+		}
+		link := decodeSearchLink(html.UnescapeString(href[1]))
+		parsed, err := url.Parse(link)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			continue
+		}
+		host := strings.ToLower(parsed.Hostname())
+		if host == "localhost" || strings.HasSuffix(host, ".local") {
+			continue
+		}
+		if ip := net.ParseIP(host); ip != nil && !publicIP(ip) {
+			continue
+		}
+		if seen[link] {
+			continue
+		}
+		title := cleanSearchText(match[2])
+		if title == "" {
+			continue
+		}
+		snippet := ""
+		if i < len(snippets) {
+			snippet = cleanSearchText(snippets[i][1])
+		}
+		seen[link] = true
+		if len(snippet) > 400 {
+			snippet = snippet[:400]
+		}
+		out = append(out, SearchResult{Title: title, URL: link, Snippet: snippet})
+	}
+	return out
+}
+
+func decodeSearchLink(link string) string {
+	link = strings.TrimSpace(link)
+	if strings.HasPrefix(link, "//") {
+		link = "https:" + link
+	}
+	parsed, err := url.Parse(link)
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host == "duckduckgo.com" || strings.HasSuffix(host, ".duckduckgo.com") {
+		if target := parsed.Query().Get("uddg"); target != "" {
+			return target
+		}
+	}
+	return link
+}
+
+func cleanSearchText(raw string) string {
+	text := searchTags.ReplaceAllString(raw, " ")
+	text = html.UnescapeString(text)
+	return strings.Join(strings.Fields(text), " ")
 }
 
 // FetchURL fetches a web page and extracts its visible text.

@@ -19,12 +19,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import { disposeDap, registerDapTools } from "./dap";
 import { disposeLsp, registerLspTools } from "./lsp";
 import { registerExtraTools } from "./tools_extra";
+import { registerWebTools } from "./tools_web";
 import { Workflows } from "./workflows";
 
 const POLICY = (process.env.PIS_GUARD || "off") as "off" | "smart" | "ask" | "allow";
 const WORKSPACE = process.env.PIS_WORKSPACE || process.cwd();
 const RULES_TEXT = process.env.PIS_RULES || "";
 const GRANTS_FILE = process.env.PIS_GRANTS_FILE || "";
+// Child agents and Vibe workers have no approval surface. They still apply
+// permission rules and protected-path checks so a deny rule cannot be
+// bypassed through a child session.
+const ENFORCE_RULES = process.env.PIS_ENFORCE_RULES === "1";
 const PLAN_STATUS = "pis:plan";
 const GUARD_STATUS = "pis:guard";
 const REVIEW_STATUS = "pis:review";
@@ -72,6 +77,9 @@ const PLAN_TOOLS = new Set([
   "pis_ast_edit",
   "pis_archive",
   "pis_sqlite",
+  "pis_web_fetch",
+  "pis_web_search",
+  "pis_read_document",
 ]);
 
 // Review mode is stricter than plan mode: the plan file is not writable and
@@ -95,6 +103,9 @@ const REVIEW_TOOLS = new Set([
   "pis_ast_edit",
   "pis_archive",
   "pis_sqlite",
+  "pis_web_fetch",
+  "pis_web_search",
+  "pis_read_document",
 ]);
 
 const PLAN_INSTRUCTIONS = `Plan mode is active.
@@ -111,11 +122,32 @@ const REVIEW_INSTRUCTIONS = `Review mode is active.
 
 - Review the change under discussion; do not edit files, run mutating commands, or change repository state.
 - Report only bugs this change introduces or leaves in the changed lines. Do not list pre-existing problems, style preferences, or speculative hardening.
+- Ignore generated, vendored, lock, snapshot, and minified files unless the change is hand-written source with a security bug. Skip paths such as package-lock.json, yarn.lock, pnpm-lock.yaml, go.sum, Cargo.lock, *.min.js, dist/, build/, vendor/, node_modules/, and snapshots.
 - Tie every finding to a path and a line in the change. If a line is unchanged, omit the finding.
+- Give every finding a priority: P0 for a critical outage or data loss, P1 for a serious bug, P2 for a normal bug, and P3 for a minor issue. Give a confidence: high, medium, or low.
 - Use read, grep, find, ls, and read-only shell commands to verify a claim before reporting it.
 - When the review is complete, call review_complete once with a verdict, a short summary, and the findings. Then stop.
 
 Verdicts: approve means no blocking bug; comment means a fix is optional; request_changes means the change has a bug or a missing test that must be fixed.`;
+
+function isNoisePath(path: string): boolean {
+  const normalized = path.replace(/\\/g, "/").toLowerCase();
+  if (
+    /(^|\/)(node_modules|vendor|dist|build|coverage|snapshots?|__snapshots__)(\/|$)/.test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+  const base = normalized.slice(normalized.lastIndexOf("/") + 1);
+  return (
+    /^(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|go\.sum|cargo\.lock|poetry\.lock|composer\.lock|gemfile\.lock)$/.test(
+      base,
+    ) ||
+    /\.min\.(js|css)$/.test(base) ||
+    /\.(snap|map)$/.test(base)
+  );
+}
 
 function isMutatingExtra(name: string, input: Record<string, unknown>): boolean {
   const action = typeof input.action === "string" ? input.action : "list";
@@ -993,6 +1025,7 @@ export default function (pi: ExtensionAPI) {
   registerLspTools(pi, WORKSPACE);
   registerDapTools(pi, WORKSPACE);
   registerExtraTools(pi, WORKSPACE);
+  registerWebTools(pi);
   const workflows = new Workflows(pi, {
     workspace: WORKSPACE,
     planFile: PLAN_FILE,
@@ -1092,6 +1125,66 @@ export default function (pi: ExtensionAPI) {
         return `command touches a protected path: ${token}`;
       }
       if (!insideWorkspace(token)) return `command reaches outside the workspace: ${token}`;
+    }
+    return null;
+  };
+
+  // toolRisk returns the approval reason for one tool call, or null when the
+  // call needs no review. webSearchApproval marks pis_web_search as a call
+  // that sends data out; child sessions allow it when the user enabled it.
+  const toolRisk = (
+    name: string,
+    input: Record<string, unknown>,
+    webSearchApproval: boolean,
+  ): string | null => {
+    if (name === "bash" || name === "powershell") return bashRisk(toolCommand(name, input));
+    if (name === "edit" || name === "write" || name === "multi_edit") {
+      return pathRisk(toolPath(input), "write");
+    }
+    if (name === "pis_lsp_rename") return pathRisk(toolPath(input), "write");
+    if (name === "pis_ast_edit") {
+      const mode = input.apply === true ? "write" : "read";
+      const paths = Array.isArray(input.paths)
+        ? input.paths.filter((p): p is string => typeof p === "string")
+        : [toolPath(input)];
+      for (const p of paths) {
+        const risk = pathRisk(p || ".", mode);
+        if (risk) return risk;
+      }
+      return null;
+    }
+    if (
+      ["pis_conflicts", "pis_notebook", "pis_archive", "pis_sqlite", "pis_read_document"].includes(
+        name,
+      )
+    ) {
+      return pathRisk(toolPath(input), isMutatingExtra(name, input) ? "write" : "read");
+    }
+    if (name === "pis_web_search") {
+      return webSearchApproval ? "web search sends the query to an external search engine" : null;
+    }
+    if (name === "pis_web_fetch") return null;
+    if (name === "read" || name === "ls" || name.startsWith("pis_memory_search")) {
+      return pathRisk(toolPath(input), "read");
+    }
+    if (name === "grep" || name === "find" || name === "glob") {
+      return pathRisk(toolPath(input), "search");
+    }
+    if (name === "pis_lsp_diagnostics" || name === "pis_lsp_definition") {
+      return pathRisk(toolPath(input), "read");
+    }
+    if (name === "pis_lsp_references") return pathRisk(toolPath(input), "search");
+    if (name === "pis_debug") {
+      const action = typeof input.action === "string" ? input.action : "";
+      return ["stack", "variables"].includes(action)
+        ? null
+        : "the debugger may launch or change state";
+    }
+    if (isSurfaceTool(name)) {
+      return isReadOnlySurfaceTool(name) ? null : "tool can change the desktop or a browser";
+    }
+    if (/delete|remove|write|edit|exec|deploy|publish|shell|bash/i.test(name)) {
+      return "tool may modify the environment";
     }
     return null;
   };
@@ -1276,10 +1369,12 @@ export default function (pi: ExtensionAPI) {
               path: { type: "string", description: "Repository-relative path." },
               line: { type: "number", description: "1-based line in the changed file." },
               severity: { type: "string", enum: ["error", "warning", "info"] },
+              priority: { type: "string", enum: ["P0", "P1", "P2", "P3"] },
+              confidence: { type: "string", enum: ["high", "medium", "low"] },
               title: { type: "string" },
               body: { type: "string", description: "Why it fails and how to fix it." },
             },
-            required: ["path", "line", "severity", "title", "body"],
+            required: ["path", "line", "severity", "priority", "confidence", "title", "body"],
           },
         },
       },
@@ -1317,10 +1412,18 @@ export default function (pi: ExtensionAPI) {
         const title = typeof finding.title === "string" ? finding.title.trim() : "";
         const body = typeof finding.body === "string" ? finding.body.trim() : "";
         const severity = asText(finding.severity) || "error";
+        const priority = asText(finding.priority).toUpperCase();
+        const confidence = asText(finding.confidence).toLowerCase();
         const line = Number(finding.line);
         if (!path || !title || !body) return toolText("Every finding needs path, title, and body.");
         if (!["error", "warning", "info"].includes(severity)) {
           return toolText("severity must be error, warning, or info.");
+        }
+        if (!["P0", "P1", "P2", "P3"].includes(priority)) {
+          return toolText("priority must be P0, P1, P2, or P3.");
+        }
+        if (!["high", "medium", "low"].includes(confidence)) {
+          return toolText("confidence must be high, medium, or low.");
         }
         if (!Number.isInteger(line) || line < 1) {
           return toolText(`Finding ${title}: line must be a positive integer.`);
@@ -1328,7 +1431,8 @@ export default function (pi: ExtensionAPI) {
         if (title.length > 200 || body.length > 2000 || path.length > 500) {
           return toolText(`Finding ${title} is too long.`);
         }
-        findings.push({ path, line, severity, title, body });
+        if (isNoisePath(path)) continue;
+        findings.push({ path, line, severity, priority, confidence, title, body });
       }
       const result = { verdict: rawVerdict, summary, findings };
       pi.appendEntry("pis-review-result", result);
@@ -1344,7 +1448,7 @@ export default function (pi: ExtensionAPI) {
         "",
         ...findings.map(
           (finding) =>
-            `- ${asText(finding.path)}:${asNumber(finding.line)} **${asText(finding.severity)}** ${asText(finding.title)} — ${asText(finding.body)}`,
+            `- ${asText(finding.path)}:${asNumber(finding.line)} **${asText(finding.severity)} ${asText(finding.priority)}** (${asText(finding.confidence)} confidence) ${asText(finding.title)} — ${asText(finding.body)}`,
         ),
       ];
       return {
@@ -1803,9 +1907,32 @@ export default function (pi: ExtensionAPI) {
       }
     }
 
-    if (POLICY === "off") return;
     const key = grantKey(name, input);
     const decision = ruleDecision(name, input);
+    if (POLICY === "off") {
+      if (!ENFORCE_RULES) return;
+      if (decision?.action === "deny") {
+        return {
+          block: true,
+          reason: `Denied by a permission rule: ${ruleString(decision.rule)}.`,
+        };
+      }
+      if (decision?.action === "ask") {
+        return {
+          block: true,
+          reason: `Permission rule ${ruleString(decision.rule)} requires approval, but this child session has no approval surface.`,
+        };
+      }
+      if (decision?.action === "allow" || grants.has(key) || persistentGrants.has(key)) return;
+      const risk = toolRisk(name, input, false);
+      if (risk) {
+        return {
+          block: true,
+          reason: `Child session blocked: ${risk}. Add an allow rule for this tool to permit it.`,
+        };
+      }
+      return;
+    }
     if (decision?.action === "deny") {
       return {
         block: true,
@@ -1829,34 +1956,8 @@ export default function (pi: ExtensionAPI) {
     let reason: string | null = null;
     if (POLICY === "ask") {
       reason = "approval policy asks for every tool call";
-    } else if (name === "bash" || name === "powershell") {
-      reason = bashRisk(toolCommand(name, input));
-    } else if (name === "edit" || name === "write" || name === "multi_edit") {
-      reason = pathRisk(toolPath(input), "write");
-    } else if (name === "pis_ast_edit") {
-      const mode = input.apply === true ? "write" : "read";
-      const paths = Array.isArray(input.paths)
-        ? input.paths.filter((p): p is string => typeof p === "string")
-        : [toolPath(input)];
-      for (const p of paths) {
-        const risk = pathRisk(p || ".", mode);
-        if (risk) {
-          reason = risk;
-          break;
-        }
-      }
-    } else if (["pis_conflicts", "pis_notebook", "pis_archive", "pis_sqlite"].includes(name)) {
-      reason = pathRisk(toolPath(input), isMutatingExtra(name, input) ? "write" : "read");
-    } else if (name === "read" || name === "ls") {
-      reason = pathRisk(toolPath(input), "read");
-    } else if (name === "grep" || name === "find" || name === "glob") {
-      reason = pathRisk(toolPath(input), "search");
-    } else if (isSurfaceTool(name)) {
-      if (!isReadOnlySurfaceTool(name)) reason = "tool can change the desktop or a browser";
-    } else if (!["read", "grep", "find", "ls", "todo", "ask_user_question"].includes(name)) {
-      if (/delete|remove|write|edit|exec|deploy|publish|shell|bash/i.test(name)) {
-        reason = "tool may modify the environment";
-      }
+    } else {
+      reason = toolRisk(name, input, true);
     }
     if (!reason) return;
     return promptApproval(ctx, name, input, reason, true, true);

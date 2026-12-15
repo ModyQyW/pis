@@ -1,6 +1,7 @@
 package piconf
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,6 +27,117 @@ func writeFile(t *testing.T, path, text string) {
 	}
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSetResourceEnabledTogglesExactPath(t *testing.T) {
+	// A legacy skills object keeps its fields when a resource is disabled.
+	agent := setupAgent(t)
+	settingsPath := filepath.Join(agent, "settings.json")
+	writeFile(t, settingsPath, `{"skills":["!**/ignored/**","+old-skill","./keep"]}`)
+	skillPath := filepath.Join(agent, "skills", "review", "SKILL.md")
+	writeFile(t, skillPath, "---\nname: review\ndescription: Review.\n---\n")
+
+	changed, err := SetResourceEnabled(agent, "", false, "skills", skillPath, false, false)
+	if err != nil || !changed {
+		t.Fatalf("disable: changed=%v err=%v", changed, err)
+	}
+	data, err := os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if !strings.Contains(text, `"-`+skillPath+`"`) || !strings.Contains(text, `"!**/ignored/**"`) ||
+		!strings.Contains(text, `"+old-skill"`) || !strings.Contains(text, `"./keep"`) {
+		t.Fatalf("settings after disable = %s", text)
+	}
+	changed, err = SetResourceEnabled(agent, "", false, "skills", skillPath, false, false)
+	if err != nil || changed {
+		t.Fatalf("repeated disable: changed=%v err=%v", changed, err)
+	}
+	changed, err = SetResourceEnabled(agent, "", false, "skills", skillPath, false, true)
+	if err != nil || !changed {
+		t.Fatalf("enable: changed=%v err=%v", changed, err)
+	}
+	data, err = os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(data)
+	if strings.Contains(text, `"-`+skillPath+`"`) || !strings.Contains(text, `"+`+skillPath+`"`) {
+		t.Fatalf("settings after enable = %s", text)
+	}
+	changed, err = SetResourceEnabled(agent, "", false, "skills", skillPath, false, false)
+	if err != nil || !changed {
+		t.Fatalf("disable after enable: changed=%v err=%v", changed, err)
+	}
+	data, err = os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(data)
+	if strings.Contains(text, `"+`+skillPath+`"`) || !strings.Contains(text, `"-`+skillPath+`"`) {
+		t.Fatalf("settings after disable = %s", text)
+	}
+}
+
+func TestSetResourceEnabledReplacesConfiguredPath(t *testing.T) {
+	agent := setupAgent(t)
+	settingsPath := filepath.Join(agent, "settings.json")
+	writeFile(t, settingsPath, `{"skills":["./extra"]}`)
+	extra := filepath.Join(agent, "extra")
+	writeFile(t, filepath.Join(extra, "SKILL.md"), "---\nname: extra\ndescription: Extra.\n---\n")
+
+	changed, err := SetResourceEnabled(agent, "", false, "skills", extra, false, false)
+	if err != nil || !changed {
+		t.Fatalf("disable: changed=%v err=%v", changed, err)
+	}
+	data, err := os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	if strings.Contains(text, `"./extra"`) || !strings.Contains(text, `"-`+extra+`"`) {
+		t.Fatalf("settings after disable = %s", text)
+	}
+	snap, err := New(nil).Inspect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var disabled *Resource
+	for i := range snap.Skills {
+		if snap.Skills[i].Name == "extra" {
+			disabled = &snap.Skills[i]
+		}
+	}
+	if disabled == nil || disabled.Active {
+		t.Fatalf("disabled skill = %+v", snap.Skills)
+	}
+
+	changed, err = SetResourceEnabled(agent, "", false, "skills", extra, false, true)
+	if err != nil || !changed {
+		t.Fatalf("enable: changed=%v err=%v", changed, err)
+	}
+	data, err = os.ReadFile(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text = string(data)
+	if strings.Contains(text, `"-`+extra+`"`) || !strings.Contains(text, `"`+extra+`"`) {
+		t.Fatalf("settings after enable = %s", text)
+	}
+	snap, err = New(nil).Inspect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	enabled := false
+	for _, item := range snap.Skills {
+		if item.Name == "extra" && item.Active {
+			enabled = true
+		}
+	}
+	if !enabled {
+		t.Fatalf("enabled skill missing: %+v", snap.Skills)
 	}
 }
 
@@ -510,6 +622,16 @@ func TestLegacySkillsObjectSurvivesPathEdits(t *testing.T) {
 	if object == nil || object["enableSkillCommands"] != false || len(stringList(object["customDirectories"])) != 1 {
 		t.Fatalf("legacy object after remove: %v", root)
 	}
+	skillPath := filepath.Join(agent, "skills", "review", "SKILL.md")
+	if _, err := SetResourceEnabled(agent, "", false, "skills", skillPath, false, false); err != nil {
+		t.Fatal(err)
+	}
+	root, _, _ = readObjectStrict(path)
+	object, _ = root["skills"].(map[string]any)
+	if object == nil || object["enableSkillCommands"] != false ||
+		len(stringList(object["customDirectories"])) != 2 || !strings.Contains(strings.Join(stringList(object["customDirectories"]), "\n"), "-"+skillPath) {
+		t.Fatalf("legacy object after disable: %v", root)
+	}
 }
 
 func TestExtensionDiscoveryMirrorsPi(t *testing.T) {
@@ -548,6 +670,105 @@ func TestConfiguredMarkdownSkillAndBuiltinExtension(t *testing.T) {
 	}
 	if len(snap.Extensions) != 1 || snap.Extensions[0].Name != "tools" || snap.Extensions[0].Active {
 		t.Fatalf("configured extension: %+v", snap.Extensions)
+	}
+}
+
+func TestInspectHonorsSignedResourceEntries(t *testing.T) {
+	agent := setupAgent(t)
+	hiddenSkill := filepath.Join(agent, "skills", "ignored", "hidden")
+	forcedSkill := filepath.Join(agent, "skills", "ignored", "forced")
+	extraSkill := filepath.Join(agent, "extra")
+	writeFile(t, filepath.Join(agent, "skills", "keep", "SKILL.md"), "---\nname: keep\ndescription: Keep.\n---\n")
+	writeFile(t, filepath.Join(hiddenSkill, "SKILL.md"), "---\nname: hidden\ndescription: Hidden.\n---\n")
+	writeFile(t, filepath.Join(forcedSkill, "SKILL.md"), "---\nname: forced\ndescription: Forced.\n---\n")
+	writeFile(t, filepath.Join(extraSkill, "SKILL.md"), "---\nname: extra\ndescription: Extra.\n---\n")
+	ignoredExt := filepath.Join(agent, "extensions", "ignored")
+	hiddenExt := filepath.Join(agent, "extensions", "hidden.ts")
+	extraExt := filepath.Join(agent, "extra.ts")
+	writeFile(t, filepath.Join(agent, "extensions", "keep.ts"), "export default () => {}\n")
+	writeFile(t, filepath.Join(ignoredExt, "index.ts"), "export default () => {}\n")
+	writeFile(t, hiddenExt, "export default () => {}\n")
+	writeFile(t, extraExt, "export default () => {}\n")
+	writeFile(t, filepath.Join(agent, "settings.json"), fmt.Sprintf(
+		`{"skills":["!**/ignored/**","./extra","-%s","+%s"],"extensions":["!**/ignored","./extra.ts","-%s","-%s"]}`,
+		extraSkill, forcedSkill, hiddenExt, extraExt,
+	))
+
+	snap, err := New(nil).Inspect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	skills := map[string]Resource{}
+	for _, item := range snap.Skills {
+		skills[item.Name] = item
+	}
+	if len(skills) != 4 {
+		t.Fatalf("skills = %+v", snap.Skills)
+	}
+	if !skills["keep"].Active || skills["hidden"].Active || !skills["forced"].Active || skills["extra"].Active {
+		t.Fatalf("skill activity = %+v", skills)
+	}
+	if skills["extra"].Ref != "./extra" {
+		t.Fatalf("configured skill ref = %+v", skills["extra"])
+	}
+	extensions := map[string]Resource{}
+	for _, item := range snap.Extensions {
+		extensions[item.Name] = item
+	}
+	if len(extensions) != 4 {
+		t.Fatalf("extensions = %+v", snap.Extensions)
+	}
+	if !extensions["keep"].Active || extensions["ignored"].Active || extensions["hidden"].Active || extensions["extra"].Active {
+		t.Fatalf("extension activity = %+v", extensions)
+	}
+	if extensions["extra"].Ref != "./extra.ts" {
+		t.Fatalf("configured extension ref = %+v", extensions["extra"])
+	}
+}
+
+func TestInspectSkipsSignedProjectEntriesBeforeTrust(t *testing.T) {
+	setupAgent(t)
+	ws := t.TempDir()
+	writeFile(t, filepath.Join(ws, ".pi", "settings.json"),
+		`{"skills":["skills/private","-skills/private","+skills/other","!**/ignored/**"],"extensions":["tools.ts","-tools.ts"]}`)
+	snap, err := New(nil).Inspect(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projectSkills, projectExtensions []Resource
+	for _, item := range snap.Skills {
+		if item.Project {
+			projectSkills = append(projectSkills, item)
+		}
+	}
+	for _, item := range snap.Extensions {
+		if item.Project {
+			projectExtensions = append(projectExtensions, item)
+		}
+	}
+	if len(projectSkills) != 1 || projectSkills[0].Ref != "skills/private" || projectSkills[0].Active {
+		t.Fatalf("untrusted project skills = %+v", projectSkills)
+	}
+	if len(projectExtensions) != 1 || projectExtensions[0].Ref != "tools.ts" || projectExtensions[0].Active {
+		t.Fatalf("untrusted project extensions = %+v", projectExtensions)
+	}
+}
+
+func TestTrustedProjectResourcePatternsApply(t *testing.T) {
+	agent := setupAgent(t)
+	ws := t.TempDir()
+	teamSkill := filepath.Join(ws, ".pi", "skills", "team")
+	writeFile(t, filepath.Join(teamSkill, "SKILL.md"), "---\nname: team\ndescription: Team.\n---\n")
+	project := map[string]any{"skills": []any{"-" + teamSkill}}
+	skills := discoverSkills(map[string]any{}, project, agent, ws, true)
+	var found *Resource
+	for i := range skills {
+		if skills[i].Name == "team" {
+			found = &skills[i]
+		}
+	}
+	if found == nil || found.Active || !found.Project {
+		t.Fatalf("trusted project skill = %+v / all %+v", found, skills)
 	}
 }
 

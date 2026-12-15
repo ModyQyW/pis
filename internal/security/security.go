@@ -538,6 +538,92 @@ func (s *Service) Dismiss(workspace, id string) (ScanResult, error) {
 	return result, nil
 }
 
+// IngestModelFindings replaces the open model findings in scope with a new
+// list. It keeps pattern findings and dismissed model findings.
+func (s *Service) IngestModelFindings(workspace, scope string, found []Finding) (ScanResult, error) {
+	abs, err := canonicalWorkspace(workspace)
+	if err != nil {
+		return ScanResult{}, err
+	}
+	_, cleanScope, err := resolveScope(abs, scope)
+	if err != nil {
+		return ScanResult{}, err
+	}
+	now := time.Now().UTC()
+	scopePrefix := strings.TrimSuffix(filepath.ToSlash(cleanScope), "/") + "/"
+	inScope := func(file string) bool {
+		if cleanScope == "" || cleanScope == "." {
+			return true
+		}
+		clean := filepath.ToSlash(filepath.Clean(cleanScope))
+		return file == clean || strings.HasPrefix(file, scopePrefix)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loadLocked()
+	previous := map[string]Finding{}
+	for _, f := range s.findings[abs] {
+		previous[f.ID] = f
+	}
+	merged := make([]Finding, 0, len(s.findings[abs])+len(found))
+	seen := map[string]bool{}
+	for _, old := range s.findings[abs] {
+		if old.Rule == "model" && inScope(old.File) && old.Status != "dismissed" {
+			continue
+		}
+		if !seen[old.ID] {
+			seen[old.ID] = true
+			merged = append(merged, old)
+		}
+	}
+	for _, f := range found {
+		if strings.TrimSpace(f.File) == "" || strings.TrimSpace(f.Title) == "" || f.Line < 1 {
+			continue
+		}
+		if !inScope(f.File) {
+			continue
+		}
+		if f.Rule == "" {
+			f.Rule = "model"
+		}
+		if f.ID == "" {
+			f.ID = findingID(abs, f.Rule, f.File, f.Line, f.Message)
+		}
+		if prev, ok := previous[f.ID]; ok {
+			f.FirstSeen = prev.FirstSeen
+			f.Status = prev.Status
+		}
+		if f.Status == "" {
+			f.Status = "open"
+		}
+		if f.FirstSeen.IsZero() {
+			f.FirstSeen = now
+		}
+		f.LastSeen = now
+		if seen[f.ID] {
+			continue
+		}
+		if len(merged) >= maxFindings {
+			break
+		}
+		seen[f.ID] = true
+		merged = append(merged, f)
+	}
+	sortFindings(merged)
+	s.findings[abs] = merged
+	if err := s.saveLocked(); err != nil {
+		return ScanResult{}, err
+	}
+	meta := s.lastMeta[abs]
+	meta.Workspace = abs
+	meta.Scope = cleanScope
+	meta.ScannedAt = now
+	s.lastMeta[abs] = meta
+	result := makeResult(abs, cleanScope, now, meta.Files, merged)
+	result.Truncated = meta.Truncated
+	return result, nil
+}
+
 // Export writes the tracked findings to the destination chosen in a save
 // dialog. Format is json, sarif, or markdown.
 func (s *Service) Export(workspace, format string) (string, error) {

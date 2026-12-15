@@ -1,10 +1,15 @@
 package gitx
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // Worktree is one entry of `git worktree list --porcelain`.
@@ -75,6 +80,21 @@ func (s *Service) Worktrees(ctx context.Context, workspace string) ([]Worktree, 
 	return list, nil
 }
 
+// DeleteBranch deletes one local branch and its commits. It is a package
+// function so the bound Git service does not expose it to the page.
+func DeleteBranch(ctx context.Context, workspace, branch string) error {
+	dir, err := workspaceDir(workspace)
+	if err != nil {
+		return err
+	}
+	branch = strings.TrimSpace(branch)
+	if branch == "" || strings.HasPrefix(branch, "-") {
+		return errors.New("invalid branch name")
+	}
+	_, err = run(ctx, dir, "branch", "-D", "--", branch)
+	return err
+}
+
 // AddWorktree creates a worktree at path. When createBranch is true, branch is
 // created from HEAD; otherwise it is checked out.
 func (s *Service) AddWorktree(ctx context.Context, workspace, path, branch string, createBranch bool) error {
@@ -105,6 +125,75 @@ func (s *Service) AddWorktree(ctx context.Context, workspace, path, branch strin
 	}
 	_, err = run(ctx, dir, args...)
 	return err
+}
+
+// CopyWorkingChanges copies tracked diffs and untracked files from workspace
+// into a linked worktree. The source working tree stays unchanged.
+func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target string) error {
+	dir, err := workspaceDir(workspace)
+	if err != nil {
+		return err
+	}
+	targetAbs, err := workspaceDir(target)
+	if err != nil {
+		return err
+	}
+	diff, err := run(ctx, dir, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-color")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(diff) != "" {
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(cctx, "git", "-C", targetAbs, "apply", "--binary", "--whitespace=nowarn", "-")
+		cmd.Stdin = strings.NewReader(diff)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			msg := strings.TrimSpace(stderr.String())
+			if msg == "" {
+				msg = err.Error()
+			}
+			return errors.New("copy working changes: " + msg)
+		}
+	}
+	untracked, err := run(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
+	if err != nil {
+		return err
+	}
+	for _, rel := range strings.Split(untracked, "\x00") {
+		if rel == "" || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		src := filepath.Join(dir, rel)
+		info, err := os.Lstat(src)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		dst := filepath.Join(targetAbs, rel)
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return err
+		}
+		in, err := os.Open(src)
+		if err != nil {
+			return err
+		}
+		out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
+		if err != nil {
+			in.Close()
+			return err
+		}
+		_, copyErr := io.Copy(out, in)
+		closeErr := out.Close()
+		in.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+	return nil
 }
 
 // RemoveWorktree removes a linked worktree. The main worktree cannot be

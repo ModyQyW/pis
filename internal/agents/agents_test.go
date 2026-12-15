@@ -3,9 +3,11 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,6 +15,33 @@ import (
 
 	"pis/internal/agent"
 )
+
+type fakeRunner struct {
+	started   []agent.StartRequest
+	startErr  error
+	promptErr error
+}
+
+func (f *fakeRunner) Start(_ context.Context, req agent.StartRequest) (agent.SessionInfo, error) {
+	if f.startErr != nil {
+		return agent.SessionInfo{}, f.startErr
+	}
+	f.started = append(f.started, req)
+	return agent.SessionInfo{ID: "s-1"}, nil
+}
+
+func (f *fakeRunner) Prompt(context.Context, agent.PromptRequest) (agent.PromptResult, error) {
+	if f.promptErr != nil {
+		return agent.PromptResult{}, f.promptErr
+	}
+	return agent.PromptResult{Disposition: "prompted"}, nil
+}
+
+func (f *fakeRunner) Abort(context.Context, string) error { return nil }
+
+func (f *fakeRunner) Close(string) {}
+
+func (f *fakeRunner) Info(string) agent.SessionInfo { return agent.SessionInfo{} }
 
 func TestStoreSeedsBuiltinsOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
@@ -143,6 +172,92 @@ func TestStartRunWithoutManager(t *testing.T) {
 	_, err := service.StartRun(context.Background(), "scout", "look", t.TempDir(), "")
 	if err == nil {
 		t.Fatal("want an error without a manager")
+	}
+}
+
+func TestStartRunCarriesWorkspaceTrust(t *testing.T) {
+	store := OpenStore(filepath.Join(t.TempDir(), "agents.json"))
+	workspace := t.TempDir()
+	runner := &fakeRunner{}
+	service := &Service{runner: runner, store: store, runs: map[string]*Run{}}
+	service.SetTrusted(func(path string) bool { return path == workspace })
+	if _, err := service.StartRun(context.Background(), "scout", "look", workspace, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.started) != 1 || !runner.started[0].Trusted {
+		t.Fatalf("trusted request = %+v", runner.started)
+	}
+	for _, name := range []string{"pis_agent", "pis_web_fetch", "pis_read_document"} {
+		if !contains(runner.started[0].Tools, name) {
+			t.Fatalf("trusted request tools = %v, missing %s", runner.started[0].Tools, name)
+		}
+	}
+	if contains(runner.started[0].Tools, "pis_web_search") {
+		t.Fatalf("trusted request tools = %v, web search is off", runner.started[0].Tools)
+	}
+
+	otherRunner := &fakeRunner{}
+	other := &Service{runner: otherRunner, store: store, runs: map[string]*Run{}}
+	if _, err := other.StartRun(context.Background(), "scout", "look", workspace, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(otherRunner.started) != 1 || otherRunner.started[0].Trusted {
+		t.Fatalf("untrusted request = %+v", otherRunner.started)
+	}
+	searchRunner := &fakeRunner{}
+	search := &Service{runner: searchRunner, store: store, runs: map[string]*Run{}}
+	search.SetWebSearch(func() bool { return true })
+	if _, err := search.StartRun(context.Background(), "scout", "look", workspace, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(searchRunner.started) != 1 || !contains(searchRunner.started[0].Tools, "pis_web_search") {
+		t.Fatalf("web search request = %+v", searchRunner.started)
+	}
+}
+
+func TestStartRunRemovesWorktreeAndBranchOnFailure(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	workspace := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", workspace}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init")
+	git("config", "user.email", "test@example.com")
+	git("config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "notes.txt")
+	git("commit", "-m", "initial")
+
+	store := OpenStore(filepath.Join(t.TempDir(), "agents.json"))
+	def, err := store.Save(Definition{Name: "Worker", Instructions: "Work.", Tools: []string{"read"}, Worktree: true, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, runner := range map[string]*fakeRunner{
+		"start":  {startErr: errors.New("start failed")},
+		"prompt": {promptErr: errors.New("prompt failed")},
+	} {
+		service := &Service{runner: runner, store: store, runs: map[string]*Run{}}
+		if _, err := service.StartRun(context.Background(), def.ID, "work", workspace, ""); err == nil {
+			t.Fatalf("%s failure was ignored", name)
+		}
+		if branches := git("branch", "--list", "pis-agent/*"); branches != "" {
+			t.Fatalf("%s failure kept branch: %q", name, branches)
+		}
+		list := git("worktree", "list", "--porcelain")
+		if strings.Count(list, "worktree ") != 1 {
+			t.Fatalf("%s failure kept worktree: %s", name, list)
+		}
 	}
 }
 

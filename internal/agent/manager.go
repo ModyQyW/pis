@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,9 @@ type session struct {
 	runTokens int
 	// capHit stops one abort per run when the spend cap is crossed.
 	capHit bool
+	// roles holds repository role overrides for this session. Nil uses the
+	// manager's user roles.
+	roles map[string]settings.Role
 }
 
 // Manager owns one pi RPC process per open session.
@@ -54,6 +58,9 @@ type Manager struct {
 	memoryEnabled   bool
 	agentsURL       string
 	agentsToken     string
+	toolsURL        string
+	toolsToken      string
+	webSearch       bool
 	features        RuntimeFeatures
 	emit            func(Event)
 	coalesce        *coalescer
@@ -64,6 +71,8 @@ type Manager struct {
 // Model values are JSON objects with provider, model, and thinking fields.
 type RuntimeFeatures struct {
 	PrewalkTarget       string
+	PrewalkEnabled      bool
+	PrewalkInto         string
 	RoleModels          string
 	Advisor             string
 	CompactionThreshold int
@@ -202,6 +211,31 @@ func (m *Manager) SetMemory(path string, enabled bool) {
 	m.memoryPath = path
 	m.memoryEnabled = enabled
 	m.mu.Unlock()
+}
+
+// SetToolsBridge sets the loopback endpoint the bridge uses for web reads and
+// document text. It is a package function so the bound Manager does not expose
+// the endpoint to the page. The endpoint uses a random token per app process.
+func SetToolsBridge(m *Manager, url, token string) {
+	m.mu.Lock()
+	m.toolsURL = url
+	m.toolsToken = token
+	m.mu.Unlock()
+}
+
+// SetWebSearch enables the opt-in pis_web_search bridge tool for new sessions.
+// It is a package function so the bound Manager does not expose the switch.
+func SetWebSearch(m *Manager, on bool) {
+	m.mu.Lock()
+	m.webSearch = on
+	m.mu.Unlock()
+}
+
+// WebSearchEnabled reports whether new sessions can use pis_web_search.
+func WebSearchEnabled(m *Manager) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.webSearch
 }
 
 // SetAgentsBridge gives the bridge the loopback endpoint for subagents.
@@ -365,11 +399,29 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	memoryEnabled := m.memoryEnabled
 	agentsURL := m.agentsURL
 	agentsToken := m.agentsToken
+	toolsURL := m.toolsURL
+	toolsToken := m.toolsToken
+	webSearch := m.webSearch
 	features := m.features
+	roles := cloneRoles(m.roles)
 	m.mu.Unlock()
 	guardPolicy, permissionRules, confined, repoRoots := applyRepoConfig(
 		cwd, req.Trusted, guardPolicy, permissionRules, confined, guard.Detected(sessions.AgentDir()),
 	)
+	var sessionRoles map[string]settings.Role
+	if req.Trusted {
+		if repo, _, err := settings.LoadRepo(cwd); err == nil {
+			if repo.Roles != nil {
+				merged := cloneRoles(roles)
+				for id, role := range repo.Roles {
+					merged[id] = role
+				}
+				roles = merged
+				sessionRoles = merged
+			}
+			features = applyRepoFeatures(features, repo, roles)
+		}
+	}
 	if req.GuardPolicy == "off" || req.GuardPolicy == "smart" || req.GuardPolicy == "ask" || req.GuardPolicy == "allow" {
 		guardPolicy = req.GuardPolicy
 	}
@@ -409,6 +461,10 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_MEMORY_FILE="+memoryPath,
 		"PIS_AGENTS_URL="+agentsURL,
 		"PIS_AGENTS_TOKEN="+agentsToken,
+		"PIS_TOOLS_URL="+toolsURL,
+		"PIS_TOOLS_TOKEN="+toolsToken,
+		"PIS_ENFORCE_RULES="+boolFlag(req.EnforceRules),
+		"PIS_WEB_SEARCH="+boolFlag(webSearch),
 		"PIS_PARENT_SESSION="+req.Parent,
 		"PIS_AGENT="+req.Agent,
 		"PIS_PREWALK_TARGET="+features.PrewalkTarget,
@@ -420,7 +476,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_ROOTS_FILE="+rootsFile,
 	)
 
-	s := &session{rootsFile: rootsFile, info: SessionInfo{
+	s := &session{rootsFile: rootsFile, roles: sessionRoles, info: SessionInfo{
 		ID:          id,
 		PiSessionID: id,
 		File:        path,
@@ -575,6 +631,19 @@ func sameFile(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
+// SessionWorkspace returns the workspace of a live session. The local tool
+// endpoint uses it to bind a request to its session. It is a package function
+// so the bound Manager does not expose it to the page.
+func SessionWorkspace(m *Manager, id string) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[id]
+	if s == nil || s.info.Cwd == "" {
+		return "", false
+	}
+	return s.info.Cwd, true
+}
+
 // LiveSessionByFile returns the live session that owns a session file. It is
 // a package function so the bound Manager does not expose it to the page.
 func LiveSessionByFile(m *Manager, path string) (SessionInfo, error) {
@@ -608,12 +677,10 @@ func (m *Manager) applyStartModel(ctx context.Context, id string, req StartReque
 		return nil
 	}
 	role := req.Role
-	m.mu.Lock()
 	if role == "" {
 		role = "default"
 	}
-	_, configured := m.roles[role]
-	m.mu.Unlock()
+	_, configured := m.rolesFor(id)[role]
 	if !configured {
 		return nil
 	}
@@ -682,15 +749,108 @@ func (m *Manager) applyState(id string, state SessionState) {
 	}
 }
 
+// rolesFor returns the session's repository role overrides or the user roles.
+func (m *Manager) rolesFor(id string) map[string]settings.Role {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.sessions[id]; s != nil && s.roles != nil {
+		return s.roles
+	}
+	return m.roles
+}
+
+func cloneRoles(in map[string]settings.Role) map[string]settings.Role {
+	out := make(map[string]settings.Role, len(in))
+	for id, role := range in {
+		role.Fallbacks = append([]settings.ModelChoice(nil), role.Fallbacks...)
+		out[id] = role
+	}
+	return out
+}
+
+// applyRepoFeatures applies trusted repository settings to the bridge
+// environment of a new session.
+func applyRepoFeatures(base RuntimeFeatures, repo settings.RepoConfig, roles map[string]settings.Role) RuntimeFeatures {
+	out := base
+	if repo.Roles != nil {
+		roleModels := map[string]settings.ModelChoice{}
+		for name, role := range roles {
+			if !role.Model.Empty() {
+				roleModels[name] = role.Model
+			}
+		}
+		if len(roleModels) > 0 {
+			if payload, err := json.Marshal(roleModels); err == nil {
+				out.RoleModels = string(payload)
+			}
+		} else {
+			out.RoleModels = ""
+		}
+	}
+	enabled, into := base.PrewalkEnabled, base.PrewalkInto
+	if repo.Prewalk != nil {
+		enabled = repo.Prewalk.Enabled
+		into = repo.Prewalk.Into
+	}
+	if enabled {
+		if into == "" {
+			into = "smol"
+		}
+		if choice, ok := resolveRoleModel(roles, into); ok {
+			out.PrewalkTarget = encodeRoleModel(choice)
+		} else {
+			out.PrewalkTarget = ""
+		}
+	} else if repo.Prewalk != nil {
+		out.PrewalkTarget = ""
+	}
+	if repo.Compaction != nil {
+		out.CompactionThreshold = repo.Compaction.ThresholdTokens
+		out.CompactionMidTurn = repo.Compaction.MidTurn
+	}
+	if repo.StreamRules != nil {
+		if len(*repo.StreamRules) == 0 {
+			out.StreamRules = ""
+		} else if payload, err := json.Marshal(*repo.StreamRules); err == nil {
+			out.StreamRules = string(payload)
+		}
+	}
+	return out
+}
+
+func resolveRoleModel(roles map[string]settings.Role, ref string) (settings.ModelChoice, bool) {
+	if role, ok := roles[ref]; ok && !role.Model.Empty() {
+		return role.Model, true
+	}
+	if ref == "" || strings.Contains(ref, " ") {
+		return settings.ModelChoice{}, false
+	}
+	thinking := ""
+	if idx := strings.LastIndex(ref, ":"); idx > 0 {
+		if settings.ValidThinking(ref[idx+1:]) {
+			thinking = ref[idx+1:]
+			ref = ref[:idx]
+		}
+	}
+	provider, model, ok := strings.Cut(ref, "/")
+	if !ok || provider == "" || model == "" {
+		return settings.ModelChoice{}, false
+	}
+	return settings.ModelChoice{Provider: provider, Model: model, Thinking: thinking}, true
+}
+
+func encodeRoleModel(choice settings.ModelChoice) string {
+	payload, _ := json.Marshal(choice)
+	return string(payload)
+}
+
 // ErrRoleUnset reports a role that the user did not assign a model to.
 var ErrRoleUnset = errors.New("no model is assigned to this role")
 
 // ApplyRole switches the session to a role's model and thinking level. It
 // tries the role's fallbacks when set_model fails and returns the last error.
 func (m *Manager) ApplyRole(ctx context.Context, id, role string) (Model, error) {
-	m.mu.Lock()
-	configured, ok := m.roles[role]
-	m.mu.Unlock()
+	configured, ok := m.rolesFor(id)[role]
 	if !ok || configured.Model.Empty() {
 		return Model{}, fmt.Errorf("%w: %s", ErrRoleUnset, role)
 	}
@@ -830,6 +990,62 @@ type UsageToday struct {
 	Cost   float64 `json:"cost"`
 	Tokens int     `json:"tokens"`
 	Runs   int     `json:"runs"`
+}
+
+// UsageDay is the sum of settled runs on one local date.
+type UsageDay struct {
+	Date   string  `json:"date"`
+	Cost   float64 `json:"cost"`
+	Tokens int     `json:"tokens"`
+	Runs   int     `json:"runs"`
+}
+
+// UsageHistory returns daily totals for the last days that have records.
+func (m *Manager) UsageHistory(days int) []UsageDay {
+	m.mu.Lock()
+	path := m.usagePath
+	m.mu.Unlock()
+	if days <= 0 || days > 365 {
+		days = 30
+	}
+	cutoff := time.Now().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+	out := []UsageDay{}
+	if path == "" {
+		return out
+	}
+	m.usageMu.Lock()
+	defer m.usageMu.Unlock()
+	f, err := os.Open(path)
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	byDate := map[string]*UsageDay{}
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	for scanner.Scan() {
+		var rec usageRecord
+		if json.Unmarshal(scanner.Bytes(), &rec) != nil {
+			continue
+		}
+		date := rec.At.Local().Format("2006-01-02")
+		if date < cutoff {
+			continue
+		}
+		day := byDate[date]
+		if day == nil {
+			day = &UsageDay{Date: date}
+			byDate[date] = day
+		}
+		day.Cost += rec.Cost
+		day.Tokens += rec.Tokens
+		day.Runs++
+	}
+	for _, day := range byDate {
+		out = append(out, *day)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Date > out[j].Date })
+	return out
 }
 
 // TodayUsage sums the ledger entries recorded since local midnight.
@@ -1166,6 +1382,19 @@ func (m *Manager) GetEntries(ctx context.Context, id string) (RawJSON, error) {
 		return nil, err
 	}
 	return RawJSON(resp.Data), nil
+}
+
+// NewSession clears the conversation context by starting a fresh pi session
+// in the same process and workspace.
+func (m *Manager) NewSession(ctx context.Context, id string) (SessionInfo, error) {
+	resp, err := m.call(ctx, id, map[string]any{"type": "new_session"}, 60*time.Second)
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	if cancelled(resp) {
+		return SessionInfo{}, errors.New("the new session was cancelled by an extension")
+	}
+	return m.refreshInfo(ctx, id)
 }
 
 // Fork creates a new independent session from an earlier user message.

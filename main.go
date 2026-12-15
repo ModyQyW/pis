@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -112,12 +113,19 @@ func main() {
 	svc := app.New(store, dataDir, mgr)
 	mgr.SetUsagePath(filepath.Join(dataDir, "usage.jsonl"))
 	svc.SyncAgentSettings()
+	workspaceTrusted := func(path string) bool {
+		info, err := svc.WorkspaceTrust(path)
+		return err == nil && info.Effective
+	}
 	collabSvc = collab.New(dataDir)
 	vibeSvc = vibe.New(mgr)
+	vibeSvc.SetTrusted(workspaceTrusted)
 	securitySvc := security.New(dataDir)
 	memoryStore := memory.Open(filepath.Join(dataDir, "memory.jsonl"))
 	agentStore := agents.OpenStore(filepath.Join(dataDir, "agents.json"))
 	agentRuns = agents.New(mgr, agentStore)
+	agentRuns.SetTrusted(workspaceTrusted)
+	agentRuns.SetWebSearch(func() bool { return agent.WebSearchEnabled(mgr) })
 	agentToken := agents.NewToken()
 	agentServer := &http.Server{Handler: agentRuns.Handler(agentToken), ReadHeaderTimeout: 5 * time.Second}
 	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
@@ -130,6 +138,22 @@ func main() {
 	} else {
 		log.Printf("pis: agent endpoint: %v", err)
 	}
+	localTools := app.NewLocalTools(
+		func(id string) (string, bool) { return agent.SessionWorkspace(mgr, id) },
+		func() bool { return agent.WebSearchEnabled(mgr) },
+	)
+	toolsToken := agents.NewToken()
+	toolsServer := &http.Server{Handler: localTools.Handler(toolsToken), ReadHeaderTimeout: 5 * time.Second}
+	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+		agent.SetToolsBridge(mgr, "http://"+ln.Addr().String(), toolsToken)
+		go func() {
+			if err := toolsServer.Serve(ln); err != nil && err != http.ErrServerClosed {
+				log.Printf("pis: local tools endpoint: %v", err)
+			}
+		}()
+	} else {
+		log.Printf("pis: local tools endpoint: %v", err)
+	}
 	// A background download reports through the same top-bar button.
 	updater.OnInstalled(svc.MarkUpdateInstalled)
 	if mygo.IsDev() {
@@ -141,10 +165,7 @@ func main() {
 	}
 	mygo.BindAs("Desktop", svc)
 	mygo.BindAs("Agent", mgr)
-	sessionsSvc := app.NewSessions(mgr, func(path string) bool {
-		info, err := svc.WorkspaceTrust(path)
-		return err == nil && info.Effective
-	}, func(path string) bool {
+	sessionsSvc := app.NewSessions(mgr, workspaceTrusted, func(path string) bool {
 		abs, err := filepath.Abs(path)
 		if err != nil {
 			return false
@@ -169,11 +190,15 @@ func main() {
 	mygo.BindAs("Forge", forge.New())
 	mygo.BindAs("Memory", memoryStore)
 	mygo.BindAs("Agents", app.NewAgentsAPI(agentRuns))
-	mygo.BindAs("MCP", mcp.New())
+	mcpSvc := mcp.New(mgr.Executable, func(ctx context.Context, sessionID string) error {
+		_, err := mgr.Prompt(ctx, agent.PromptRequest{SessionID: sessionID, Message: "/reload"})
+		return err
+	}, workspaceTrusted)
+	mygo.BindAs("MCP", mcpSvc)
 	mygo.BindAs("PiConfig", piconf.New(store))
 	mygo.BindAs("Vibe", app.NewVibeAPI(vibeSvc))
 	mygo.BindAs("Collab", app.NewCollabAPI(collabSvc))
-	mygo.BindAs("Security", app.NewSecurityAPI(securitySvc))
+	mygo.BindAs("Security", app.NewSecurityAPI(securitySvc, svc))
 	authMgr := auth.New(mgr.Executable, func(o auth.Output) { AuthOutput.Broadcast(o) }, func(e auth.Exit) { AuthExit.Broadcast(e) })
 	mygo.BindAs("Auth", authMgr)
 

@@ -25,6 +25,13 @@ export interface AdvisorSettings {
   reviewInterval?: number;
 }
 
+/** AgentImport lists the resources copied into the project's .pi directory. */
+export interface AgentImport {
+  skills: string[];
+  prompts: string[];
+  mcpServers: string[];
+}
+
 /** ArchiveEntry is one member listed from an archive preview. */
 export interface ArchiveEntry {
   name: string;
@@ -156,6 +163,8 @@ export interface Definition {
   tools: string[];
   model: ModelChoice;
   enabled: boolean;
+  maxCost?: number;
+  worktree?: boolean;
 }
 
 /**
@@ -378,6 +387,13 @@ export interface ModelChoice {
   thinking?: string;
 }
 
+/** MoveResult identifies the new worktree and the session copy in it. */
+export interface MoveResult {
+  worktree: string;
+  branch: string;
+  session: string;
+}
+
 /** Output is a chunk of terminal output. */
 export interface Output {
   id: string;
@@ -492,6 +508,8 @@ export interface Preferences {
   vimMode?: boolean;
   /** OnboardingDismissed hides the first-launch checklist. */
   onboardingDismissed?: boolean;
+  /** WebSearch enables the opt-in web search tool. */
+  webSearch?: boolean;
 }
 
 export interface Preset {
@@ -591,6 +609,10 @@ export interface RepoConfig {
   sandbox?: boolean;
   permissions?: Permissions;
   extraRoots?: string[];
+  roles?: Record<string, Role>;
+  prewalk?: PrewalkSettings;
+  compaction?: CompactionSettings;
+  streamRules?: StreamRule[];
 }
 
 export interface ResolvedSettings {
@@ -650,6 +672,9 @@ export interface Run {
   error?: string;
   output?: string;
   depth: number;
+  maxCost?: number;
+  worktree?: string;
+  branch?: string;
 }
 
 export interface ScanResult {
@@ -681,6 +706,13 @@ export interface SearchHit {
   updatedAt: string;
   snippet: string;
   role?: string;
+}
+
+/** SearchResult is one web search hit. */
+export interface SearchResult {
+  title: string;
+  url: string;
+  snippet: string;
 }
 
 /** Server is one merged MCP entry as the settings UI needs it. */
@@ -767,6 +799,7 @@ export interface Settings {
   vimMode?: boolean;
   profile?: string;
   onboardingDismissed?: boolean;
+  webSearch?: boolean;
 }
 
 export interface Share {
@@ -832,6 +865,12 @@ export interface StartRequest {
    * Subagents use "off" because no person watches every child call.
    */
   guardPolicy?: string;
+  /**
+   * EnforceRules makes the bridge apply permission deny rules and
+   * protected-path checks while approvals are off. Child agents and Vibe
+   * workers set it because they have no approval surface.
+   */
+  enforceRules?: boolean;
   /** Parent is the app session that started this one. */
   parent?: string;
   /** Internal marks a subagent session. */
@@ -934,6 +973,14 @@ export interface UpdateStatus {
  */
 export interface UpdateStatusChanged {
   status: UpdateStatus;
+}
+
+/** UsageDay is the sum of settled runs on one local date. */
+export interface UsageDay {
+  date: string;
+  cost: number;
+  tokens: number;
+  runs: number;
 }
 
 /** UsageToday is the local spend summary for the current day. */
@@ -1046,6 +1093,17 @@ export const Desktop = {
    * for workspace and records which source supplied each overridable field.
    */
   effectiveSettings: bind<[string], ResolvedSettings>("Desktop.EffectiveSettings", (workspace: string) => [workspace]),
+  /**
+   * GenerateCommitMessage writes one Conventional Commit message from the
+   * working diff with the configured commit role.
+   */
+  generateCommitMessage: bind<[string], string>("Desktop.GenerateCommitMessage", (workspace: string) => [workspace]),
+  /**
+   * ImportAgentConfig copies project skills and MCP servers from Claude Code,
+   * Codex, and OpenCode and commands from Claude Code and OpenCode into .pi.
+   * Existing files and server names are kept. It requires a trusted workspace.
+   */
+  importAgentConfig: bind<[string], AgentImport>("Desktop.ImportAgentConfig", (workspace: string) => [workspace]),
   /**
    * MarkUpdateInstalled records an update the plugin installed in the
    * background, so the top-bar button appears.
@@ -1177,6 +1235,11 @@ export const Agent = {
   info: bind<[string], SessionInfo>("Agent.Info", (id: string) => [id]),
   /** NavigateTree moves the active leaf through the bridge extension. */
   navigateTree: bind<[string, string, boolean], void>("Agent.NavigateTree", (id: string, entryID: string, summarize: boolean) => [id, entryID, summarize]),
+  /**
+   * NewSession clears the conversation context by starting a fresh pi session
+   * in the same process and workspace.
+   */
+  newSession: bind<[string], SessionInfo>("Agent.NewSession", (id: string) => [id]),
   /** Prompt sends a message and returns pi's disposition. */
   prompt: bind<[PromptRequest], PromptResult>("Agent.Prompt", (req: PromptRequest) => [req]),
   /**
@@ -1232,6 +1295,8 @@ export const Agent = {
   start: bind<[StartRequest], SessionInfo>("Agent.Start", (req: StartRequest) => [req]),
   /** TodayUsage sums the ledger entries recorded since local midnight. */
   todayUsage: bind<[], UsageToday>("Agent.TodayUsage", () => []),
+  /** UsageHistory returns daily totals for the last days that have records. */
+  usageHistory: bind<[number], UsageDay[]>("Agent.UsageHistory", (days: number) => [days]),
 } as const;
 
 /**
@@ -1262,8 +1327,16 @@ export const Sessions = {
   list: bind<[string, number], Summary[]>("Sessions.List", (workspace: string, limit: number) => [workspace, limit]),
   /** ListPage returns one page of recent sessions and reports whether more exist. */
   listPage: bind<[string, number, number], Page>("Sessions.ListPage", (workspace: string, offset: number, limit: number) => [workspace, offset, limit]),
+  /**
+   * MoveToWorktree creates a new branch and worktree, copies uncommitted and
+   * untracked changes, and prepares a session copy there. The original working
+   * tree, session, and live process stay open until the caller opens the copy.
+   */
+  moveToWorktree: bind<[string, string, string, string], MoveResult>("Sessions.MoveToWorktree", (sessionPath: string, workspace: string, branch: string, path: string) => [sessionPath, workspace, branch, path]),
   /** Pack writes a session file to a tar.gz archive chosen in a save dialog. */
   pack: bind<[string], string>("Sessions.Pack", (path: string) => [path]),
+  /** Pinned returns the pinned session paths that still exist. */
+  pinned: bind<[], string[]>("Sessions.Pinned", () => []),
   /** Read returns the fast display transcript for a session file. */
   read: bind<[string], Transcript>("Sessions.Read", (path: string) => [path]),
   /** ReadAt returns the active branch ending at a specific leaf. */
@@ -1282,6 +1355,8 @@ export const Sessions = {
    * persistent session index instead of rescanning each session on every query.
    */
   search: bind<[string, string, number], SearchHit[]>("Sessions.Search", (workspace: string, query: string, limit: number) => [workspace, query, limit]),
+  /** SetPinned adds or removes one session path from the pinned list. */
+  setPinned: bind<[string, boolean], void>("Sessions.SetPinned", (path: string, pinned: boolean) => [path, pinned]),
   /** Summary returns one session's sidebar metadata. */
   summary: bind<[string], Summary>("Sessions.Summary", (path: string) => [path]),
   /**
@@ -1304,8 +1379,18 @@ export const Files = {
   preview: bind<[string, string, number], FileView>("Files.Preview", (workspace: string, rel: string, maxBytes: number) => [workspace, rel, maxBytes]),
   /** Read returns a UTF-8 preview, refusing paths outside the workspace. */
   read: bind<[string, string, number], FileView>("Files.Read", (workspace: string, rel: string, maxBytes: number) => [workspace, rel, maxBytes]),
+  /**
+   * ReadDocument returns text for a PDF or Office document inside the
+   * workspace. Other file types stay with Preview and the text read tools.
+   */
+  readDocument: bind<[string, string, number], FileView>("Files.ReadDocument", (workspace: string, rel: string, maxBytes: number) => [workspace, rel, maxBytes]),
   /** Search returns workspace-relative paths matching query, best first. */
   search: bind<[string, string, number], Hit[]>("Files.Search", (workspace: string, query: string, limit: number) => [workspace, query, limit]),
+  /**
+   * SearchWeb runs a web search through DuckDuckGo HTML and returns a small
+   * list of public results. It uses the same public-address dialer as FetchURL.
+   */
+  searchWeb: bind<[string, number], SearchResult[]>("Files.SearchWeb", (query: string, limit: number) => [query, limit]),
 } as const;
 
 /** Service reads Git state. */
@@ -1321,6 +1406,11 @@ export const Git = {
    * the real index and worktree stay untouched. Hooks run normally.
    */
   commit: bind<[string, CommitRequest], CommitResult>("Git.Commit", (workspace: string, req: CommitRequest) => [workspace, req]),
+  /**
+   * CopyWorkingChanges copies tracked diffs and untracked files from workspace
+   * into a linked worktree. The source working tree stays unchanged.
+   */
+  copyWorkingChanges: bind<[string, string], void>("Git.CopyWorkingChanges", (workspace: string, target: string) => [workspace, target]),
   /** Diff returns a unified diff for one path. */
   diff: bind<[string, string], string>("Git.Diff", (workspace: string, path: string) => [workspace, path]),
   /**
@@ -1474,8 +1564,17 @@ export const Agents = {
 export const MCP = {
   add: bind<[string, AddRequest], void>("MCP.Add", (workspace: string, req: AddRequest) => [workspace, req]),
   list: bind<[string], Server[]>("MCP.List", (workspace: string) => [workspace]),
+  /**
+   * Login signs in to an OAuth MCP server with `pi mcp login`. The browser
+   * opens from pi. The output is returned for the dialog.
+   */
+  login: bind<[string, string, boolean], string>("MCP.Login", (workspace: string, name: string, local: boolean) => [workspace, name, local]),
+  /** Reload asks a live pi session to run /reload. */
+  reload: bind<[string], void>("MCP.Reload", (sessionID: string) => [sessionID]),
   remove: bind<[string, string, boolean], void>("MCP.Remove", (workspace: string, name: string, local: boolean) => [workspace, name, local]),
   setEnabled: bind<[string, string, boolean, boolean], void>("MCP.SetEnabled", (workspace: string, name: string, enabled: boolean, local: boolean) => [workspace, name, enabled, local]),
+  /** Test connects to every enabled server and returns pi's status output. */
+  test: bind<[string], string>("MCP.Test", (workspace: string) => [workspace]),
 } as const;
 
 /** Service is the bound pi configuration API. */
@@ -1523,6 +1622,12 @@ export const PiConfig = {
    * so pi falls back to its automatic choice.
    */
   setDefaults: bind<[string, string, string], void>("PiConfig.SetDefaults", (provider: string, model: string, thinking: string) => [provider, model, thinking]),
+  /**
+   * SetResourceEnabled toggles one skill or extension for the user or project
+   * settings file and returns the refreshed snapshot. Project changes require
+   * trust.
+   */
+  setResourceEnabled: bind<[string, string, string, boolean, boolean], Snapshot>("PiConfig.SetResourceEnabled", (workspace: string, kind: string, path: string, project: boolean, enabled: boolean) => [workspace, kind, path, project, enabled]),
   /** UninstallPackage removes a package and its installed files through pi. */
   uninstallPackage: bind<[string], void>("PiConfig.UninstallPackage", (source: string) => [source]),
   /** UpdatePackages updates every installed pi package through pi. */
@@ -1578,6 +1683,11 @@ export const Security = {
   export: bind<[string, string], string>("Security.Export", (workspace: string, format: string) => [workspace, format]),
   /** Findings returns the saved findings for a workspace. */
   findings: bind<[string], ScanResult>("Security.Findings", (workspace: string) => [workspace]),
+  /**
+   * ModelScan reviews the working diff with the review model and stores the
+   * findings with the local pattern findings.
+   */
+  modelScan: bind<[string, string], ScanResult>("Security.ModelScan", (workspace: string, scope: string) => [workspace, scope]),
   /** Scan checks a workspace folder or one file in it. */
   scan: bind<[string, string], ScanResult>("Security.Scan", (workspace: string, scope: string) => [workspace, scope]),
 } as const;

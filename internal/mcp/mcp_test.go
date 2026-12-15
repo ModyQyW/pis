@@ -1,9 +1,12 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -111,6 +114,100 @@ func TestAddRejectsExistingServer(t *testing.T) {
 	}
 	if len(servers) != 1 || servers[0].URL != "https://example.com" {
 		t.Fatalf("existing entry was replaced: %#v", servers)
+	}
+}
+
+func TestTrustedMCPCommandUsesTemporaryAgentDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stub")
+	}
+	agentDir := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	workspace := t.TempDir()
+	write(t, filepath.Join(agentDir, "mcp.json"), `{"mcpServers":{"user":{"url":"https://example.com/mcp"}}}`)
+	write(t, filepath.Join(workspace, ".pi", "mcp.json"), `{"mcpServers":{"local":{"command":"tool"}}}`)
+	out := filepath.Join(t.TempDir(), "out")
+	t.Setenv("PIS_TEST_OUT", out)
+	script := filepath.Join(t.TempDir(), "pi")
+	body := `#!/bin/sh
+printf '%s\n' "$PI_CODING_AGENT_DIR" > "$PIS_TEST_OUT"
+cat "$PI_CODING_AGENT_DIR/trust.json" >> "$PIS_TEST_OUT" 2>/dev/null || true
+printf '\n' >> "$PIS_TEST_OUT"
+cat "$PI_CODING_AGENT_DIR/mcp.json" >> "$PIS_TEST_OUT" 2>/dev/null || true
+printf '\n' >> "$PIS_TEST_OUT"
+if [ "$2" = "login" ]; then
+  printf '{"saved":true}\n' > "$PI_CODING_AGENT_DIR/mcp-auth.json"
+fi
+echo done
+`
+	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	trusted := true
+	svc := New(func() string { return script }, nil, func(path string) bool { return trusted && path == workspace })
+
+	got, err := svc.Test(context.Background(), workspace)
+	if err != nil || got != "done" {
+		t.Fatalf("test output = %q, err = %v", got, err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) < 3 {
+		t.Fatalf("stub output = %q", data)
+	}
+	tempDir := lines[0]
+	if tempDir == agentDir || !strings.Contains(filepath.Base(tempDir), "pis-mcp-agent-") {
+		t.Fatalf("agent dir = %q, want temporary directory", tempDir)
+	}
+	if _, err := os.Stat(tempDir); !os.IsNotExist(err) {
+		t.Fatalf("temporary agent dir still exists: %v", err)
+	}
+	var trust map[string]bool
+	if err := json.Unmarshal([]byte(lines[1]), &trust); err != nil {
+		t.Fatalf("trust.json = %q: %v", lines[1], err)
+	}
+	canonical := workspace
+	if abs, err := filepath.Abs(workspace); err == nil {
+		canonical = abs
+		if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+			canonical = resolved
+		}
+	}
+	if !trust[canonical] {
+		t.Fatalf("trust.json = %#v, want trusted %q", trust, canonical)
+	}
+	if !strings.Contains(lines[2], `"user"`) {
+		t.Fatalf("staged mcp.json = %q", lines[2])
+	}
+
+	if _, err := svc.Login(context.Background(), workspace, "local", true); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := os.ReadFile(filepath.Join(agentDir, "mcp-auth.json"))
+	if err != nil || string(auth) != "{\"saved\":true}\n" {
+		t.Fatalf("saved auth = %q, err = %v", auth, err)
+	}
+	if _, err := os.Stat(filepath.Join(agentDir, "trust.json")); !os.IsNotExist(err) {
+		t.Fatalf("pi trust store was written: %v", err)
+	}
+
+	trusted = false
+	if _, err := svc.Login(context.Background(), workspace, "local", true); err == nil {
+		t.Fatal("local login must fail before project trust")
+	}
+	if _, err := svc.Test(context.Background(), workspace); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines = strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	if len(lines) < 3 || lines[0] != agentDir || lines[1] != "" {
+		t.Fatalf("untrusted command env = %q, agent = %q", lines, agentDir)
 	}
 }
 

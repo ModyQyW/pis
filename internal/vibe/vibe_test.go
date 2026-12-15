@@ -180,6 +180,47 @@ func TestStartDispatchesParallelWorkersAndReviews(t *testing.T) {
 	}
 }
 
+func TestStartCarriesWorkspaceTrust(t *testing.T) {
+	workspace := t.TempDir()
+	runner := &fakeRunner{}
+	svc := newWithRunner(runner)
+	svc.SetTrusted(func(path string) bool { return path == workspace })
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), workspace, "fix the bug", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(assistantEvent(t, "s-1", "one"))
+	svc.Observe(settledEvent("s-1"))
+	svc.Observe(assistantEvent(t, "s-2", "two"))
+	svc.Observe(settledEvent("s-2"))
+	waitFor(t, func() bool {
+		runner.mu.Lock()
+		defer runner.mu.Unlock()
+		return len(runner.started) >= 3 && len(runner.prompts) >= 3
+	})
+	for _, req := range runner.started {
+		if !req.Trusted {
+			t.Fatalf("trusted workspace request = %+v", req)
+		}
+	}
+	if run.ID == "" {
+		t.Fatal("empty run id")
+	}
+
+	plainRunner := &fakeRunner{}
+	plain := newWithRunner(plainRunner)
+	defer plain.Shutdown()
+	if _, err := plain.Start(context.Background(), workspace, "fix the bug", 2); err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range plainRunner.started {
+		if req.Trusted {
+			t.Fatalf("untrusted workspace request = %+v", req)
+		}
+	}
+}
+
 func TestEvictionClosesOldSessions(t *testing.T) {
 	runner := &fakeRunner{}
 	svc := newWithRunner(runner)

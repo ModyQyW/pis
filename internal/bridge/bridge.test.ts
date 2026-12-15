@@ -31,11 +31,13 @@ async function loadBridge(
     grants?: string;
     memory?: { enabled: boolean; file: string };
     agents?: { url: string; token: string };
+    enforceRules?: boolean;
   } = {},
 ) {
   process.env.PIS_GUARD = policy;
   process.env.PIS_WORKSPACE = "/tmp";
   process.env.PIS_RULES = options.rules ?? "";
+  process.env.PIS_ENFORCE_RULES = options.enforceRules ? "1" : "0";
   process.env.PIS_GRANTS_FILE = options.grants ?? "";
   process.env.PIS_MEMORY = options.memory?.enabled ? "1" : "0";
   process.env.PIS_MEMORY_FILE = options.memory?.file ?? "";
@@ -92,6 +94,60 @@ function context(
 }
 
 describe("bridge guard", () => {
+  it("enforces deny, ask, and protected paths for child sessions", async () => {
+    const { handlers } = await loadBridge("off", ["bash", "write", "read"], () => {}, {
+      rules: "deny bash(rm *)\nask write(src/secret.txt)",
+      enforceRules: true,
+    });
+    let prompt = 0;
+    const ctx = context(() => {
+      prompt += 1;
+    });
+    const denied = await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "rm -rf build" } },
+      ctx,
+    );
+    expect(denied?.block).toBe(true);
+    const asked = await handlers.get("tool_call")!(
+      { toolName: "write", input: { path: "src/secret.txt" } },
+      ctx,
+    );
+    expect(asked?.block).toBe(true);
+    expect(prompt).toBe(0);
+    const outside = await handlers.get("tool_call")!(
+      { toolName: "write", input: { path: "/etc/passwd", content: "x" } },
+      ctx,
+    );
+    expect(outside?.block).toBe(true);
+    const normal = await handlers.get("tool_call")!(
+      { toolName: "write", input: { path: "src/app.ts", content: "x" } },
+      ctx,
+    );
+    expect(normal).toBeUndefined();
+  });
+
+  it("allows web search in child sessions and asks in smart mode", async () => {
+    const child = await loadBridge("off", ["pis_web_search"], () => {}, { enforceRules: true });
+    const childResult = await child.handlers.get("tool_call")!(
+      { toolName: "pis_web_search", input: { query: "docs" } },
+      context(() => {
+        throw new Error("child session prompted");
+      }),
+    );
+    expect(childResult).toBeUndefined();
+
+    const smart = await loadBridge("smart", ["pis_web_search"]);
+    let prompt = "";
+    const result = await smart.handlers.get("tool_call")!(
+      { toolName: "pis_web_search", input: { query: "docs" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("web search sends");
+    expect(result?.block).toBe(true);
+  });
+
   it("labels destructive shell commands instead of throwing", async () => {
     const { handlers } = await loadBridge();
     let prompt = "";
@@ -947,6 +1003,8 @@ describe("review mode", () => {
           path: "src/cache.ts",
           line: 42,
           severity: "error",
+          priority: "P1",
+          confidence: "high",
           title: "No reset",
           body: "The counter grows.",
         },
@@ -957,7 +1015,15 @@ describe("review mode", () => {
     const details = result.details as {
       review: {
         verdict: string;
-        findings: { path: string; line: number; severity: string; title: string; body: string }[];
+        findings: {
+          path: string;
+          line: number;
+          severity: string;
+          priority: string;
+          confidence: string;
+          title: string;
+          body: string;
+        }[];
       };
     };
     expect(details.review.verdict).toBe("request_changes");
@@ -965,6 +1031,8 @@ describe("review mode", () => {
       path: "src/cache.ts",
       line: 42,
       severity: "error",
+      priority: "P1",
+      confidence: "high",
       title: "No reset",
       body: "The counter grows.",
     });

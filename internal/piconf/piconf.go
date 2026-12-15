@@ -14,7 +14,9 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -185,6 +187,35 @@ func (s *Service) Inspect(workspace string) (Snapshot, error) {
 	}
 	snap.Fingerprint = fingerprint(snap)
 	return snap, nil
+}
+
+// SetResourceEnabled toggles one skill or extension for the user or project
+// settings file and returns the refreshed snapshot. Project changes require
+// trust.
+func (s *Service) SetResourceEnabled(workspace, kind, path string, project, enabled bool) (Snapshot, error) {
+	agentDir, err := agentDir()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	abs := ""
+	trusted := false
+	if ws := strings.TrimSpace(workspace); ws != "" {
+		if normalized, err := filepath.Abs(ws); err == nil {
+			abs = normalized
+			var decisions map[string]settings.TrustDecision
+			var fingerprints map[string]string
+			if s.store != nil {
+				snap := s.store.Snapshot()
+				decisions = snap.Trust
+				fingerprints = snap.TrustResources
+			}
+			trusted = trust.Inspect(abs, agentDir, decisions, fingerprints).Effective
+		}
+	}
+	if _, err := SetResourceEnabled(agentDir, abs, trusted, kind, path, project, enabled); err != nil {
+		return Snapshot{}, err
+	}
+	return s.Inspect(workspace)
 }
 
 // Models lists the models pi can use. It runs the same pi that discovery
@@ -532,6 +563,201 @@ func DisablePackage(agentDir, workspace string, trusted bool, source string) (bo
 	return true, nil
 }
 
+// SetResourceEnabled adds or removes an exact exclusion for a discovered
+// skill or extension. A disabled path gets a -path entry. Enabling removes
+// exclusions and adds +path unless the path is already listed. An untrusted
+// project writes nothing.
+func SetResourceEnabled(agentDir, workspace string, trusted bool, kind, path string, project, enabled bool) (bool, error) {
+	switch kind {
+	case "skills", "extensions", "prompts", "themes":
+	default:
+		return false, fmt.Errorf("unknown resource kind %q", kind)
+	}
+	path = strings.TrimSpace(path)
+	if path == "" || len(path) > 1024 || strings.ContainsAny(path, "\r\n") {
+		return false, errors.New("invalid resource path")
+	}
+	if !filepath.IsAbs(path) {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return false, err
+		}
+		path = abs
+	}
+	path = filepath.Clean(path)
+	base := agentDir
+	target := filepath.Join(agentDir, "settings.json")
+	if project {
+		if strings.TrimSpace(workspace) == "" || !trusted {
+			return false, errors.New("trust the project before changing its resources")
+		}
+		base = filepath.Join(workspace, ".pi")
+		target = filepath.Join(base, "settings.json")
+	}
+	changed := false
+	err := withFileLock(target, func() error {
+		root, exists, err := readObjectStrict(target)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			root = map[string]any{}
+		}
+		list := resourcePaths(root, kind)
+		next := make([]string, 0, len(list)+2)
+		hasPositive := false
+		hasPlus := false
+		excluded := false
+		negative := "-" + path
+		positive := "+" + path
+		for _, entry := range list {
+			raw := strings.TrimSpace(entry)
+			sign := byte(0)
+			rest := raw
+			if len(raw) > 0 && (raw[0] == '!' || raw[0] == '+' || raw[0] == '-') {
+				sign = raw[0]
+				rest = strings.TrimSpace(raw[1:])
+			}
+			if sign == '!' {
+				next = append(next, entry)
+				continue
+			}
+			if rest == "" {
+				next = append(next, entry)
+				continue
+			}
+			candidate := resolvePath(base, rest)
+			if candidate == "" || filepath.Clean(candidate) != path {
+				next = append(next, entry)
+				continue
+			}
+			switch sign {
+			case '-':
+				if enabled {
+					changed = true
+					continue
+				}
+				excluded = true
+				next = append(next, entry)
+			case '+':
+				hasPositive = true
+				hasPlus = true
+				if !enabled {
+					changed = true
+					continue
+				}
+				next = append(next, entry)
+			default:
+				hasPositive = true
+				if !enabled {
+					changed = true
+					continue
+				}
+				next = append(next, entry)
+			}
+		}
+		if !enabled {
+			if !excluded {
+				next = append(next, negative)
+				changed = true
+			}
+		} else if hasPlus {
+			// An exact inclusion overrides every glob exclusion.
+		} else if hasPositive {
+			if resourceGlobExcluded(next, kind, path, base) {
+				next = append(next, positive)
+				changed = true
+			}
+		} else if autoResourcePath(agentDir, workspace, kind, path, project) {
+			next = append(next, positive)
+			changed = true
+		} else {
+			next = append(next, path)
+			changed = true
+			if resourceGlobExcluded(next, kind, path, base) {
+				next = append(next, positive)
+				changed = true
+			}
+		}
+		if !changed {
+			return nil
+		}
+		setResourcePaths(root, kind, next)
+		return writeObject(target, root)
+	})
+	return changed, err
+}
+
+func resourceGlobExcluded(entries []string, kind, target, base string) bool {
+	filePaths := []string{target}
+	if kind == "skills" {
+		filePaths = append(filePaths, filepath.Join(target, "SKILL.md"))
+	}
+	for _, raw := range entries {
+		raw = strings.TrimSpace(raw)
+		if !strings.HasPrefix(raw, "!") {
+			continue
+		}
+		pattern := raw[1:]
+		for _, filePath := range filePaths {
+			if matchesResourceGlob(newMatchTarget(filePath, base), pattern) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func autoResourcePath(agentDir, workspace, kind, target string, project bool) bool {
+	if project {
+		if strings.TrimSpace(workspace) == "" {
+			return false
+		}
+		base, err := filepath.Abs(workspace)
+		if err != nil {
+			return false
+		}
+		if kind != "skills" {
+			return pathWithin(filepath.Join(base, ".pi", kind), target)
+		}
+		if pathWithin(filepath.Join(base, ".pi", "skills"), target) {
+			return true
+		}
+		for current := base; ; current = filepath.Dir(current) {
+			if pathWithin(filepath.Join(current, ".agents", "skills"), target) {
+				return true
+			}
+			if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
+				break
+			}
+			parent := filepath.Dir(current)
+			if parent == current {
+				break
+			}
+		}
+		return false
+	}
+	if pathWithin(filepath.Join(agentDir, kind), target) {
+		return true
+	}
+	if kind == "skills" {
+		if home, err := os.UserHomeDir(); err == nil {
+			return pathWithin(filepath.Join(home, ".agents", "skills"), target)
+		}
+	}
+	return false
+}
+
+func pathWithin(root, target string) bool {
+	root = filepath.Clean(root)
+	target = filepath.Clean(target)
+	rel, err := filepath.Rel(root, target)
+	if err != nil {
+		return false
+	}
+	return rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func disableInSettings(path, source string) (bool, error) {
 	changed := false
 	err := withFileLock(path, func() error {
@@ -701,24 +927,54 @@ func providersFrom(path string, warnings []string) ([]Provider, []string) {
 }
 
 type sourceDir struct {
-	path    string
-	source  string
-	active  bool
-	ref     string
-	project bool
+	path      string
+	source    string
+	active    bool
+	ref       string
+	project   bool
+	overrides []string
+	base      string
+}
+
+func resourcePatterns(root map[string]any, key string) []string {
+	var out []string
+	for _, raw := range resourcePaths(root, key) {
+		raw = strings.TrimSpace(raw)
+		if strings.HasPrefix(raw, "!") || strings.HasPrefix(raw, "+") || strings.HasPrefix(raw, "-") {
+			out = append(out, raw)
+		}
+	}
+	return out
 }
 
 func discoverSkills(user, project map[string]any, agentDir, ws string, trusted bool) []Resource {
-	dirs := []sourceDir{{path: filepath.Join(agentDir, "skills"), source: "user", active: true}}
+	userPatterns := resourcePatterns(user, "skills")
+	projectPatterns := resourcePatterns(project, "skills")
+	dirs := []sourceDir{{
+		path: filepath.Join(agentDir, "skills"), source: "user", active: true,
+		base: agentDir, overrides: userPatterns,
+	}}
 	if home, err := os.UserHomeDir(); err == nil {
-		dirs = append(dirs, sourceDir{path: filepath.Join(home, ".agents", "skills"), source: "agents", active: true})
+		agentsDir := filepath.Join(home, ".agents", "skills")
+		dirs = append(dirs, sourceDir{
+			path: agentsDir, source: "agents", active: true,
+			base: filepath.Dir(agentsDir), overrides: userPatterns,
+		})
 	}
 	var unresolved []Resource
 	if ws != "" {
 		if trusted {
-			dirs = append(dirs, sourceDir{path: filepath.Join(ws, ".pi", "skills"), source: "project", active: true, project: true})
+			projectBase := filepath.Join(ws, ".pi")
+			dirs = append(dirs, sourceDir{
+				path: filepath.Join(projectBase, "skills"), source: "project", active: true,
+				project: true, base: projectBase, overrides: projectPatterns,
+			})
 			for current := ws; ; current = filepath.Dir(current) {
-				dirs = append(dirs, sourceDir{path: filepath.Join(current, ".agents", "skills"), source: "project", active: true, project: true})
+				agentsDir := filepath.Join(current, ".agents", "skills")
+				dirs = append(dirs, sourceDir{
+					path: agentsDir, source: "project", active: true, project: true,
+					base: filepath.Dir(agentsDir), overrides: projectPatterns,
+				})
 				if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
 					break
 				}
@@ -740,11 +996,20 @@ func discoverSkills(user, project map[string]any, agentDir, ws string, trusted b
 }
 
 func discoverExtensions(user, project map[string]any, agentDir, ws string, trusted bool) []Resource {
-	dirs := []sourceDir{{path: filepath.Join(agentDir, "extensions"), source: "user", active: true}}
+	userPatterns := resourcePatterns(user, "extensions")
+	projectPatterns := resourcePatterns(project, "extensions")
+	dirs := []sourceDir{{
+		path: filepath.Join(agentDir, "extensions"), source: "user", active: true,
+		base: agentDir, overrides: userPatterns,
+	}}
 	var unresolved []Resource
 	if ws != "" {
 		if trusted {
-			dirs = append(dirs, sourceDir{path: filepath.Join(ws, ".pi", "extensions"), source: "project", active: true, project: true})
+			projectBase := filepath.Join(ws, ".pi")
+			dirs = append(dirs, sourceDir{
+				path: filepath.Join(projectBase, "extensions"), source: "project", active: true,
+				project: true, base: projectBase, overrides: projectPatterns,
+			})
 		} else {
 			unresolved = configuredEntries(project, "extensions", filepath.Join(ws, ".pi"))
 		}
@@ -760,19 +1025,40 @@ func discoverExtensions(user, project map[string]any, agentDir, ws string, trust
 // shortcut: 500 entries bounds project-controlled lists; raise it if a real
 // configuration grows beyond that.
 func configuredDirs(root map[string]any, key, base, source string, active, project bool) []sourceDir {
+	patterns := resourcePatterns(root, key)
 	var out []sourceDir
 	for _, raw := range resourcePaths(root, key) {
 		if len(out) >= 500 {
 			break
 		}
-		if key == "extensions" && skipExtensionEntry(raw) {
+		raw = strings.TrimSpace(raw)
+		if strings.HasPrefix(raw, "-") {
+			rest := strings.TrimSpace(raw[1:])
+			if rest == "" || strings.ContainsAny(rest, "*?") ||
+				key == "extensions" && strings.HasPrefix(rest, "builtin:") {
+				continue
+			}
+			path := resolvePath(base, rest)
+			if path == "" {
+				continue
+			}
+			out = append(out, sourceDir{
+				path: path, source: source, active: false, ref: raw, project: project,
+				base: base, overrides: patterns,
+			})
+			continue
+		}
+		if isResourcePattern(raw) || key == "extensions" && skipExtensionEntry(raw) {
 			continue
 		}
 		path := resolvePath(base, raw)
 		if path == "" {
 			continue
 		}
-		out = append(out, sourceDir{path: path, source: source, active: active, ref: raw, project: project})
+		out = append(out, sourceDir{
+			path: path, source: source, active: active, ref: raw, project: project,
+			base: base, overrides: patterns,
+		})
 	}
 	return out
 }
@@ -786,7 +1072,7 @@ func configuredEntries(root map[string]any, key, base string) []Resource {
 		if len(out) >= 500 {
 			break
 		}
-		if key == "extensions" && skipExtensionEntry(raw) {
+		if isResourcePattern(raw) || key == "extensions" && skipExtensionEntry(raw) {
 			continue
 		}
 		path := resolvePath(base, raw)
@@ -804,12 +1090,15 @@ func configuredEntries(root map[string]any, key, base string) []Resource {
 	return out
 }
 
+func isResourcePattern(raw string) bool {
+	raw = strings.TrimSpace(raw)
+	return strings.HasPrefix(raw, "!") || strings.HasPrefix(raw, "+") ||
+		strings.HasPrefix(raw, "-") || strings.ContainsAny(raw, "*?")
+}
+
 func skipExtensionEntry(raw string) bool {
 	raw = strings.TrimSpace(raw)
-	return strings.HasPrefix(raw, "builtin:") ||
-		strings.HasPrefix(raw, "!") ||
-		strings.HasPrefix(raw, "+") ||
-		strings.HasPrefix(raw, "-")
+	return strings.HasPrefix(raw, "builtin:") || isResourcePattern(raw)
 }
 
 func resolvePath(base, path string) string {
@@ -863,6 +1152,7 @@ func skillsIn(dirs []sourceDir) []Resource {
 			if name == "" {
 				name = strings.TrimSuffix(filepath.Base(skillPath), filepath.Ext(skillPath))
 			}
+			active := dir.active && enabledByOverrides(skillFile, dir.overrides, dir.base)
 			added++
 			out = append(out, Resource{
 				Name:        name,
@@ -870,7 +1160,7 @@ func skillsIn(dirs []sourceDir) []Resource {
 				Path:        skillPath,
 				Source:      dir.source,
 				Project:     dir.project,
-				Active:      dir.active,
+				Active:      active,
 				Ref:         dir.ref,
 			})
 		}
@@ -1050,11 +1340,13 @@ func extensionsIn(dirs []sourceDir) []Resource {
 			if dir.ref == "" && !valid {
 				continue
 			}
-			add(dir.path, strings.TrimSuffix(filepath.Base(dir.path), filepath.Ext(dir.path)), dir.source, dir.ref, dir.project, dir.active && valid)
+			active := dir.active && valid && enabledByOverrides(dir.path, dir.overrides, dir.base)
+			add(dir.path, strings.TrimSuffix(filepath.Base(dir.path), filepath.Ext(dir.path)), dir.source, dir.ref, dir.project, active)
 			continue
 		}
 		if dir.ref != "" && isExtensionDir(dir.path) {
-			add(dir.path, filepath.Base(dir.path), dir.source, dir.ref, dir.project, dir.active)
+			active := dir.active && enabledByOverrides(dir.path, dir.overrides, dir.base)
+			add(dir.path, filepath.Base(dir.path), dir.source, dir.ref, dir.project, active)
 			continue
 		}
 		entries, err := os.ReadDir(dir.path)
@@ -1076,7 +1368,8 @@ func extensionsIn(dirs []sourceDir) []Resource {
 				if dir.ref == "" && !valid {
 					continue
 				}
-				add(path, entry.Name(), dir.source, dir.ref, dir.project, dir.active && valid)
+				active := dir.active && valid && enabledByOverrides(path, dir.overrides, dir.base)
+				add(path, entry.Name(), dir.source, dir.ref, dir.project, active)
 				added++
 				continue
 			}
@@ -1084,7 +1377,8 @@ func extensionsIn(dirs []sourceDir) []Resource {
 			if dir.ref == "" && !valid {
 				continue
 			}
-			add(path, name, dir.source, dir.ref, dir.project, dir.active && valid)
+			active := dir.active && valid && enabledByOverrides(path, dir.overrides, dir.base)
+			add(path, name, dir.source, dir.ref, dir.project, active)
 			added++
 		}
 		if added == 0 && dir.ref != "" {
@@ -1098,6 +1392,175 @@ func extensionsIn(dirs []sourceDir) []Resource {
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+// enabledByOverrides mirrors pi's resource pattern order: glob exclusions
+// first, exact inclusions second, and exact exclusions last.
+func enabledByOverrides(filePath string, overrides []string, base string) bool {
+	if len(overrides) == 0 {
+		return true
+	}
+	target := newMatchTarget(filePath, base)
+	enabled := true
+	for _, raw := range overrides {
+		raw = strings.TrimSpace(raw)
+		if strings.HasPrefix(raw, "!") && matchesResourceGlob(target, raw[1:]) {
+			enabled = false
+		}
+	}
+	for _, raw := range overrides {
+		raw = strings.TrimSpace(raw)
+		if strings.HasPrefix(raw, "+") && matchesResourceExact(target, raw[1:]) {
+			enabled = true
+		}
+	}
+	for _, raw := range overrides {
+		raw = strings.TrimSpace(raw)
+		if strings.HasPrefix(raw, "-") && matchesResourceExact(target, raw[1:]) {
+			enabled = false
+		}
+	}
+	return enabled
+}
+
+type matchTarget struct {
+	rel        string
+	name       string
+	abs        string
+	parentRel  string
+	parentName string
+	parentAbs  string
+	hasParent  bool
+}
+
+func newMatchTarget(filePath, base string) matchTarget {
+	filePath = filepath.Clean(filePath)
+	base = filepath.Clean(base)
+	rel, err := filepath.Rel(base, filePath)
+	if err != nil {
+		rel = filePath
+	}
+	target := matchTarget{
+		rel:  filepath.ToSlash(rel),
+		name: filepath.Base(filePath),
+		abs:  filepath.ToSlash(filePath),
+	}
+	if target.name == "SKILL.md" {
+		parent := filepath.Dir(filePath)
+		parentRel, err := filepath.Rel(base, parent)
+		if err != nil {
+			parentRel = parent
+		}
+		target.parentRel = filepath.ToSlash(parentRel)
+		target.parentName = filepath.Base(parent)
+		target.parentAbs = filepath.ToSlash(parent)
+		target.hasParent = true
+	}
+	return target
+}
+
+func normalizeResourcePattern(pattern string) string {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "" {
+		return ""
+	}
+	pattern = strings.ReplaceAll(pattern, "\\", "/")
+	if pattern == "~" || strings.HasPrefix(pattern, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			if pattern == "~" {
+				pattern = filepath.ToSlash(home)
+			} else {
+				pattern = filepath.ToSlash(filepath.Join(home, pattern[2:]))
+			}
+		}
+	}
+	pattern = strings.TrimPrefix(pattern, "./")
+	if pattern == "" || pattern == "." {
+		return ""
+	}
+	return path.Clean(pattern)
+}
+
+func matchesResourceExact(target matchTarget, pattern string) bool {
+	pattern = normalizeResourcePattern(pattern)
+	if pattern == "" {
+		return false
+	}
+	if pattern == target.rel || pattern == target.abs {
+		return true
+	}
+	return target.hasParent && (pattern == target.parentRel || pattern == target.parentAbs)
+}
+
+func matchesResourceGlob(target matchTarget, pattern string) bool {
+	pattern = normalizeResourcePattern(pattern)
+	if pattern == "" {
+		return false
+	}
+	matcher, err := resourceGlobRegexp(pattern)
+	if err != nil {
+		return false
+	}
+	if matcher.MatchString(target.rel) || matcher.MatchString(target.name) || matcher.MatchString(target.abs) {
+		return true
+	}
+	return target.hasParent &&
+		(matcher.MatchString(target.parentRel) || matcher.MatchString(target.parentName) || matcher.MatchString(target.parentAbs))
+}
+
+func resourceGlobRegexp(pattern string) (*regexp.Regexp, error) {
+	runes := []rune(pattern)
+	var out strings.Builder
+	out.WriteString("^")
+	for i := 0; i < len(runes); {
+		switch runes[i] {
+		case '*':
+			j := i
+			for j < len(runes) && runes[j] == '*' {
+				j++
+			}
+			if j-i >= 2 {
+				if j < len(runes) && runes[j] == '/' {
+					out.WriteString("(?:[^/]+/)*")
+					j++
+				} else {
+					out.WriteString(".*")
+				}
+			} else {
+				out.WriteString("[^/]*")
+			}
+			i = j
+		case '?':
+			out.WriteString("[^/]")
+			i++
+		case '[':
+			end := -1
+			for j := i + 1; j < len(runes); j++ {
+				if runes[j] == ']' {
+					end = j
+					break
+				}
+			}
+			if end < 0 {
+				out.WriteString(`\[`)
+				i++
+				continue
+			}
+			class := string(runes[i+1 : end])
+			if strings.HasPrefix(class, "!") {
+				class = "^" + class[1:]
+			}
+			out.WriteByte('[')
+			out.WriteString(class)
+			out.WriteByte(']')
+			i = end + 1
+		default:
+			out.WriteString(regexp.QuoteMeta(string(runes[i])))
+			i++
+		}
+	}
+	out.WriteString("$")
+	return regexp.Compile(out.String())
 }
 
 func isExtensionDir(path string) bool {

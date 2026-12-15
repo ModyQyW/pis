@@ -1,7 +1,6 @@
 package gitx
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"pis/internal/capbuf"
 )
 
 // ReviewDiff is one change prepared for review mode.
@@ -111,39 +112,21 @@ func untrackedPatches(ctx context.Context, dir string) string {
 		}
 		cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		cmd := exec.CommandContext(cctx, "git", "-C", dir, "diff", "--no-index", "--no-color", "--", "/dev/null", path)
-		stdout := &cappedBuffer{limit: maxReviewBytes - buf.Len()}
+		stdout := &capbuf.Buffer{Limit: maxReviewBytes - buf.Len()}
 		cmd.Stdout = stdout
 		cmd.Stderr = nil
 		_ = cmd.Run()
 		cancel()
-		if stdout.buf.Len() == 0 {
+		if stdout.Len() == 0 {
 			continue
 		}
-		buf.WriteString(stdout.buf.String())
+		buf.WriteString(stdout.String())
 		if !strings.HasSuffix(buf.String(), "\n") {
 			buf.WriteString("\n")
 		}
 		count++
 	}
 	return buf.String()
-}
-
-// cappedBuffer keeps at most limit bytes while reporting every write as
-// accepted, so a huge diff is discarded instead of buffered in memory.
-type cappedBuffer struct {
-	buf   bytes.Buffer
-	limit int
-}
-
-func (w *cappedBuffer) Write(p []byte) (int, error) {
-	total := len(p)
-	if room := w.limit - w.buf.Len(); room > 0 {
-		if len(p) > room {
-			p = p[:room]
-		}
-		w.buf.Write(p)
-	}
-	return total, nil
 }
 
 func finishReview(label, diff string) ReviewDiff {

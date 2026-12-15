@@ -129,6 +129,26 @@ func TestPreviewSQLite(t *testing.T) {
 	}
 }
 
+func TestParseSearchHTML(t *testing.T) {
+	source := `<div class="result">
+<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fdocs">Example <b>Docs</b></a>
+<a class="result__snippet" href="x">Read the &amp; docs.</a>
+</div>
+<div class="result">
+<a class="result__a" href="http://127.0.0.1/private">Private</a>
+</div>`
+	results := parseSearchHTML(source, 5)
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1", len(results))
+	}
+	if results[0].URL != "https://example.com/docs" || results[0].Title != "Example Docs" {
+		t.Fatalf("unexpected first result: %+v", results[0])
+	}
+	if results[0].Snippet != "Read the & docs." {
+		t.Fatalf("unexpected snippet: %q", results[0].Snippet)
+	}
+}
+
 func TestFetchURL(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")

@@ -67,6 +67,48 @@ func TestScanFindsAndMasksSecretsAndTracksDismissal(t *testing.T) {
 	}
 }
 
+func TestIngestModelFindingsKeepsDismissedFindings(t *testing.T) {
+	svc := New(t.TempDir())
+	workspace := t.TempDir()
+	first := Finding{
+		ID:       "model-a",
+		Rule:     "model",
+		Severity: "medium",
+		Title:    "Unsafe call",
+		Message:  "Fix it.",
+		File:     "a.go",
+		Line:     3,
+	}
+	if _, err := svc.IngestModelFindings(workspace, "", []Finding{first}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Dismiss(workspace, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	result, err := svc.IngestModelFindings(workspace, "", []Finding{{
+		ID:       "model-b",
+		Rule:     "model",
+		Severity: "low",
+		Title:    "Another finding",
+		Message:  "Fix it too.",
+		File:     "b.go",
+		Line:     7,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := map[string]string{}
+	for _, finding := range result.Findings {
+		status[finding.ID] = finding.Status
+	}
+	if status["model-a"] != "dismissed" {
+		t.Fatalf("dismissed finding lost: %+v", result.Findings)
+	}
+	if status["model-b"] != "open" {
+		t.Fatalf("new finding missing: %+v", result.Findings)
+	}
+}
+
 func TestScanScopeExportsAndEscapes(t *testing.T) {
 	root := t.TempDir()
 	workspace := filepath.Join(root, "app")

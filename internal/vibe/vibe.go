@@ -88,13 +88,18 @@ type sessionRef struct {
 
 // Service owns active and recent vibe runs.
 type Service struct {
-	runner runner
+	runner  runner
+	trusted func(string) bool
 
 	mu       sync.Mutex
 	runs     map[string]*Run
 	order    []string
 	sessions map[string]sessionRef
 }
+
+// SetTrusted sets the project trust check for new sessions. A trusted
+// workspace lets pi load project resources and repository settings.
+func (s *Service) SetTrusted(fn func(string) bool) { s.trusted = fn }
 
 // New creates a vibe service backed by the manager. mgr may be nil in tests
 // that only validate input.
@@ -144,6 +149,7 @@ func (s *Service) Start(ctx context.Context, workspace, prompt string, workers i
 	if workers < minWorkers || workers > maxWorkers {
 		return Run{}, fmt.Errorf("worker count must be between %d and %d", minWorkers, maxWorkers)
 	}
+	trusted := s.trusted != nil && s.trusted(abs)
 	run := &Run{
 		ID:        newID(),
 		Workspace: abs,
@@ -169,6 +175,8 @@ func (s *Service) Start(ctx context.Context, workspace, prompt string, workers i
 			Name:         fmt.Sprintf("Vibe worker %d", i+1),
 			SystemPrompt: sys,
 			GuardPolicy:  "off",
+			EnforceRules: true,
+			Trusted:      trusted,
 			Internal:     true,
 			Agent:        "vibe",
 		})
@@ -583,12 +591,15 @@ func (s *Service) startReview(runID string) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	trusted := s.trusted != nil && s.trusted(workspace)
 	started, err := s.runner.Start(ctx, agent.StartRequest{
 		Cwd:          workspace,
 		Name:         "Vibe review",
 		SystemPrompt: "You review the outputs of parallel workers that worked on the same task. Compare their results. Report agreements, conflicts, missing work, and the next step. Read the workspace when needed. Do not edit files.",
 		Tools:        []string{"read", "grep", "find", "ls"},
 		GuardPolicy:  "off",
+		EnforceRules: true,
+		Trusted:      trusted,
 		Internal:     true,
 		Agent:        "vibe-review",
 	})

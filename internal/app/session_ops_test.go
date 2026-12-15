@@ -1,8 +1,11 @@
 package app
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +46,49 @@ func TestProfilesSwitchAgentDir(t *testing.T) {
 	}
 	if err := svc.SetProfile("../evil"); err == nil {
 		t.Fatal("expected invalid profile error")
+	}
+}
+
+func TestMoveToWorktreeCleansUpOnFailure(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	t.Setenv("PI_CODING_AGENT_DIR", t.TempDir())
+	sessionDir := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", sessionDir)
+	workspace := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", workspace}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q")
+	runGit("config", "user.name", "test")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "commit.gpgsign", "false")
+	if err := os.WriteFile(filepath.Join(workspace, "a.txt"), []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "a.txt")
+	runGit("commit", "-qm", "first")
+	badSession := filepath.Join(sessionDir, "bad.jsonl")
+	if err := os.WriteFile(badSession, []byte("not a session\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "worktree")
+	svc := NewSessions(nil, func(string) bool { return true }, func(string) bool { return true }, t.TempDir())
+	if _, err := svc.MoveToWorktree(context.Background(), badSession, workspace, "move-test", target); err == nil {
+		t.Fatal("invalid session did not fail")
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("worktree path remains: %v", err)
+	}
+	if branches := runGit("branch", "--list", "move-test"); branches != "" {
+		t.Fatalf("branch remains: %q", branches)
 	}
 }
 

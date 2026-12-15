@@ -26,6 +26,12 @@ type RepoConfig struct {
 	Sandbox     *bool        `json:"sandbox,omitempty"`
 	Permissions *Permissions `json:"permissions,omitempty"`
 	ExtraRoots  []string     `json:"extraRoots,omitempty"`
+	// Roles merges over user roles. Prewalk, compaction, and stream rules
+	// replace the user values when set.
+	Roles       map[string]Role     `json:"roles,omitempty"`
+	Prewalk     *PrewalkSettings    `json:"prewalk,omitempty"`
+	Compaction  *CompactionSettings `json:"compaction,omitempty"`
+	StreamRules *[]StreamRule       `json:"streamRules,omitempty"`
 }
 
 // ResolvedSettings is the merged settings for one workspace plus the source
@@ -136,6 +142,28 @@ func ValidateRepo(cfg RepoConfig) error {
 	if len(roots) > maxRepoRoots {
 		return fmt.Errorf("at most %d extra workspace roots are supported", maxRepoRoots)
 	}
+	if cfg.Roles != nil {
+		if err := ValidateRoles(cfg.Roles); err != nil {
+			return err
+		}
+	}
+	if cfg.Prewalk != nil {
+		into := strings.TrimSpace(cfg.Prewalk.Into)
+		if len(into) > 120 || strings.ContainsAny(into, " \t\r\n") {
+			return errors.New("invalid prewalk target")
+		}
+	}
+	if cfg.Compaction != nil {
+		t := cfg.Compaction.ThresholdTokens
+		if t < 0 || t > 10_000_000 {
+			return errors.New("compaction threshold is out of range")
+		}
+	}
+	if cfg.StreamRules != nil {
+		if err := ValidateStreamRules(*cfg.StreamRules); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -237,6 +265,39 @@ func cleanRepo(cfg RepoConfig) (RepoConfig, []string) {
 	} else {
 		cfg.ExtraRoots = roots
 	}
+	if cfg.Roles != nil {
+		if err := ValidateRoles(cfg.Roles); err != nil {
+			warnings = append(warnings, err.Error())
+			cfg.Roles = nil
+		} else {
+			cfg.Roles = CleanRoles(cfg.Roles)
+		}
+	}
+	if cfg.Prewalk != nil {
+		into := strings.TrimSpace(cfg.Prewalk.Into)
+		if len(into) > 120 || strings.ContainsAny(into, " \t\r\n") {
+			warnings = append(warnings, "invalid prewalk target")
+			cfg.Prewalk = nil
+		} else {
+			cfg.Prewalk.Into = into
+		}
+	}
+	if cfg.Compaction != nil {
+		t := cfg.Compaction.ThresholdTokens
+		if t < 0 || t > 10_000_000 {
+			warnings = append(warnings, "compaction threshold is out of range")
+			cfg.Compaction = nil
+		}
+	}
+	if cfg.StreamRules != nil {
+		if err := ValidateStreamRules(*cfg.StreamRules); err != nil {
+			warnings = append(warnings, err.Error())
+			cfg.StreamRules = nil
+		} else {
+			cleaned := CleanStreamRules(*cfg.StreamRules)
+			cfg.StreamRules = &cleaned
+		}
+	}
 	return cfg, warnings
 }
 
@@ -272,6 +333,10 @@ func ResolveSettings(user Settings, repo RepoConfig) (Settings, map[string]strin
 		"sandbox":     SourceUser,
 		"permissions": SourceUser,
 		"extraRoots":  SourceUser,
+		"roles":       SourceUser,
+		"prewalk":     SourceUser,
+		"compaction":  SourceUser,
+		"streamRules": SourceUser,
 	}
 	if repo.Theme != nil {
 		eff.Theme = *repo.Theme
@@ -300,6 +365,31 @@ func ResolveSettings(user Settings, repo RepoConfig) (Settings, map[string]strin
 	if len(repo.ExtraRoots) > 0 {
 		sources["extraRoots"] = SourceRepository
 	}
+	if repo.Roles != nil {
+		merged := make(map[string]Role, len(eff.Roles)+len(repo.Roles))
+		for id, role := range eff.Roles {
+			merged[id] = role
+		}
+		for id, role := range repo.Roles {
+			merged[id] = role
+		}
+		eff.Roles = merged
+		sources["roles"] = SourceRepository
+	}
+	if repo.Prewalk != nil {
+		prewalk := *repo.Prewalk
+		eff.Prewalk = prewalk
+		sources["prewalk"] = SourceRepository
+	}
+	if repo.Compaction != nil {
+		compaction := *repo.Compaction
+		eff.Compaction = compaction
+		sources["compaction"] = SourceRepository
+	}
+	if repo.StreamRules != nil {
+		eff.StreamRules = append([]StreamRule(nil), (*repo.StreamRules)...)
+		sources["streamRules"] = SourceRepository
+	}
 	return eff, sources
 }
 
@@ -324,6 +414,10 @@ func ResolveRepo(user Settings, workspace string, trusted bool) ResolvedSettings
 			"sandbox":     SourceUser,
 			"permissions": SourceUser,
 			"extraRoots":  SourceUser,
+			"roles":       SourceUser,
+			"prewalk":     SourceUser,
+			"compaction":  SourceUser,
+			"streamRules": SourceUser,
 		},
 		RepoPath:   path,
 		ExtraRoots: []string{},

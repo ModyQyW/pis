@@ -52,6 +52,36 @@ func TestTodayUsageSumsLedger(t *testing.T) {
 	}
 }
 
+func TestUsageHistoryGroupsByLocalDay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "usage.jsonl")
+	manager := NewManager(func(Event) {})
+	manager.SetUsagePath(path)
+	now := time.Now()
+	recent := now.AddDate(0, 0, -5)
+	old := now.AddDate(0, 0, -45)
+	for _, rec := range []usageRecord{
+		{At: now, SessionID: "a", Cost: 0.2, Tokens: 10},
+		{At: now, SessionID: "b", Cost: 0.3, Tokens: 20},
+		{At: recent, SessionID: "c", Cost: 1, Tokens: 100},
+		{At: old, SessionID: "d", Cost: 9, Tokens: 900},
+	} {
+		if err := appendUsage(path, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	history := manager.UsageHistory(30)
+	if len(history) != 2 {
+		t.Fatalf("history = %+v", history)
+	}
+	today := now.Format("2006-01-02")
+	if history[0].Date != today || history[0].Cost != 0.5 || history[0].Tokens != 30 || history[0].Runs != 2 {
+		t.Fatalf("today = %+v", history[0])
+	}
+	if history[1].Date != recent.Format("2006-01-02") || history[1].Cost != 1 || history[1].Runs != 1 {
+		t.Fatalf("recent = %+v", history[1])
+	}
+}
+
 func TestUsageRefreshParsesCapEvent(t *testing.T) {
 	raw, _ := json.Marshal(map[string]any{
 		"type": "message_end",

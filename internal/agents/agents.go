@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"pis/internal/agent"
+	"pis/internal/gitx"
 	"pis/internal/settings"
 )
 
@@ -34,6 +35,11 @@ type Definition struct {
 	Tools        []string          `json:"tools"`
 	Model        agent.ModelChoice `json:"model"`
 	Enabled      bool              `json:"enabled"`
+	// MaxCost stops the run when its reported cost reaches this USD amount.
+	// Zero disables the limit.
+	MaxCost float64 `json:"maxCost,omitempty"`
+	// Worktree runs the agent in a new linked worktree and branch.
+	Worktree bool `json:"worktree,omitempty"`
 }
 
 // Run is one started agent.
@@ -54,6 +60,11 @@ type Run struct {
 	Output       string    `json:"output,omitempty"`
 	// Depth is 0 for an agent the user started and grows for nested agents.
 	Depth int `json:"depth"`
+	// MaxCost is the run cost limit in USD. Zero means no limit.
+	MaxCost float64 `json:"maxCost,omitempty"`
+	// Worktree and Branch identify the isolated checkout when enabled.
+	Worktree string `json:"worktree,omitempty"`
+	Branch   string `json:"branch,omitempty"`
 }
 
 const (
@@ -139,6 +150,9 @@ func (s *Store) Save(def Definition) (Definition, error) {
 	}
 	if !settings.ValidThinking(def.Model.Thinking) {
 		return Definition{}, errors.New("unknown thinking level")
+	}
+	if def.MaxCost < 0 || def.MaxCost > 10000 {
+		return Definition{}, errors.New("the cost limit must be between 0 and 10000")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -271,10 +285,20 @@ func builtins() []Definition {
 	}
 }
 
+type runner interface {
+	Start(ctx context.Context, req agent.StartRequest) (agent.SessionInfo, error)
+	Prompt(ctx context.Context, req agent.PromptRequest) (agent.PromptResult, error)
+	Abort(ctx context.Context, id string) error
+	Close(id string)
+	Info(id string) agent.SessionInfo
+}
+
 // Service starts and tracks agent runs.
 type Service struct {
-	mgr   *agent.Manager
-	store *Store
+	runner    runner
+	store     *Store
+	trusted   func(string) bool
+	webSearch func() bool
 
 	mu   sync.Mutex
 	runs map[string]*Run
@@ -284,8 +308,19 @@ type Service struct {
 
 // New creates the service. mgr may be nil in tests; StartRun then fails.
 func New(mgr *agent.Manager, store *Store) *Service {
-	return &Service{mgr: mgr, store: store, runs: map[string]*Run{}}
+	var r runner
+	if mgr != nil {
+		r = mgr
+	}
+	return &Service{runner: r, store: store, runs: map[string]*Run{}}
 }
+
+// SetTrusted sets the project trust check for new runs. A trusted workspace
+// lets pi load project resources and repository settings for the child.
+func (s *Service) SetTrusted(fn func(string) bool) { s.trusted = fn }
+
+// SetWebSearch sets the opt-in web search check for new runs.
+func (s *Service) SetWebSearch(fn func() bool) { s.webSearch = fn }
 
 // Definitions returns the saved agent definitions.
 func (s *Service) Definitions() ([]Definition, error) { return s.store.List() }
@@ -301,7 +336,7 @@ func (s *Service) RemoveDefinition(id string) error { return s.store.Remove(id) 
 // StartRun starts a named agent on task in workspace. parent is the app
 // session id that asked for it, or empty for a direct start.
 func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent string) (Run, error) {
-	if s.mgr == nil {
+	if s.runner == nil {
 		return Run{}, errors.New("agent runs are unavailable")
 	}
 	task = strings.TrimSpace(task)
@@ -355,16 +390,46 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 		return Run{}, fmt.Errorf("nested agents stop at depth %d", maxDepth)
 	}
 	tools := append([]string(nil), def.Tools...)
-	if len(tools) > 0 && !contains(tools, "pis_agent") {
-		tools = append(tools, "pis_agent")
+	if len(tools) > 0 {
+		for _, name := range []string{"pis_agent", "pis_web_fetch", "pis_read_document"} {
+			if !contains(tools, name) {
+				tools = append(tools, name)
+			}
+		}
+		if s.webSearch != nil && s.webSearch() && !contains(tools, "pis_web_search") {
+			tools = append(tools, "pis_web_search")
+		}
+	}
+	trusted := s.trusted != nil && s.trusted(abs)
+	runID := newID()
+	runWorkspace := abs
+	worktreePath := ""
+	branch := ""
+	if def.Worktree {
+		worktreePath = filepath.Join(filepath.Dir(s.store.path), "agent-worktrees", runID)
+		branch = "pis-agent/" + runID
+		if err := gitx.New().AddWorktree(ctx, abs, worktreePath, branch, true); err != nil {
+			return Run{}, fmt.Errorf("create agent worktree: %w", err)
+		}
+		runWorkspace = worktreePath
+	}
+	cleanupWorktree := func() {
+		if worktreePath != "" {
+			_ = gitx.New().RemoveWorktree(context.Background(), abs, worktreePath, true)
+		}
+		if branch != "" {
+			_ = gitx.DeleteBranch(context.Background(), abs, branch)
+		}
 	}
 	req := agent.StartRequest{
-		Cwd:          abs,
+		Cwd:          runWorkspace,
 		Name:         def.Name,
 		SystemPrompt: def.Instructions,
 		Tools:        tools,
 		Role:         "task",
 		GuardPolicy:  "off",
+		EnforceRules: true,
+		Trusted:      trusted,
 		Parent:       parent,
 		Internal:     true,
 		Agent:        def.ID,
@@ -373,21 +438,25 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 		model := def.Model
 		req.Model = &model
 	}
-	started, err := s.mgr.Start(ctx, req)
+	started, err := s.runner.Start(ctx, req)
 	if err != nil {
+		cleanupWorktree()
 		return Run{}, err
 	}
 	run := Run{
-		ID:           newID(),
+		ID:           runID,
 		DefinitionID: def.ID,
 		Name:         def.Name,
 		Task:         task,
-		Workspace:    abs,
+		Workspace:    runWorkspace,
 		SessionID:    started.ID,
 		File:         started.File,
 		Status:       StatusStarting,
 		StartedAt:    time.Now(),
 		Depth:        depth,
+		MaxCost:      def.MaxCost,
+		Worktree:     worktreePath,
+		Branch:       branch,
 	}
 	s.mu.Lock()
 	s.runs[run.ID] = &run
@@ -395,9 +464,9 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 	evicted := s.trimLocked()
 	s.mu.Unlock()
 	for _, id := range evicted {
-		s.mgr.Close(id)
+		s.runner.Close(id)
 	}
-	if _, err := s.mgr.Prompt(ctx, agent.PromptRequest{SessionID: started.ID, Message: task}); err != nil {
+	if _, err := s.runner.Prompt(ctx, agent.PromptRequest{SessionID: started.ID, Message: task}); err != nil {
 		s.mu.Lock()
 		delete(s.runs, run.ID)
 		order := s.order[:0]
@@ -408,7 +477,8 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 		}
 		s.order = order
 		s.mu.Unlock()
-		s.mgr.Close(started.ID)
+		s.runner.Close(started.ID)
+		cleanupWorktree()
 		return Run{}, err
 	}
 	s.mu.Lock()
@@ -438,7 +508,7 @@ func (s *Service) Runs() []Run {
 
 // Steer sends a message to a running agent.
 func (s *Service) Steer(ctx context.Context, runID, message string) error {
-	if s.mgr == nil {
+	if s.runner == nil {
 		return errors.New("agent runs are unavailable")
 	}
 	if strings.TrimSpace(message) == "" {
@@ -456,7 +526,7 @@ func (s *Service) Steer(ctx context.Context, runID, message string) error {
 	if status != StatusRunning && status != StatusStarting {
 		return errors.New("the run is not active")
 	}
-	_, err := s.mgr.Prompt(ctx, agent.PromptRequest{
+	_, err := s.runner.Prompt(ctx, agent.PromptRequest{
 		SessionID: sessionID,
 		Message:   message,
 		Behavior:  "steer",
@@ -466,7 +536,7 @@ func (s *Service) Steer(ctx context.Context, runID, message string) error {
 
 // Stop aborts and closes a run.
 func (s *Service) Stop(ctx context.Context, runID string) error {
-	if s.mgr == nil {
+	if s.runner == nil {
 		return errors.New("agent runs are unavailable")
 	}
 	s.mu.Lock()
@@ -485,9 +555,9 @@ func (s *Service) Stop(ctx context.Context, runID string) error {
 	file := run.File
 	s.mu.Unlock()
 	if active {
-		_ = s.mgr.Abort(ctx, sessionID)
+		_ = s.runner.Abort(ctx, sessionID)
 	}
-	s.mgr.Close(sessionID)
+	s.runner.Close(sessionID)
 	if active && output == "" && file != "" {
 		if text, err := lastAssistantText(file); err == nil {
 			s.mu.Lock()
@@ -528,6 +598,7 @@ func (s *Service) Observe(ev agent.Event) {
 	var settledFile string
 	var settledID string
 	var settledSession string
+	var stopSession string
 	s.mu.Lock()
 	run := s.runForSessionLocked(ev.SessionID)
 	if run == nil {
@@ -552,6 +623,13 @@ func (s *Service) Observe(ev agent.Event) {
 			run.Cost += cost
 			run.Tokens += tokens
 		}
+		if run.MaxCost > 0 && run.Cost >= run.MaxCost &&
+			(run.Status == StatusRunning || run.Status == StatusStarting) {
+			run.Status = StatusError
+			run.Error = fmt.Sprintf("cost limit reached ($%.4f); the run stopped", run.MaxCost)
+			run.EndedAt = time.Now()
+			stopSession = run.SessionID
+		}
 	case ev.Kind == "event" && head.Type == "agent_settled":
 		if run.Status == StatusRunning || run.Status == StatusStarting {
 			run.Status = StatusSettled
@@ -562,10 +640,13 @@ func (s *Service) Observe(ev agent.Event) {
 		}
 	}
 	s.mu.Unlock()
-	if settledSession != "" && s.mgr != nil {
+	if stopSession != "" && s.runner != nil {
+		s.runner.Close(stopSession)
+	}
+	if settledSession != "" && s.runner != nil {
 		// A settled run does not need its pi process. Output is read from the
 		// session file, so close the process and free its memory.
-		s.mgr.Close(settledSession)
+		s.runner.Close(settledSession)
 	}
 	if settledID != "" {
 		go func() {
@@ -625,6 +706,10 @@ func (s *Service) Handler(token string) http.Handler {
 		writeJSON(w, http.StatusOK, defs)
 	})
 	mux.HandleFunc("/spawn", func(w http.ResponseWriter, r *http.Request) {
+		if s.runner == nil {
+			writeError(w, http.StatusServiceUnavailable, "agent runs are unavailable")
+			return
+		}
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "use POST")
 			return
@@ -640,7 +725,7 @@ func (s *Service) Handler(token string) http.Handler {
 		// The caller names its own session, and the server picks the
 		// workspace. A pi session cannot start a run in another folder.
 		parent := strings.TrimSpace(body.Parent)
-		info := s.mgr.Info(parent)
+		info := s.runner.Info(parent)
 		if parent == "" || info.ID == "" {
 			writeError(w, http.StatusBadRequest, "the parent session is not open")
 			return

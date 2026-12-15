@@ -215,6 +215,30 @@ func Unpack(archive, cwd string, allowProject bool) (string, error) {
 	return installSession(data, cwd, allowProject)
 }
 
+// CloneToWorkspace writes a copy of a session with a new id and cwd, so the
+// same history can continue in another worktree. The source file stays
+// unchanged.
+func CloneToWorkspace(path, workspace string, allowProject bool) (string, error) {
+	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
+		return "", errors.New("not a session file")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("not a regular session file")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	if len(data) > 128<<20 {
+		return "", errors.New("session file is too large")
+	}
+	return installSession(data, workspace, allowProject)
+}
+
 func installSession(data []byte, cwd string, allowProject bool) (string, error) {
 	dir, err := targetSessionDir(cwd, allowProject)
 	if err != nil {

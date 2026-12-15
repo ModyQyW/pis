@@ -3,23 +3,228 @@
 package mcp
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
+	"pis/internal/capbuf"
 	"pis/internal/jsonx"
 	"pis/internal/sessions"
 )
 
 // Service is the bound MCP configuration API.
-type Service struct{}
+type Service struct {
+	executablePath func() string
+	reload         func(context.Context, string) error
+	trusted        func(string) bool
+}
 
-// New creates an MCP configuration service.
-func New() *Service { return &Service{} }
+// New creates an MCP configuration service. executablePath returns the pi
+// executable for login and test commands. reload sends /reload to one live
+// session. trusted reports whether commands can use project resources.
+func New(executablePath func() string, reload func(context.Context, string) error, trusted func(string) bool) *Service {
+	return &Service{executablePath: executablePath, reload: reload, trusted: trusted}
+}
+
+func (s *Service) executable() (string, error) {
+	if s.executablePath == nil {
+		return "", errors.New("pi is not available")
+	}
+	exe := s.executablePath()
+	if exe == "" {
+		return "", errors.New("pi was not found")
+	}
+	return exe, nil
+}
+
+func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout time.Duration, args ...string) (string, error) {
+	exe, err := s.executable()
+	if err != nil {
+		return "", err
+	}
+	cctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, exe, args...)
+	if strings.TrimSpace(workspace) != "" {
+		cmd.Dir = workspace
+	}
+	env := append([]string(nil), os.Environ()...)
+	env = append(env, "PIS=1")
+	agentDir := sessions.AgentDir()
+	tempDir := ""
+	if strings.TrimSpace(workspace) != "" && s.trusted != nil && s.trusted(workspace) {
+		if agentDir == "" {
+			return "", errors.New("pi agent directory is unavailable")
+		}
+		var err error
+		tempDir, err = prepareTrustedAgentDir(agentDir, workspace)
+		if err != nil {
+			return "", fmt.Errorf("prepare trusted MCP context: %w", err)
+		}
+		defer os.RemoveAll(tempDir)
+		env = replaceEnv(env, "PI_CODING_AGENT_DIR", tempDir)
+	}
+	cmd.Env = env
+	stdout := &capbuf.Buffer{Limit: 64 << 10}
+	stderr := &capbuf.Buffer{Limit: 8 << 10}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	runErr := cmd.Run()
+	var syncErr error
+	if tempDir != "" {
+		syncErr = syncMCPAuth(tempDir, agentDir)
+	}
+	out := strings.TrimSpace(stdout.WithMarker())
+	if runErr != nil {
+		detail := strings.TrimSpace(stderr.WithMarker())
+		if detail == "" {
+			detail = out
+		}
+		if detail == "" {
+			detail = runErr.Error()
+		}
+		if len(detail) > 4000 {
+			detail = detail[:4000]
+		}
+		return "", fmt.Errorf("pi mcp %s: %s", strings.Join(args[1:2], " "), detail)
+	}
+	if syncErr != nil {
+		return "", fmt.Errorf("save MCP credentials: %w", syncErr)
+	}
+	return out, nil
+}
+
+func replaceEnv(env []string, key, value string) []string {
+	prefix := key + "="
+	out := make([]string, 0, len(env)+1)
+	for _, item := range env {
+		if !strings.HasPrefix(item, prefix) {
+			out = append(out, item)
+		}
+	}
+	return append(out, prefix+value)
+}
+
+func prepareTrustedAgentDir(agentDir, workspace string) (string, error) {
+	tempDir, err := os.MkdirTemp("", "pis-mcp-agent-")
+	if err != nil {
+		return "", err
+	}
+	fail := func(err error) (string, error) {
+		_ = os.RemoveAll(tempDir)
+		return "", err
+	}
+	abs, err := filepath.Abs(workspace)
+	if err != nil {
+		return fail(err)
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = resolved
+	}
+	trust, err := json.Marshal(map[string]bool{abs: true})
+	if err != nil {
+		return fail(err)
+	}
+	if err := os.WriteFile(filepath.Join(tempDir, "trust.json"), trust, 0o600); err != nil {
+		return fail(err)
+	}
+	for _, name := range []string{"mcp.json", "models.json", "settings.json", "auth.json", "mcp-auth.json", "mcp.log"} {
+		src := filepath.Join(agentDir, name)
+		info, err := os.Stat(src)
+		if err != nil || info.IsDir() {
+			continue
+		}
+		dst := filepath.Join(tempDir, name)
+		if err := os.Link(src, dst); err == nil {
+			continue
+		}
+		if err := os.Symlink(src, dst); err == nil {
+			continue
+		}
+		data, err := os.ReadFile(src)
+		if err != nil {
+			return fail(fmt.Errorf("copy %s: %w", name, err))
+		}
+		if err := os.WriteFile(dst, data, 0o600); err != nil {
+			return fail(fmt.Errorf("copy %s: %w", name, err))
+		}
+	}
+	return tempDir, nil
+}
+
+func syncMCPAuth(tempDir, agentDir string) error {
+	data, err := os.ReadFile(filepath.Join(tempDir, "mcp-auth.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(agentDir, "mcp-auth.json")
+	if current, err := os.ReadFile(dst); err == nil && bytes.Equal(current, data) {
+		return nil
+	}
+	file, err := os.CreateTemp(agentDir, ".mcp-auth-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := file.Name()
+	defer os.Remove(tmp)
+	if err := file.Chmod(0o600); err != nil {
+		file.Close()
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// Login signs in to an OAuth MCP server with `pi mcp login`. The browser
+// opens from pi. The output is returned for the dialog.
+func (s *Service) Login(ctx context.Context, workspace, name string, local bool) (string, error) {
+	if local && strings.TrimSpace(workspace) != "" && s.trusted != nil && !s.trusted(workspace) {
+		return "", errors.New("trust the project before signing in to a local MCP server")
+	}
+	name = strings.TrimSpace(name)
+	if !validName(name) {
+		return "", errors.New("server name may contain letters, digits, _ and - only")
+	}
+	args := []string{"mcp", "login", name}
+	if local {
+		args = append(args, "-l")
+	}
+	return s.runMCPShell(ctx, workspace, 5*time.Minute, args...)
+}
+
+// Test connects to every enabled server and returns pi's status output.
+func (s *Service) Test(ctx context.Context, workspace string) (string, error) {
+	return s.runMCPShell(ctx, workspace, 90*time.Second, "mcp", "list")
+}
+
+// Reload asks a live pi session to run /reload.
+func (s *Service) Reload(ctx context.Context, sessionID string) error {
+	id := strings.TrimSpace(sessionID)
+	if id == "" {
+		return errors.New("open a chat before reloading MCP servers")
+	}
+	if s.reload == nil {
+		return errors.New("pi is not available")
+	}
+	return s.reload(ctx, id)
+}
 
 func (s *Service) List(workspace string) ([]Server, error) { return List(workspace) }
 func (s *Service) SetEnabled(workspace, name string, enabled, local bool) error {
@@ -182,6 +387,56 @@ func Remove(workspace, name string, local bool) error {
 	return writeConfig(path, cfg)
 }
 
+// ImportServers adds server entries into the project .pi/mcp.json. Existing
+// names stay unchanged. It returns the names that were added.
+func ImportServers(workspace string, entries map[string]json.RawMessage) ([]string, error) {
+	if strings.TrimSpace(workspace) == "" {
+		return nil, errors.New("workspace is required")
+	}
+	path, err := targetPath(workspace, true)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := readConfig(path)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for name := range entries {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	added := []string{}
+	for _, name := range names {
+		raw := entries[name]
+		if !validName(name) {
+			continue
+		}
+		if _, exists := cfg.Servers[name]; exists {
+			continue
+		}
+		var fields struct {
+			Command string `json:"command"`
+			URL     string `json:"url"`
+		}
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			continue
+		}
+		if strings.TrimSpace(fields.Command) == "" && strings.TrimSpace(fields.URL) == "" {
+			continue
+		}
+		cfg.Servers[name] = raw
+		added = append(added, name)
+	}
+	if len(added) == 0 {
+		return added, nil
+	}
+	if err := writeConfig(path, cfg); err != nil {
+		return nil, err
+	}
+	return added, nil
+}
+
 // Add creates a stdio or HTTP server entry in the selected file.
 func Add(workspace string, req AddRequest) error {
 	name := strings.TrimSpace(req.Name)
@@ -337,6 +592,9 @@ func serverFrom(name, source string, raw json.RawMessage, base *Server) Server {
 	}
 	return out
 }
+
+// ValidName reports whether an MCP server name is safe to store and address.
+func ValidName(name string) bool { return validName(name) }
 
 func validName(name string) bool {
 	if name == "" {

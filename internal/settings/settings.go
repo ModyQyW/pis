@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current settings schema version.
-const Version = 9
+const Version = 10
 
 // Theme is the application appearance.
 type Theme string
@@ -434,6 +434,9 @@ type Settings struct {
 	// OnboardingDismissed records that the user closed the first-launch
 	// checklist. A fresh install keeps the checklist visible.
 	OnboardingDismissed bool `json:"onboardingDismissed,omitempty"`
+	// WebSearch enables the opt-in pis_web_search bridge tool. The fetch and
+	// document tools are always available and use the same safe transport.
+	WebSearch bool `json:"webSearch,omitempty"`
 }
 
 // Permissions configures the bundled bridge guard.
@@ -552,6 +555,10 @@ func merge(def, cfg Settings) Settings {
 		// checklist visible as a new install would.
 		if cfg.Version < 9 {
 			cfg.OnboardingDismissed = false
+		}
+		// Version 10 adds the opt-in web search tool. Older files keep it off.
+		if cfg.Version < 10 {
+			cfg.WebSearch = false
 		}
 		cfg.Version = Version
 	}

@@ -125,6 +125,10 @@ type StartRequest struct {
 	// GuardPolicy overrides the manager's approval policy for this session.
 	// Subagents use "off" because no person watches every child call.
 	GuardPolicy string `json:"guardPolicy,omitempty"`
+	// EnforceRules makes the bridge apply permission deny rules and
+	// protected-path checks while approvals are off. Child agents and Vibe
+	// workers set it because they have no approval surface.
+	EnforceRules bool `json:"enforceRules,omitempty"`
 	// Parent is the app session that started this one.
 	Parent string `json:"parent,omitempty"`
 	// Internal marks a subagent session.

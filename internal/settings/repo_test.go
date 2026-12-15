@@ -151,6 +151,68 @@ func TestRepoConfigRejectsInvalidValuesAndSymlink(t *testing.T) {
 	}
 }
 
+func TestRepoWorkflowSettingsFollowTrustAndValidation(t *testing.T) {
+	workspace := t.TempDir()
+	user := Defaults()
+	user.Prewalk = PrewalkSettings{Enabled: true, Into: "sonnet"}
+	user.StreamRules = []StreamRule{{Name: "user", Pattern: "x", Action: "remind", Message: "fix it"}}
+	role := Role{Model: ModelChoice{Provider: "anthropic", Model: "claude"}}
+	prewalk := PrewalkSettings{Enabled: true, Into: "opus"}
+	compaction := CompactionSettings{ThresholdTokens: 9000, MidTurn: true}
+	rules := []StreamRule{{Name: "repo", Pattern: "y", Action: "block", Message: "stop"}}
+	if _, err := SaveRepo(workspace, RepoConfig{
+		Roles:       map[string]Role{"review": role},
+		Prewalk:     &prewalk,
+		Compaction:  &compaction,
+		StreamRules: &rules,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	untrusted := ResolveRepo(user, workspace, false)
+	if len(untrusted.Settings.Roles) != 0 || untrusted.Settings.Prewalk.Into != "sonnet" {
+		t.Fatalf("untrusted repo applied workflow settings: %+v", untrusted.Settings)
+	}
+	if untrusted.Sources["prewalk"] != SourceUser || untrusted.Sources["roles"] != SourceUser {
+		t.Fatalf("untrusted sources = %+v", untrusted.Sources)
+	}
+	trusted := ResolveRepo(user, workspace, true)
+	if trusted.Settings.Roles["review"].Model.Model != "claude" || trusted.Settings.Prewalk.Into != "opus" ||
+		trusted.Settings.Compaction.ThresholdTokens != 9000 || len(trusted.Settings.StreamRules) != 1 ||
+		trusted.Settings.StreamRules[0].Name != "repo" {
+		t.Fatalf("trusted workflow settings = %+v", trusted.Settings)
+	}
+	for _, field := range []string{"roles", "prewalk", "compaction", "streamRules"} {
+		if trusted.Sources[field] != SourceRepository {
+			t.Fatalf("source[%q] = %q", field, trusted.Sources[field])
+		}
+	}
+	bad := PrewalkSettings{Enabled: true, Into: "bad target"}
+	if _, err := SaveRepo(workspace, RepoConfig{Prewalk: &bad}); err == nil {
+		t.Fatal("invalid prewalk target accepted")
+	}
+	if _, err := SaveRepo(workspace, RepoConfig{Compaction: &CompactionSettings{ThresholdTokens: -1}}); err == nil {
+		t.Fatal("negative compaction threshold accepted")
+	}
+}
+
+func TestVersion9MigratesWebSearchOff(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":9,"theme":"dark","webSearch":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.Version != Version || cfg.WebSearch {
+		t.Fatalf("migrated = %+v", cfg)
+	}
+	if cfg.Theme != ThemeDark {
+		t.Fatalf("theme lost: %q", cfg.Theme)
+	}
+}
+
 func TestVersion8MigratesOnboardingState(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":8,"theme":"dark"}`), 0o600); err != nil {

@@ -494,6 +494,8 @@ type Preferences struct {
 	VimMode *bool `json:"vimMode,omitempty"`
 	// OnboardingDismissed hides the first-launch checklist.
 	OnboardingDismissed *bool `json:"onboardingDismissed,omitempty"`
+	// WebSearch enables the opt-in web search tool.
+	WebSearch *bool `json:"webSearch,omitempty"`
 }
 
 // menuRefresh rebuilds the native menu after keybinding changes. main sets
@@ -689,6 +691,9 @@ func (s *Service) SetPreferences(p Preferences) error {
 		if p.OnboardingDismissed != nil {
 			c.OnboardingDismissed = *p.OnboardingDismissed
 		}
+		if p.WebSearch != nil {
+			c.WebSearch = *p.WebSearch
+		}
 		return nil
 	})
 	if err == nil {
@@ -712,6 +717,7 @@ func (s *Service) SyncAgentSettings() {
 	s.agent.SetRoles(cfg.Roles)
 	s.agent.SetSpendCap(cfg.SpendCap)
 	s.agent.SetMemory(filepath.Join(s.dir, "memory.jsonl"), cfg.Memory.Enabled)
+	agent.SetWebSearch(s.agent, cfg.WebSearch)
 	agent.SetFeatures(s.agent, bridgeFeatures(cfg))
 }
 
@@ -721,6 +727,8 @@ func bridgeFeatures(cfg settings.Settings) agent.RuntimeFeatures {
 		CompactionThreshold: cfg.Compaction.ThresholdTokens,
 		CompactionMidTurn:   cfg.Compaction.MidTurn,
 	}
+	out.PrewalkEnabled = cfg.Prewalk.Enabled
+	out.PrewalkInto = cfg.Prewalk.Into
 	if cfg.Prewalk.Enabled {
 		into := cfg.Prewalk.Into
 		if into == "" {
