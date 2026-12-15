@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -43,6 +44,7 @@ type process struct {
 	done    chan struct{}
 	waitErr error
 	once    sync.Once
+	readers sync.WaitGroup
 
 	stderrMu   sync.Mutex
 	stderrTail []string
@@ -61,14 +63,20 @@ func startProcess(opts processOptions) (*process, error) {
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := cmd.StdoutPipe()
+	// Use explicit pipes so Wait cannot close a reader before it drains the
+	// final records from pi.
+	outR, outW, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	stderr, err := cmd.StderrPipe()
+	errR, errW, err := os.Pipe()
 	if err != nil {
+		_ = outR.Close()
+		_ = outW.Close()
 		return nil, err
 	}
+	cmd.Stdout = outW
+	cmd.Stderr = errW
 	p := &process{
 		cmd:     cmd,
 		stdin:   stdin,
@@ -77,14 +85,29 @@ func startProcess(opts processOptions) (*process, error) {
 		opts:    opts,
 	}
 	if err := cmd.Start(); err != nil {
+		_ = outR.Close()
+		_ = outW.Close()
+		_ = errR.Close()
+		_ = errW.Close()
 		if opts.cleanup != nil {
 			opts.cleanup()
 		}
 		return nil, fmt.Errorf("start pi: %w", err)
 	}
-	go p.readStdout(stdout)
-	go p.readStderr(stderr)
-	go p.wait()
+	_ = outW.Close()
+	_ = errW.Close()
+	p.readers.Add(2)
+	go func() {
+		defer p.readers.Done()
+		defer outR.Close()
+		p.readStdout(outR)
+	}()
+	go func() {
+		defer p.readers.Done()
+		defer errR.Close()
+		p.readStderr(errR)
+	}()
+	go p.wait(outR, errR)
 	return p, nil
 }
 
@@ -207,8 +230,23 @@ func (p *process) readStderr(r io.Reader) {
 	}, nil)
 }
 
-func (p *process) wait() {
+func (p *process) wait(outR, errR *os.File) {
 	err := p.cmd.Wait()
+	// Let the readers drain the final buffered records. If a child process
+	// inherited the pipe and stays alive, close the read ends after a short
+	// grace so exit handling cannot hang.
+	drained := make(chan struct{})
+	go func() {
+		p.readers.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-time.After(500 * time.Millisecond):
+		_ = outR.Close()
+		_ = errR.Close()
+		<-drained
+	}
 	p.once.Do(func() {
 		p.waitErr = err
 		close(p.done)

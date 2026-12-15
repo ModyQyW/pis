@@ -4,7 +4,7 @@ import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { KeyRound, Loader2, LogIn } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
 
@@ -35,16 +35,24 @@ export function LoginDialog({
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
   const pending = useRef("");
+  const authIdRef = useRef<string | null>(null);
+  const earlyOutput = useRef(new Map<string, string>());
+  const earlyExit = useRef(new Map<string, { code: number; error?: string }>());
   const openRef = useRef(open);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
   useLayoutEffect(() => {
     openRef.current = open;
   }, [open]);
 
   useEffect(() => {
     if (!open) {
+      authIdRef.current = null;
       setAuthId(null);
       setExited(null);
       pending.current = "";
+      earlyOutput.current.clear();
+      earlyExit.current.clear();
       term.current?.dispose();
       term.current = null;
     }
@@ -75,28 +83,35 @@ export function LoginDialog({
     };
   }, [open]);
 
+  const handleExit = useCallback((o: { code: number; error?: string }) => {
+    setExited({ code: o.code, error: o.error });
+    if (o.code === 0) {
+      toast.success(t("Provider connected"));
+      onDoneRef.current();
+    } else {
+      toast.error(o.error || t("Login did not complete"));
+    }
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const offOut = api.onAuthOutput((o) => {
-      if (o.id !== authId) return;
-      if (term.current) term.current.write(o.data);
-      else pending.current += o.data;
+      if (authIdRef.current === o.id) {
+        if (term.current) term.current.write(o.data);
+        else pending.current += o.data;
+      } else if (!authIdRef.current) {
+        earlyOutput.current.set(o.id, (earlyOutput.current.get(o.id) ?? "") + o.data);
+      }
     });
     const offExit = api.onAuthExit((o) => {
-      if (o.id !== authId) return;
-      setExited({ code: o.code, error: o.error });
-      if (o.code === 0) {
-        toast.success(t("Provider connected"));
-        onDone();
-      } else {
-        toast.error(o.error || t("Login did not complete"));
-      }
+      if (authIdRef.current === o.id) handleExit(o);
+      else if (!authIdRef.current) earlyExit.current.set(o.id, o);
     });
     return () => {
       offOut();
       offExit();
     };
-  }, [open, authId, onDone]);
+  }, [open, handleExit]);
 
   useEffect(() => {
     if (!open || !authId || !host.current) return;
@@ -169,7 +184,17 @@ export function LoginDialog({
         await api.authCancel(info.id).catch(() => {});
         return;
       }
+      authIdRef.current = info.id;
       setAuthId(info.id);
+      const output = earlyOutput.current.get(info.id);
+      earlyOutput.current.clear();
+      if (output) {
+        if (term.current) term.current.write(output);
+        else pending.current += output;
+      }
+      const early = earlyExit.current.get(info.id);
+      earlyExit.current.clear();
+      if (early) handleExit(early);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -178,6 +203,7 @@ export function LoginDialog({
   };
 
   const cancel = async () => {
+    authIdRef.current = null;
     if (authId) await api.authCancel(authId).catch(() => {});
     onOpenChange(false);
   };

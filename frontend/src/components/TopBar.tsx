@@ -1,4 +1,4 @@
-import { ChevronRight, Command, PanelLeft, PanelRight, RefreshCw, Search } from "lucide-react";
+import { ChevronRight, PanelLeft, PanelRight, RefreshCw, Search } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { cn } from "../lib/cn";
@@ -32,6 +32,7 @@ export function TopBar({
   sidebarOpen,
   preview,
   updateReady,
+  paletteShortcut,
   onRestartUpdate,
   sessionActions,
   onPalette,
@@ -45,6 +46,7 @@ export function TopBar({
   sidebarOpen: boolean;
   preview?: boolean;
   updateReady?: boolean;
+  paletteShortcut?: string;
   onRestartUpdate?: () => void;
   sessionActions?: ReactNode;
   onPalette: () => void;
@@ -109,9 +111,7 @@ export function TopBar({
         >
           <Search size={12} />
           <span className="hidden whitespace-nowrap sm:inline">{t("Commands")}</span>
-          <Kbd className="ml-0.5">
-            <Command size={9} />K
-          </Kbd>
+          <Kbd className="ml-0.5">{paletteShortcut ?? "Ctrl+K"}</Kbd>
         </button>
 
         <Tooltip>

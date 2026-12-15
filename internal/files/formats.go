@@ -130,10 +130,23 @@ func cellSource(raw json.RawMessage) string {
 	return ""
 }
 
+const maxNotebookBytes = 64 << 20
+
 func previewNotebook(path, full string, size int64, maxBytes int) (FileView, error) {
-	data, err := os.ReadFile(full)
+	if size > maxNotebookBytes {
+		return FileView{}, fmt.Errorf("notebook is too large to preview (limit %d MB)", maxNotebookBytes>>20)
+	}
+	f, err := os.Open(full)
 	if err != nil {
 		return FileView{}, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxNotebookBytes+1))
+	if err != nil {
+		return FileView{}, err
+	}
+	if len(data) > maxNotebookBytes {
+		return FileView{}, fmt.Errorf("notebook is too large to preview (limit %d MB)", maxNotebookBytes>>20)
 	}
 	var doc notebookDoc
 	if err := json.Unmarshal(data, &doc); err != nil {
@@ -381,6 +394,53 @@ func appendXLSX(b *strings.Builder, r *zip.Reader, names []string, max int) erro
 	return nil
 }
 
+type limitedStderr struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (w *limitedStderr) Write(p []byte) (int, error) {
+	total := len(p)
+	if room := w.max - w.buf.Len(); room > 0 {
+		if len(p) > room {
+			p = p[:room]
+		}
+		w.buf.Write(p)
+	}
+	return total, nil
+}
+
+// outputLimited runs cmd and returns at most limit bytes of its stdout. It
+// kills the command when the output passes the limit so a large file cannot
+// grow memory without bound.
+func outputLimited(cmd *exec.Cmd, limit int64) ([]byte, string, bool, error) {
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, "", false, err
+	}
+	stderr := &limitedStderr{max: 64 << 10}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		return nil, "", false, err
+	}
+	data, readErr := io.ReadAll(io.LimitReader(stdout, limit+1))
+	truncated := int64(len(data)) > limit
+	if truncated {
+		data = data[:limit]
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return data, stderr.buf.String(), true, nil
+	}
+	waitErr := cmd.Wait()
+	if readErr != nil {
+		return nil, stderr.buf.String(), false, readErr
+	}
+	if waitErr != nil {
+		return nil, stderr.buf.String(), false, waitErr
+	}
+	return data, stderr.buf.String(), false, nil
+}
+
 func previewPDF(path, full string, size int64, maxBytes int) (FileView, error) {
 	bin, err := exec.LookPath("pdftotext")
 	if err != nil {
@@ -388,13 +448,16 @@ func previewPDF(path, full string, size int64, maxBytes int) (FileView, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, bin, full, "-").Output()
+	out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, full, "-"), int64(maxBytes))
 	if err != nil {
+		detail := strings.TrimSpace(stderr)
+		if detail != "" {
+			return FileView{}, fmt.Errorf("extract PDF text: %w: %s", err, detail)
+		}
 		return FileView{}, fmt.Errorf("extract PDF text: %w", err)
 	}
-	text := string(out)
-	view := FileView{Path: path, Size: size, Kind: "pdf"}
-	view.Text, view.Truncated = clipText(text, maxBytes)
+	view := FileView{Path: path, Size: size, Kind: "pdf", Truncated: truncated}
+	view.Text = string(out)
 	if strings.TrimSpace(view.Text) == "" {
 		view.Notice = "pdf-scanned"
 	}
@@ -474,7 +537,7 @@ func previewMember(path, full, member string, maxBytes int) (FileView, error) {
 		r, err = zip.OpenReader(full)
 		if err == nil {
 			defer r.Close()
-			data, err = readZipFile(&r.Reader, member, maxBytes)
+			data, err = readZipFile(&r.Reader, member, maxBytes+1)
 		}
 	} else {
 		var f *os.File
@@ -505,7 +568,7 @@ func previewMember(path, full, member string, maxBytes int) (FileView, error) {
 						break
 					}
 					if header.Name == member {
-						data, err = io.ReadAll(io.LimitReader(tarReader, int64(maxBytes)))
+						data, err = io.ReadAll(io.LimitReader(tarReader, int64(maxBytes)+1))
 						break
 					}
 				}
@@ -515,12 +578,18 @@ func previewMember(path, full, member string, maxBytes int) (FileView, error) {
 	if err != nil {
 		return FileView{}, err
 	}
-	view := FileView{Path: path + "!" + member, Size: int64(len(data)), Kind: "text"}
+	truncated := len(data) > maxBytes
+	if truncated {
+		data = data[:maxBytes]
+	}
+	view := FileView{Path: path + "!" + member, Size: int64(len(data)), Kind: "text", Truncated: truncated}
 	if bytes.IndexByte(data, 0) >= 0 {
 		view.Binary = true
 		return view, nil
 	}
-	view.Text, view.Truncated = clipText(string(data), maxBytes)
+	var clip bool
+	view.Text, clip = clipText(string(data), maxBytes)
+	view.Truncated = view.Truncated || clip
 	return view, nil
 }
 
@@ -529,12 +598,20 @@ func previewSQLite(path, full string, size int64) (FileView, error) {
 	if err != nil {
 		return FileView{}, errors.New("SQLite preview needs the sqlite3 command on PATH")
 	}
+	anyTruncated := false
 	run := func(sql string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		out, err := exec.CommandContext(ctx, bin, "-readonly", "-json", full, sql).Output()
+		out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, "-safe", "-noinit", "-readonly", "-json", full, sql), 512<<10)
 		if err != nil {
+			detail := strings.TrimSpace(stderr)
+			if detail != "" {
+				return "", fmt.Errorf("%w: %s", err, detail)
+			}
 			return "", err
+		}
+		if truncated {
+			anyTruncated = true
 		}
 		return strings.TrimSpace(string(out)), nil
 	}
@@ -572,8 +649,10 @@ func previewSQLite(path, full string, size int64) (FileView, error) {
 			b.WriteString("\n\n")
 		}
 	}
-	view := FileView{Path: path, Size: size, Kind: "database", Notice: notice}
-	view.Text, view.Truncated = clipText(b.String(), 512<<10)
+	view := FileView{Path: path, Size: size, Kind: "database", Notice: notice, Truncated: anyTruncated}
+	var clip bool
+	view.Text, clip = clipText(b.String(), 512<<10)
+	view.Truncated = view.Truncated || clip
 	return view, nil
 }
 
@@ -604,21 +683,28 @@ func FetchURL(raw string) (FileView, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return FileView{}, fmt.Errorf("page returned HTTP %d", resp.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
 	if err != nil {
 		return FileView{}, err
 	}
+	sourceTruncated := len(data) > 2<<20
+	if sourceTruncated {
+		data = data[:2<<20]
+	}
 	title, text := extractHTML(string(data))
 	view := FileView{
-		Path:     parsed.String(),
-		Size:     int64(len(data)),
-		Kind:     "web",
-		MIMEType: "text/html",
+		Path:      parsed.String(),
+		Size:      int64(len(data)),
+		Kind:      "web",
+		MIMEType:  "text/html",
+		Truncated: sourceTruncated,
 	}
 	if title != "" {
 		text = title + "\n\n" + text
 	}
-	view.Text, view.Truncated = clipText(text, 512<<10)
+	var clip bool
+	view.Text, clip = clipText(text, 512<<10)
+	view.Truncated = view.Truncated || clip
 	return view, nil
 }
 

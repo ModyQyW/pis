@@ -5,6 +5,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createHash, randomUUID } from "node:crypto";
 import {
+  chmodSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -166,8 +167,15 @@ function withTrailingNewline(text: string): string {
 
 function writeAtomic(path: string, content: string | Buffer): void {
   const temp = `${path}.pis-tmp-${randomUUID()}`;
+  let existingMode: number | null = null;
   try {
-    writeFileSync(temp, content, { mode: 0o600 });
+    existingMode = statSync(path).mode & 0o777;
+  } catch {
+    // A new file uses the default restrictive mode.
+  }
+  try {
+    writeFileSync(temp, content, { mode: existingMode ?? 0o600 });
+    if (existingMode !== null) chmodSync(temp, existingMode);
     renameSync(temp, path);
   } catch (error) {
     try {
@@ -337,13 +345,21 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         });
         return toolResult(lines.join("\n") || "No cells.");
       }
-      const index = Math.floor(num(params.index, 0));
+      const requireIndex = (): number => {
+        const raw = params.index;
+        if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0) {
+          throw new Error("index must be a non-negative integer");
+        }
+        return raw;
+      };
       if (action === "read") {
+        const index = requireIndex();
         const cell = cells[index];
         if (cell === undefined) throw new Error(`cell ${index} does not exist`);
         return toolResult(cellSource(cell));
       }
       if (action === "edit") {
+        const index = requireIndex();
         const cell = cells[index];
         if (!isObj(cell)) throw new Error(`cell ${index} does not exist`);
         if (params.source !== undefined) {
@@ -427,7 +443,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       }
       const args = ["run", "--pattern", pattern, "--lang", lang, "--json=compact"];
       if (rewrite) args.push("--rewrite", rewrite);
-      args.push(...paths);
+      args.push("--", ...paths);
       const bin = process.env.PIS_AST_GREP || "ast-grep";
       const result = spawnSync(bin, args, {
         cwd: root,
@@ -511,8 +527,16 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       for (const [file, list] of byFile) {
         const rel = relative(root, file);
         const before = readFileSync(file);
+        const ascending = [...list].sort((a, b) => a.start - b.start);
+        const overlaps = ascending.some(
+          (change, index) => index > 0 && change.start < ascending[index - 1]!.end,
+        );
+        if (overlaps) {
+          summary.push(`${rel}: overlapping matches, skipped`);
+          continue;
+        }
         let valid = true;
-        for (const change of list) {
+        for (const change of ascending) {
           if (before.subarray(change.start, change.end).toString("utf8") !== change.text) {
             valid = false;
             break;
@@ -524,7 +548,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         }
         summary.push(`${rel}: ${list.length} match${list.length === 1 ? "" : "es"}`);
         if (!apply) {
-          const sample = list[0];
+          const sample = ascending[0];
           if (sample) {
             summary.push(
               `  ${JSON.stringify(sample.text)} -> ${JSON.stringify(sample.replacement)}`.slice(
@@ -535,7 +559,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
           }
           continue;
         }
-        const sorted = [...list].sort((a, b) => b.start - a.start);
+        const sorted = [...ascending].reverse();
         let output = before;
         for (const change of sorted) {
           output = Buffer.concat([
@@ -585,15 +609,28 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
           timeout: 30_000,
           maxBuffer: 8 << 20,
         });
-        if (result.error) throw new Error(`archive reader unavailable: ${result.error.message}`);
-        if (result.status !== 0) throw new Error((result.stderr || "archive list failed").trim());
+        const error = result.error as NodeJS.ErrnoException | undefined;
+        const truncated = error?.code === "ENOBUFS";
+        if (error && !truncated) {
+          throw new Error(`archive reader unavailable: ${error.message}`);
+        }
+        if (!truncated && result.status !== 0) {
+          throw new Error((result.stderr || "archive list failed").trim());
+        }
         const entries = (result.stdout || "").split("\n").filter(Boolean).slice(0, 500);
-        return toolResult(entries.join("\n") || "Archive is empty.", { count: entries.length });
+        return toolResult(entries.join("\n") || "Archive is empty.", {
+          count: entries.length,
+          truncated,
+        });
       }
       if (action !== "read") throw new Error(`unknown archive action: ${action}`);
       const member = str(params.member);
       if (!member) throw new Error("member is required");
-      if (member.startsWith("/") || member.split(/[\\/]/).includes("..")) {
+      if (
+        member.startsWith("-") ||
+        member.startsWith("/") ||
+        member.split(/[\\/]/).includes("..")
+      ) {
         throw new Error("invalid archive member");
       }
       const cmd = isZip ? "unzip" : "tar";
@@ -601,14 +638,21 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       const result = spawnSync(cmd, args, {
         encoding: "buffer",
         timeout: 30_000,
-        maxBuffer: 2 << 20,
+        maxBuffer: (64 << 10) + 4096,
       });
-      if (result.error) throw new Error(`archive reader unavailable: ${result.error.message}`);
-      if (result.status !== 0)
+      const error = result.error as NodeJS.ErrnoException | undefined;
+      const truncated = error?.code === "ENOBUFS";
+      if (error && !truncated) {
+        throw new Error(`archive reader unavailable: ${error.message}`);
+      }
+      if (!truncated && result.status !== 0) {
         throw new Error((result.stderr?.toString() || "archive read failed").trim());
+      }
       const buffer = Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.from("");
       const limited = buffer.subarray(0, 64 << 10);
-      return toolResult(limited.toString("utf8"), { truncated: buffer.length > limited.length });
+      return toolResult(limited.toString("utf8"), {
+        truncated: truncated || buffer.length > limited.length,
+      });
     },
   });
 
@@ -652,17 +696,21 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       } else {
         throw new Error(`unknown database action: ${action}`);
       }
-      const result = spawnSync("sqlite3", ["-readonly", "-json", full, sql], {
+      const result = spawnSync("sqlite3", ["-safe", "-noinit", "-readonly", "-json", full, sql], {
         encoding: "utf8",
         timeout: 30_000,
-        maxBuffer: 4 << 20,
+        maxBuffer: (64 << 10) + 4096,
       });
       const error = result.error as NodeJS.ErrnoException | undefined;
       if (error?.code === "ENOENT") throw new Error("sqlite3 is not installed");
-      if (result.status !== 0)
+      const truncated = error?.code === "ENOBUFS";
+      if (error && !truncated)
+        throw new Error((result.stderr || error.message || "query failed").trim());
+      if (!truncated && result.status !== 0) {
         throw new Error((result.stderr || error?.message || "query failed").trim());
+      }
       const output = (result.stdout || "").trim();
-      if (output.length > 64 << 10) {
+      if (truncated || output.length > 64 << 10) {
         return toolResult(output.slice(0, 64 << 10), { truncated: true });
       }
       return toolResult(output || "No rows.");

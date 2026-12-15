@@ -48,7 +48,14 @@ export function startDictation(
   recognition.interimResults = true;
   recognition.lang = typeof navigator !== "undefined" ? navigator.language || "en-US" : "en-US";
   let settled = "";
+  let active = true;
+  const finish = () => {
+    if (!active) return;
+    active = false;
+    onEnd();
+  };
   recognition.onresult = (event) => {
+    if (!active) return;
     let interim = "";
     for (let i = event.resultIndex; i < event.results.length; i += 1) {
       const piece = event.results[i]?.[0]?.transcript ?? "";
@@ -57,12 +64,8 @@ export function startDictation(
     }
     onText(`${settled}${interim}`, interim.length === 0);
   };
-  recognition.onerror = () => {
-    onEnd();
-  };
-  recognition.onend = () => {
-    onEnd();
-  };
+  recognition.onerror = finish;
+  recognition.onend = finish;
   try {
     recognition.start();
   } catch {
@@ -70,8 +73,10 @@ export function startDictation(
   }
   return {
     stop: () => {
+      if (!active) return;
+      active = false;
       try {
-        recognition.stop();
+        recognition.abort();
       } catch {
         // Recognition may already be stopped.
       }

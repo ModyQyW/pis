@@ -93,6 +93,102 @@ describe("chat store", () => {
     expect(session?.error).toBe("pi exited");
   });
 
+  it("merges text typed during a failed send with the restored prompt and attachments", async () => {
+    mocks.startSession.mockResolvedValue(info("send-2"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    const key = "send-2";
+    useChat.getState().setDraft(key, "first prompt");
+    useChat.getState().addAttachment(key, {
+      id: "a1",
+      kind: "text",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      text: "notes",
+      size: 5,
+    });
+    const pending = Promise.withResolvers<void>();
+    mocks.prompt.mockReturnValueOnce(pending.promise);
+
+    const sending = useChat.getState().send(key, "first prompt");
+    useChat.getState().setDraft(key, "second prompt");
+    useChat.getState().addAttachment(key, {
+      id: "a2",
+      kind: "text",
+      name: "more.txt",
+      mimeType: "text/plain",
+      text: "more",
+      size: 4,
+    });
+    pending.reject(new Error("pi exited"));
+    const sent = await sending;
+
+    expect(sent).toBe(false);
+    const session = useChat.getState().sessions[key];
+    expect(session?.draft).toBe("first prompt\n\nsecond prompt");
+    expect(session?.attachments.map((item) => item.id)).toEqual(["a1", "a2"]);
+  });
+
+  it("sends a programmatic prompt without using the composer draft or attachments", async () => {
+    mocks.startSession.mockResolvedValue(info("plan-1"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    const key = "plan-1";
+    useChat.getState().setDraft(key, "keep this draft");
+    useChat.getState().addAttachment(key, {
+      id: "a1",
+      kind: "text",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      text: "notes",
+      size: 5,
+    });
+    mocks.prompt.mockResolvedValueOnce(undefined);
+
+    const sent = await useChat.getState().sendProgrammatic(key, "/command");
+
+    expect(sent).toBe(true);
+    expect(mocks.prompt.mock.calls[0]![0].message).toBe("/command");
+    const session = useChat.getState().sessions[key];
+    expect(session?.draft).toBe("keep this draft");
+    expect(session?.attachments).toHaveLength(1);
+  });
+
+  it("removes a temporary session after a failed start and allows a retry", async () => {
+    mocks.startSession
+      .mockRejectedValueOnce(new Error("pi failed"))
+      .mockResolvedValueOnce(info("retry-1"));
+    await expect(useChat.getState().startNew({ cwd: "/work", trusted: false })).rejects.toThrow(
+      "pi failed",
+    );
+    expect(useChat.getState().sessions).toEqual({});
+    expect(useChat.getState().activeKey).toBeNull();
+
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    expect(useChat.getState().sessions["retry-1"]?.appId).toBe("retry-1");
+  });
+
+  it("removes a failed summary session and lets the user open it again", async () => {
+    mocks.startSession
+      .mockRejectedValueOnce(new Error("start failed"))
+      .mockResolvedValueOnce(info("summary-1"));
+    await expect(
+      useChat.getState().openSummary({
+        path: "/sessions/summary-1.jsonl",
+        title: "Summary",
+        cwd: "/work",
+        trusted: false,
+      }),
+    ).rejects.toThrow("start failed");
+    expect(useChat.getState().sessions).toEqual({});
+
+    await useChat.getState().openSummary({
+      path: "/sessions/summary-1.jsonl",
+      title: "Summary",
+      cwd: "/work",
+      trusted: false,
+    });
+    expect(useChat.getState().sessions["summary-1"]?.appId).toBe("summary-1");
+  });
+
   it("sends a text attachment without prompt text", async () => {
     mocks.startSession.mockResolvedValue(info("attach-1"));
     await useChat.getState().startNew({ cwd: "/work", trusted: false });

@@ -4,7 +4,7 @@
  * checks, and handoff/shake commands.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
@@ -29,6 +29,20 @@ function num(value: unknown, fallback = 0): number {
 
 function flag(value: unknown): boolean {
   return value === true;
+}
+
+function readCappedText(path: string, max: number): string {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const buffer = Buffer.alloc(max);
+    const count = readSync(fd, buffer, 0, max, 0);
+    return buffer.subarray(0, count).toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 function realEdit(name: string, input: Obj): boolean {
@@ -613,12 +627,39 @@ export class Workflows {
     } else {
       for (let i = 0; i < tokens.length; i++) {
         const tok = tokens[i] ?? "";
-        if (tok === "--until" && i + 1 < tokens.length) {
+        if (tok === "--until") {
+          if (i + 1 >= tokens.length) {
+            this.notify(ctx, "Usage: /pis-loop [--until <cmd>] [--while <cmd>] <prompt>", "error");
+            return;
+          }
           until = tokens[++i] ?? "";
           continue;
         }
-        if (tok === "--while" && i + 1 < tokens.length) {
+        if (tok === "--while") {
+          if (i + 1 >= tokens.length) {
+            this.notify(ctx, "Usage: /pis-loop [--until <cmd>] [--while <cmd>] <prompt>", "error");
+            return;
+          }
           whileCmd = tokens[++i] ?? "";
+          continue;
+        }
+        if (tok === "--count") {
+          const value = Math.floor(Number(tokens[++i] ?? ""));
+          if (!Number.isFinite(value) || value <= 0) {
+            this.notify(ctx, "Usage: /pis-loop --count <positive number>", "error");
+            return;
+          }
+          count = value;
+          continue;
+        }
+        if (tok === "--for") {
+          const value = tokens[++i] ?? "";
+          const parsed = parseDuration(value);
+          if (parsed <= 0) {
+            this.notify(ctx, "Usage: /pis-loop --for <duration>", "error");
+            return;
+          }
+          durationMs = parsed;
           continue;
         }
         if (tok === "--max" && i + 1 < tokens.length) {
@@ -735,8 +776,11 @@ export class Workflows {
       );
       this.notify(ctx, `Stream rule reminder: ${toolRule.name}`, "warning");
     }
-    this.prewalkPending =
-      this.prewalkArmed && this.prewalkTarget && realEdit(name, input) ? name : "";
+    if (!this.prewalkArmed || !this.prewalkTarget) {
+      this.prewalkPending = "";
+    } else if (realEdit(name, input)) {
+      this.prewalkPending = name;
+    }
     return undefined;
   }
 
@@ -844,7 +888,7 @@ export class Workflows {
         }
       }
     }
-    this.prewalkPending = "";
+    if (!name || name === this.prewalkPending) this.prewalkPending = "";
     if (this.midTurn) this.checkCompaction(context);
   }
 
@@ -903,12 +947,8 @@ export class Workflows {
         lines.push(`${msg.role}: ${text.slice(0, 1200)}`);
       }
       let watch = this.advisor.watch || "";
-      try {
-        const watcher = readFileSync(join(this.opts.workspace, "WATCHDOG.md"), "utf8");
-        watch = `${watch}\n${watcher}`.trim();
-      } catch {
-        // No project watch file.
-      }
+      const watcher = readCappedText(join(this.opts.workspace, "WATCHDOG.md"), 4000);
+      if (watcher) watch = `${watch}\n${watcher}`.trim();
       const result = await registry.complete(model, {
         systemPrompt: [
           "You are an advisor reviewing a coding session as it runs.",
@@ -970,9 +1010,18 @@ export class Workflows {
           this.notify(ctx, "Goal finish check passed. Goal completed.");
           this.syncGoal(ctx);
           this.recordGoal();
+        } else if (result.status !== 1) {
+          this.goal.paused = true;
+          this.notify(
+            ctx,
+            `Goal finish check failed (exit ${result.status ?? "timeout"}). Goal paused.`,
+            "error",
+          );
+          this.syncGoal(ctx);
+          this.recordGoal();
         }
       }
-      if (this.goal.objective && !this.goal.completed) {
+      if (this.goal.objective && !this.goal.completed && !this.goal.paused) {
         if (this.goal.budget > 0 && this.goal.tokens >= this.goal.budget) {
           this.goal.paused = true;
           this.syncGoal(ctx);
@@ -1004,27 +1053,33 @@ export class Workflows {
       this.notify(ctx, "Loop stopped: duration ended.");
       return;
     }
-    if (loop.until || loop.whileCmd) {
-      const cmd = loop.until || loop.whileCmd;
-      const result = runShell(cmd, this.opts.workspace, 60_000);
-      if (result.status !== 0 && result.status !== 1) {
-        this.loop = null;
-        this.status(ctx, "pis:loop", undefined);
-        this.notify(
-          ctx,
-          `Loop stopped: condition command failed (exit ${result.status ?? "timeout"}).`,
-          "error",
-        );
-        return;
-      }
-      const truthy = result.status === 0;
-      if (loop.until && truthy) {
+    const testCondition = (command: string): boolean | null => {
+      const result = runShell(command, this.opts.workspace, 60_000);
+      if (result.status === 0) return true;
+      if (result.status === 1) return false;
+      this.loop = null;
+      this.status(ctx, "pis:loop", undefined);
+      this.notify(
+        ctx,
+        `Loop stopped: condition command failed (exit ${result.status ?? "timeout"}).`,
+        "error",
+      );
+      return null;
+    };
+    if (loop.until) {
+      const passed = testCondition(loop.until);
+      if (passed === null) return;
+      if (passed) {
         this.loop = null;
         this.status(ctx, "pis:loop", undefined);
         this.notify(ctx, "Loop stopped: --until condition passed.");
         return;
       }
-      if (loop.whileCmd && !truthy) {
+    }
+    if (loop.whileCmd) {
+      const active = testCondition(loop.whileCmd);
+      if (active === null) return;
+      if (!active) {
         this.loop = null;
         this.status(ctx, "pis:loop", undefined);
         this.notify(ctx, "Loop stopped: --while condition ended.");

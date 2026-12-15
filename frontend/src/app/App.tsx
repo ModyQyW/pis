@@ -66,6 +66,7 @@ import { speakText } from "../lib/voice";
 import { indexEntries, withLive } from "../lib/transcript";
 import type { Info as TrustInfo, Summary } from "../mygo";
 import { LAST_SESSION_KEY, useChat } from "../store/chat";
+import type { Attachment } from "../lib/pi-types";
 import {
   paletteOf,
   type Bootstrap,
@@ -85,6 +86,7 @@ export function App() {
   const [selected, setSelected] = useState<Workspace | null>(null);
   const [projectSessions, setProjectSessions] = useState<Record<string, Summary[]>>({});
   const [draft, setDraft] = useState("");
+  const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [theme, setTheme] = useState<Theme>("system");
   const [colorPalette, setColorPalette] = useState<Palette>("amber");
   const [sidebarOpen, setSidebarOpen] = useState(
@@ -370,7 +372,7 @@ export function App() {
       });
       if (prompt) {
         const key = useChat.getState().activeKey;
-        if (key) await useChat.getState().send(key, prompt);
+        if (key) await useChat.getState().sendProgrammatic(key, prompt);
       }
     })().catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
   }, [boot]);
@@ -616,26 +618,45 @@ export function App() {
   }, [boot?.pi.compatible, boot?.pi.error]);
 
   const startChat = useCallback(
-    async (ws: Workspace) => {
+    async (ws: Workspace, preserveDraft = false) => {
       const choice = await ensureTrust(ws);
-      if (!choice.decided) return;
+      if (!choice.decided) return null;
       setSelected(ws);
-      setDraft("");
-      await useChat.getState().startNew({ cwd: ws.path, trusted: choice.trusted });
+      let key: string | null;
+      try {
+        key = await useChat.getState().startNew({ cwd: ws.path, trusted: choice.trusted });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+        return null;
+      }
+      if (!key) return null;
+      if (!preserveDraft) setDraft("");
+      if (pendingAttachments.length > 0) {
+        for (const attachment of pendingAttachments) {
+          useChat.getState().addAttachment(key, attachment);
+        }
+        setPendingAttachments([]);
+      }
       void refreshProjectSessions();
+      return key;
     },
-    [ensureTrust, refreshProjectSessions],
+    [ensureTrust, pendingAttachments, refreshProjectSessions],
   );
 
   const ensureSession = useCallback(async () => {
     const existing = useChat.getState().activeKey;
-    if (existing) return existing;
+    if (existing) {
+      const session = useChat.getState().sessions[existing];
+      if (session?.appId) return existing;
+      if (session?.status === "loading") return null;
+      await useChat.getState().close(existing);
+    }
     if (!piReady()) return null;
     if (!selected) {
       toast.error(t("Open a project first"));
       return null;
     }
-    await startChat(selected);
+    await startChat(selected, true);
     return useChat.getState().activeKey ?? null;
   }, [piReady, selected, startChat]);
 
@@ -723,33 +744,46 @@ export function App() {
       const choice = await ensureTrust(ws);
       if (!choice.decided) return;
       setSelected(ws);
-      await useChat.getState().openSummary({
-        path: summary.path,
-        title: summary.title,
-        cwd,
-        trusted: choice.trusted,
-      });
+      try {
+        await useChat.getState().openSummary({
+          path: summary.path,
+          title: summary.title,
+          cwd,
+          trusted: choice.trusted,
+        });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
     },
     [boot?.recents, selected, ensureTrust],
   );
 
   const submit = useCallback(async () => {
     const text = active ? active.draft : draft;
-    if (!text.trim() && !active?.attachments.length) return;
+    const hasAttachments = active ? active.attachments.length > 0 : pendingAttachments.length > 0;
+    if (!text.trim() && !hasAttachments) return;
     if (!piReady()) return;
     if (!selected) {
       toast.error(t("Open a project first"));
       return;
     }
     let key = useChat.getState().activeKey;
-    if (!key) {
+    if (!key || !useChat.getState().sessions[key]?.appId) {
       key = await ensureSession();
       if (!key) return;
+      if (!useChat.getState().sessions[key]?.appId) return;
+      if (text) useChat.getState().setDraft(key, text);
+      if (!active) setDraft("");
     }
-    setDraft("");
-    await useChat.getState().send(key, text);
+    const sent = await useChat.getState().send(key, text);
+    if (sent) {
+      setPendingAttachments([]);
+    } else {
+      const failure = useChat.getState().sessions[key]?.error;
+      if (failure) toast.error(failure);
+    }
     void refreshProjectSessions();
-  }, [active, boot, draft, ensureSession, refreshProjectSessions, selected]);
+  }, [active, boot, draft, ensureSession, pendingAttachments, refreshProjectSessions, selected]);
 
   const stop = useCallback(() => {
     const key = useChat.getState().activeKey;
@@ -1488,6 +1522,7 @@ export function App() {
           sidebarOpen={sidebarOpen}
           preview={!insideShell}
           updateReady={updateReady && boot.settings.showUpdateButton}
+          paletteShortcut={formatCombo(bindings.commandPalette)}
           onRestartUpdate={() => void restartToUpdate()}
           sessionActions={
             active ? (
@@ -1611,7 +1646,7 @@ export function App() {
                 dialog={active.dialogs[0]}
                 pending={active.dialogs.length}
                 onRespond={(response) =>
-                  void useChat.getState().respondDialog(active.key, active.dialogs[0]!.id, response)
+                  useChat.getState().respondDialog(active.key, active.dialogs[0]!.id, response)
                 }
                 onTimeout={() =>
                   useChat.getState().dismissDialog(active.key, active.dialogs[0]!.id)
@@ -1638,14 +1673,20 @@ export function App() {
               onOpenModelPicker={() => setModelPickerOpen(true)}
               workspace={selected?.path}
               commands={active?.commands}
-              attachments={active?.attachments}
+              sessionKey={activeKey ?? undefined}
+              attachments={active ? active.attachments : pendingAttachments}
               onAddAttachment={(a) => {
                 const key = useChat.getState().activeKey;
                 if (key) useChat.getState().addAttachment(key, a);
+                else
+                  setPendingAttachments((current) =>
+                    current.some((item) => item.id === a.id) ? current : [...current, a],
+                  );
               }}
               onRemoveAttachment={(id) => {
                 const key = useChat.getState().activeKey;
                 if (key) useChat.getState().removeAttachment(key, id);
+                else setPendingAttachments((current) => current.filter((item) => item.id !== id));
               }}
               planMode={active?.statuses["pis:plan"] === "plan"}
               externalPlanCommand={
@@ -1917,7 +1958,9 @@ export function App() {
             const body = comments
               ? `Implement the plan below. Comments:\n${comments}\n\n${plan}`
               : `Implement the plan below:\n\n${plan}`;
-            await useChat.getState().send(key, body);
+            const sent = await useChat.getState().sendProgrammatic(key, body);
+            if (!sent)
+              throw new Error(useChat.getState().sessions[key]?.error ?? "Could not send the plan");
             setPlanApproval(null);
           } catch (err) {
             toast.error(err instanceof Error ? err.message : String(err));

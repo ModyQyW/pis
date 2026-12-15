@@ -178,6 +178,9 @@ func ValidateStreamRules(rules []StreamRule) error {
 			return fmt.Errorf("stream rule %d pattern is too long", i+1)
 		}
 		pattern := strings.TrimSpace(rule.Pattern)
+		if pattern == "" {
+			return fmt.Errorf("stream rule %d has no pattern", i+1)
+		}
 		if _, err := regexp.Compile(pattern); err != nil {
 			return fmt.Errorf("stream rule %d pattern: %w", i+1, err)
 		}
@@ -223,14 +226,24 @@ func jsCompatiblePattern(pattern string) bool {
 		c := check[i]
 		if escaped {
 			escaped = false
-			if c == 'A' || c == 'Z' || c == 'z' {
+			switch c {
+			case 'A', 'Z', 'z', 'p', 'P', 'Q', 'E', 'a':
 				return false
+			case 'x':
+				// Go accepts \x{41}; JavaScript without the u flag does not.
+				if i+1 < len(check) && check[i+1] == '{' {
+					return false
+				}
 			}
 			continue
 		}
 		if c == '\\' {
 			escaped = true
 			continue
+		}
+		if inClass && c == '[' && i+1 < len(check) && check[i+1] == ':' {
+			// Go accepts POSIX classes such as [[:alpha:]]. JavaScript does not.
+			return false
 		}
 		if c == '[' {
 			inClass = true
@@ -566,6 +579,60 @@ func merge(def, cfg Settings) Settings {
 	}
 	if cfg.Keybindings == nil {
 		cfg.Keybindings = map[string]string{}
+	}
+	if !ValidProfileName(cfg.Profile) {
+		cfg.Profile = ""
+	}
+	if len(cfg.StreamRules) > 0 {
+		clean := make([]StreamRule, 0, len(cfg.StreamRules))
+		for _, rule := range cfg.StreamRules {
+			if ValidateStreamRules([]StreamRule{rule}) != nil {
+				continue
+			}
+			clean = append(clean, rule)
+			if len(clean) == 50 {
+				break
+			}
+		}
+		cfg.StreamRules = CleanStreamRules(clean)
+	}
+	if len(cfg.Keybindings) > 0 {
+		clean := map[string]string{}
+		for action, combo := range cfg.Keybindings {
+			combo = strings.TrimSpace(combo)
+			if combo == "" {
+				continue
+			}
+			if ValidateKeybindings(map[string]string{action: combo}) != nil {
+				continue
+			}
+			if len(clean) == 50 {
+				break
+			}
+			clean[action] = combo
+		}
+		cfg.Keybindings = clean
+	}
+	if len(cfg.Prewalk.Into) > 120 {
+		cfg.Prewalk.Into = ""
+	}
+	if cfg.Advisor.ReviewMode != "turn" && cfg.Advisor.ReviewMode != "agent-end" {
+		cfg.Advisor.ReviewMode = ""
+	}
+	if cfg.Advisor.ReviewInterval < 0 || cfg.Advisor.ReviewInterval > 20 {
+		cfg.Advisor.ReviewInterval = 0
+	}
+	if len(cfg.Advisor.Watch) > 4000 {
+		cfg.Advisor.Watch = ""
+	}
+	if len(cfg.Voice.DictationKey) > 60 {
+		cfg.Voice.DictationKey = ""
+	}
+	if len(cfg.Voice.Voice) > 80 {
+		cfg.Voice.Voice = ""
+	}
+	if cfg.Compaction.ThresholdTokens < 0 || cfg.Compaction.ThresholdTokens > 10_000_000 {
+		cfg.Compaction.ThresholdTokens = 0
 	}
 	cfg.Roles = CleanRoles(cfg.Roles)
 	cfg.Presets = CleanPresets(cfg.Presets)

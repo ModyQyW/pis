@@ -389,12 +389,7 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 		StartedAt:    time.Now(),
 		Depth:        depth,
 	}
-	if _, err := s.mgr.Prompt(ctx, agent.PromptRequest{SessionID: started.ID, Message: task}); err != nil {
-		s.mgr.Close(started.ID)
-		return Run{}, err
-	}
 	s.mu.Lock()
-	run.Status = StatusRunning
 	s.runs[run.ID] = &run
 	s.order = append([]string{run.ID}, s.order...)
 	evicted := s.trimLocked()
@@ -402,6 +397,28 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 	for _, id := range evicted {
 		s.mgr.Close(id)
 	}
+	if _, err := s.mgr.Prompt(ctx, agent.PromptRequest{SessionID: started.ID, Message: task}); err != nil {
+		s.mu.Lock()
+		delete(s.runs, run.ID)
+		order := s.order[:0]
+		for _, id := range s.order {
+			if id != run.ID {
+				order = append(order, id)
+			}
+		}
+		s.order = order
+		s.mu.Unlock()
+		s.mgr.Close(started.ID)
+		return Run{}, err
+	}
+	s.mu.Lock()
+	if current := s.runs[run.ID]; current != nil {
+		if current.Status == StatusStarting {
+			current.Status = StatusRunning
+		}
+		run = *current
+	}
+	s.mu.Unlock()
 	return run, nil
 }
 
@@ -429,15 +446,18 @@ func (s *Service) Steer(ctx context.Context, runID, message string) error {
 	}
 	s.mu.Lock()
 	run := s.runs[runID]
-	s.mu.Unlock()
 	if run == nil {
+		s.mu.Unlock()
 		return errors.New("run not found")
 	}
-	if run.Status != StatusRunning && run.Status != StatusStarting {
+	status := run.Status
+	sessionID := run.SessionID
+	s.mu.Unlock()
+	if status != StatusRunning && status != StatusStarting {
 		return errors.New("the run is not active")
 	}
 	_, err := s.mgr.Prompt(ctx, agent.PromptRequest{
-		SessionID: run.SessionID,
+		SessionID: sessionID,
 		Message:   message,
 		Behavior:  "steer",
 	})

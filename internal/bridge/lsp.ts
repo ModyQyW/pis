@@ -19,6 +19,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   statSync,
   unlinkSync,
@@ -959,9 +960,27 @@ function findRoot(workspace: string, start: string, markers: string[]): string {
   }
 }
 
+function realPath(path: string): string {
+  let current = path;
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      const real = realpathSync(current);
+      return tail.length > 0 ? resolve(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return path;
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
 function insideRoot(workspace: string, absolutePath: string): boolean {
   const path = relative(workspace, absolutePath);
-  return path === "" || (!path.startsWith("..") && !isAbsolute(path));
+  if (!(path === "" || (!path.startsWith("..") && !isAbsolute(path)))) return false;
+  const real = relative(realPath(workspace), realPath(absolutePath));
+  return real === "" || (!real.startsWith("..") && !isAbsolute(real));
 }
 
 function displayPath(root: string, absolutePath: string): string {

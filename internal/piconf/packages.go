@@ -59,6 +59,14 @@ func (s *Service) runPiPackage(action, source string, timeout time.Duration) err
 	}
 	cmd := exec.CommandContext(ctx, status.Path, args...)
 	cmd.Env = os.Environ()
+	// Run from a neutral directory so a project .pi in the launch folder
+	// cannot inject extensions or package settings into the package command.
+	if dir, err := os.MkdirTemp("", "pis-pi-package-"); err == nil {
+		defer os.RemoveAll(dir)
+		cmd.Dir = dir
+	} else {
+		cmd.Dir = os.TempDir()
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		text := strings.TrimSpace(string(out))

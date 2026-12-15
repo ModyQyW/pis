@@ -71,8 +71,9 @@ type ProviderModel struct {
 	Reasoning     bool   `json:"reasoning"`
 }
 
-// ProviderInput is a create or edit request. An empty APIKey keeps the stored
-// key; ClearAPIKey removes it.
+// ProviderInput is a create or edit request. Empty text fields keep the stored
+// values; ClearKey removes the stored key. A nil Models list keeps the stored
+// models, and an empty non-nil list removes them.
 type ProviderInput struct {
 	ID       string          `json:"id"`
 	Create   bool            `json:"create"`
@@ -307,68 +308,85 @@ func (s *Service) SaveProvider(in ProviderInput) error {
 		if in.Create && entry != nil {
 			return fmt.Errorf("provider %q already exists", in.ID)
 		}
+		existing := entry != nil
 		if entry == nil {
 			if in.BaseURL == "" || len(models) == 0 {
 				return errors.New("a new provider needs a base URL and at least one model")
 			}
 			entry = map[string]any{}
 		}
-		setOrDelete(entry, "name", in.Name)
-		setOrDelete(entry, "api", in.API)
-		setOrDelete(entry, "baseUrl", in.BaseURL)
+		// For an existing provider, empty text fields keep the stored value.
+		if in.Name != "" {
+			entry["name"] = in.Name
+		}
+		if in.API != "" {
+			entry["api"] = in.API
+		}
+		if in.BaseURL != "" {
+			entry["baseUrl"] = in.BaseURL
+		}
 		if in.APIKey != "" {
 			entry["apiKey"] = in.APIKey
 		}
 		if in.ClearKey {
 			delete(entry, "apiKey")
 		}
-		if len(models) > 0 {
-			old := map[string]map[string]any{}
-			if raw, exists := entry["models"]; exists {
-				list, ok := raw.([]any)
-				if !ok {
-					return errors.New("models.json has an unexpected models shape; edit it by hand")
-				}
-				for _, item := range list {
-					m, ok := item.(map[string]any)
+		// A nil Models list keeps the stored models; an empty non-nil list
+		// removes them.
+		if !existing && in.Models == nil && len(models) > 0 {
+			in.Models = models
+		}
+		if in.Models != nil {
+			if len(models) > 0 {
+				old := map[string]map[string]any{}
+				if raw, exists := entry["models"]; exists {
+					list, ok := raw.([]any)
 					if !ok {
-						return errors.New("models.json has an unexpected model entry; edit it by hand")
+						return errors.New("models.json has an unexpected models shape; edit it by hand")
 					}
-					id, ok := m["id"].(string)
-					if !ok || id == "" {
-						return errors.New("models.json has a model without a string id; edit it by hand")
+					for _, item := range list {
+						m, ok := item.(map[string]any)
+						if !ok {
+							return errors.New("models.json has an unexpected model entry; edit it by hand")
+						}
+						id, ok := m["id"].(string)
+						if !ok || id == "" {
+							return errors.New("models.json has a model without a string id; edit it by hand")
+						}
+						old[id] = m
 					}
-					old[id] = m
 				}
+				next := make([]any, 0, len(models))
+				for _, m := range models {
+					model := old[m.ID]
+					if model == nil {
+						model = map[string]any{}
+					}
+					model["id"] = m.ID
+					setOrDelete(model, "name", m.Name)
+					if m.ContextWindow > 0 {
+						model["contextWindow"] = m.ContextWindow
+					} else {
+						delete(model, "contextWindow")
+					}
+					if m.MaxTokens > 0 {
+						model["maxTokens"] = m.MaxTokens
+					} else {
+						delete(model, "maxTokens")
+					}
+					if m.Reasoning {
+						model["reasoning"] = true
+					} else {
+						delete(model, "reasoning")
+					}
+					next = append(next, model)
+				}
+				entry["models"] = next
+			} else {
+				delete(entry, "models")
 			}
-			next := make([]any, 0, len(models))
-			for _, m := range models {
-				model := old[m.ID]
-				if model == nil {
-					model = map[string]any{}
-				}
-				model["id"] = m.ID
-				setOrDelete(model, "name", m.Name)
-				if m.ContextWindow > 0 {
-					model["contextWindow"] = m.ContextWindow
-				} else {
-					delete(model, "contextWindow")
-				}
-				if m.MaxTokens > 0 {
-					model["maxTokens"] = m.MaxTokens
-				} else {
-					delete(model, "maxTokens")
-				}
-				if m.Reasoning {
-					model["reasoning"] = true
-				} else {
-					delete(model, "reasoning")
-				}
-				next = append(next, model)
-			}
-			entry["models"] = next
-		} else {
-			delete(entry, "models")
+		} else if !existing {
+			return errors.New("a new provider needs a base URL and at least one model")
 		}
 		providers[in.ID] = entry
 		root["providers"] = providers

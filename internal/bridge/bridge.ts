@@ -11,9 +11,9 @@
  *   PIS_WORKSPACE  absolute project directory
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { disposeDap, registerDapTools } from "./dap";
@@ -249,6 +249,38 @@ const READ_ONLY_POWERSHELL: Record<string, true> = {
 
 const POWERSHELL_SEPARATORS = /[;&|\n]/;
 
+/** Why a git command may not run in plan mode, or null. */
+function planGitRisk(argv: string[]): string | null {
+  if (argv.some((arg) => arg === "-c" || arg.startsWith("--config-env"))) {
+    return "git -c can run a configured program";
+  }
+  const sub = gitSubcommand(argv);
+  if (!READ_ONLY_GIT[sub]) return `git ${sub || "(none)"} is not read-only`;
+  if (sub === "branch") {
+    const rest = argv.slice(argv.indexOf(sub) + 1);
+    if (rest.some((arg) => /^-[a-zA-Z]*(dDmMcCf)/.test(arg) || arg === "--delete")) {
+      return "git branch can delete, rename, or create branches";
+    }
+    if (rest.some((arg) => /^--(set|unset)-upstream|^--edit-description/.test(arg))) {
+      return "git branch can change the repository configuration";
+    }
+    if (rest.some((arg) => !arg.startsWith("-"))) {
+      return "git branch with a name changes the repository";
+    }
+  }
+  if (sub === "grep" && argv.some((arg) => arg.startsWith("-O"))) {
+    return "git grep -O runs a program";
+  }
+  if (sub === "remote") {
+    const rest = argv.slice(argv.indexOf(sub) + 1);
+    const action = rest.find((arg) => !arg.startsWith("-")) ?? "";
+    if (action && action !== "show" && action !== "get-url") {
+      return `git remote ${action} changes the repository config`;
+    }
+  }
+  return null;
+}
+
 /** Why a PowerShell command may not run in plan mode, or null. */
 function planPowerShellRisk(command: string): string | null {
   const trimmed = command.trim();
@@ -258,18 +290,17 @@ function planPowerShellRisk(command: string): string | null {
     const words = segment.trim().split(/\s+/).filter(Boolean);
     const name = (words[0] ?? "").toLowerCase();
     if (!name) continue;
+    if (!READ_ONLY_POWERSHELL[name] && name !== "git") {
+      return `${words[0]} is not a read-only command in plan mode`;
+    }
+    const writing = words.slice(1).find((arg) => {
+      const flag = arg.split("=")[0] ?? "";
+      return WRITING_FLAGS[flag] || SHORT_WRITING_FLAGS[name]?.[flag];
+    });
+    if (writing) return `${name} ${writing} writes a file or runs a program`;
     if (name === "git") {
-      const sub = gitSubcommand(words);
-      if (!READ_ONLY_GIT[sub]) return `git ${sub || "(none)"} is not read-only`;
-      continue;
-    }
-    if (name === "gh") {
-      const sub = words.slice(1).find((w) => !w.startsWith("-")) ?? "";
-      if (!["pr", "issue", "status"].includes(sub)) return `gh ${sub || "(none)"} is not read-only`;
-      continue;
-    }
-    if (!READ_ONLY_POWERSHELL[name]) {
-      return `${words[0]} is not a read-only cmdlet in plan mode`;
+      const risk = planGitRisk(words);
+      if (risk) return risk;
     }
   }
   return null;
@@ -402,37 +433,18 @@ function planShellRisk(command: string): string | null {
     ) {
       return "find can delete, write, or execute in plan mode";
     }
-    if (name === "fd" && argv.some((arg) => /^(-x|--exec|-X|--exec-batch)$/.test(arg))) {
+    if (
+      name === "fd" &&
+      argv.some((arg) => {
+        const flag = arg.split("=")[0] ?? "";
+        return /^(-x|--exec|-X|--exec-batch)$/.test(flag);
+      })
+    ) {
       return "fd can execute a command in plan mode";
     }
     if (name === "git") {
-      if (argv.some((arg) => arg === "-c" || arg.startsWith("--config-env"))) {
-        return "git -c can run a configured program";
-      }
-      const sub = gitSubcommand(argv);
-      if (!READ_ONLY_GIT[sub]) return `git ${sub || "(none)"} is not read-only`;
-      if (sub === "branch") {
-        const rest = argv.slice(argv.indexOf(sub) + 1);
-        if (rest.some((arg) => /^-[a-zA-Z]*(dDmMcCf)/.test(arg) || arg === "--delete")) {
-          return "git branch can delete, rename, or create branches";
-        }
-        if (rest.some((arg) => /^--(set|unset)-upstream|^--edit-description/.test(arg))) {
-          return "git branch can change the repository configuration";
-        }
-        if (rest.some((arg) => !arg.startsWith("-"))) {
-          return "git branch with a name changes the repository";
-        }
-      }
-      if (sub === "grep" && argv.some((arg) => arg.startsWith("-O"))) {
-        return "git grep -O runs a program";
-      }
-      if (sub === "remote") {
-        const rest = argv.slice(argv.indexOf(sub) + 1);
-        const action = rest.find((arg) => !arg.startsWith("-")) ?? "";
-        if (action && action !== "show" && action !== "get-url") {
-          return `git remote ${action} changes the repository config`;
-        }
-      }
+      const risk = planGitRisk(argv);
+      if (risk) return risk;
     }
     if (name === "npm" || name === "pnpm" || name === "bun") {
       const sub = argv.find((arg, index) => index > 0 && !arg.startsWith("-")) ?? "";
@@ -556,6 +568,37 @@ const insideWorkspace = (p: string) => {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
+const WORKSPACE_REAL = (() => {
+  try {
+    return realpathSync(WORKSPACE);
+  } catch {
+    return resolve(WORKSPACE);
+  }
+})();
+
+const withinPath = (root: string, target: string) => {
+  const rel = relative(root, target);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+/** Resolves existing symlinks through the longest existing ancestor. */
+const realPath = (p: string): string => {
+  const full = resolve(WORKSPACE, expandPath(p));
+  let current = full;
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      const real = realpathSync(current);
+      return tail.length > 0 ? resolve(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return full;
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
+};
+
 const insideAgentDir = (full: string) => {
   if (!AGENT_DIR) return false;
   const root = AGENT_DIR.replace(/\/+$/, "");
@@ -569,8 +612,13 @@ function globToRegExp(glob: string, pathMode: boolean): RegExp {
     const ch = glob[i]!;
     if (ch === "*") {
       if (pathMode && glob[i + 1] === "*") {
-        out += ".*";
         i += 1;
+        if (glob[i + 1] === "/") {
+          i += 1;
+          out += "(?:.*/)?";
+        } else {
+          out += ".*";
+        }
       } else {
         out += pathMode ? "[^/]*" : ".*";
       }
@@ -728,12 +776,13 @@ const persistentGrants = readGrantKeys(GRANTS_FILE);
 
 // Inline code and script files can do anything. PiS asks before it runs them.
 const INTERPRETER_INLINE =
-  /\b(python[0-9.]*|node|deno|bun|ruby|perl|php|sh|bash|zsh|fish|pwsh|powershell)\b[^\n]*\s(?:-c|-e|--eval|-Command|-EncodedCommand)\b/i;
-const SCRIPT_INTERPRETER = /\b(sh|bash|zsh|fish)\s+(?!--)[^\s-][^\n]*/;
-const SCRIPT_RUNTIME = /\b(python[0-9.]*|node|deno|ruby|perl|php)\s+(?!--)[^\s-][^\n]*/;
+  /\b(python[0-9.]*|node|deno|bun|ruby|perl|php|sh|bash|zsh|fish|pwsh|powershell)\b[^\n]*(?:\s-[a-zA-Z]*[cepr]\b|\s--eval\b|-Command\b|-EncodedCommand\b)/i;
+const PYTHON_MODULE = /\bpython[0-9.]*\b[^\n]*\s-[a-zA-Z]*m\b/;
+const SCRIPT_INTERPRETER = /\b(sh|bash|zsh|fish)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*/;
+const SCRIPT_RUNTIME = /\b(python[0-9.]*|node|deno|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*/;
 const EVAL_COMMAND = /(^|[;&|]\s*)eval\s/;
 const FIND_ACTION = /\bfind\b[^\n]*\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)\b/;
-const FD_ACTION = /\bfd\b[^\n]*\s(-x|--exec|-X|--exec-batch)\b/;
+const FD_ACTION = /\bfd\b[^\n]*\s(?:-x|-X|--exec(?:-batch)?)(?:=|\b)/;
 const REDIRECT_TARGET = /(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
 const TEE_TARGET = /\btee\b(?:\s+-\S+)*\s+([^\s;|&]+)/;
 
@@ -904,15 +953,30 @@ export default function (pi: ExtensionAPI) {
   const pathRisk = (p: string, mode: "read" | "write" | "search") => {
     if (!p) return null;
     const full = resolve(WORKSPACE, expandPath(p));
-    if (SENSITIVE.test(full)) return "path looks sensitive (credentials or secrets)";
+    const real = realPath(p);
+    const fullNorm = full.replace(/\\/g, "/");
+    const realNorm = real.replace(/\\/g, "/");
+    if (SENSITIVE.test(fullNorm) || SENSITIVE.test(realNorm)) {
+      return "path looks sensitive (credentials or secrets)";
+    }
     if (mode === "read" || mode === "search") {
-      if (PROTECTED_READ.test(full) || insideAgentDir(full))
+      if (
+        PROTECTED_READ.test(fullNorm) ||
+        PROTECTED_READ.test(realNorm) ||
+        insideAgentDir(fullNorm) ||
+        insideAgentDir(realNorm)
+      ) {
         return "path is protected (credentials or agent configuration)";
+      }
       if (mode === "search" && !insideWorkspace(p)) return "search reaches outside the workspace";
       return null;
     }
-    if (PROTECTED_WRITE.test(full)) return "path is protected (repository or agent configuration)";
-    if (!insideWorkspace(p)) return "path is outside the workspace";
+    if (PROTECTED_WRITE.test(fullNorm) || PROTECTED_WRITE.test(realNorm)) {
+      return "path is protected (repository or agent configuration)";
+    }
+    if (!insideWorkspace(p) || !withinPath(WORKSPACE, full) || !withinPath(WORKSPACE_REAL, real)) {
+      return "path is outside the workspace";
+    }
     return null;
   };
 
@@ -925,6 +989,7 @@ export default function (pi: ExtensionAPI) {
   const bashRisk = (command: string) => {
     if (!command.trim()) return null;
     if (INTERPRETER_INLINE.test(command)) return "inline interpreter code can do anything";
+    if (PYTHON_MODULE.test(command)) return "python module invocation can do anything";
     if (SCRIPT_INTERPRETER.test(command) || SCRIPT_RUNTIME.test(command)) {
       return "script interpreter runs arbitrary code";
     }

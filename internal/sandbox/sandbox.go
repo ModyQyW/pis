@@ -148,6 +148,33 @@ func denyProfileFor(w Writes) string {
 	return subpathRules(deniedPaths(w))
 }
 
+// canonicalPath resolves symlinks in the longest existing ancestor and appends
+// the remaining path parts, so a missing denied directory still matches the
+// real path of a symlinked parent.
+func canonicalPath(p string) string {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		abs = p
+	}
+	current := abs
+	var tail []string
+	for {
+		if resolved, err := filepath.EvalSymlinks(current); err == nil {
+			real := resolved
+			for i := len(tail) - 1; i >= 0; i-- {
+				real = filepath.Join(real, tail[i])
+			}
+			return real
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return abs
+		}
+		tail = append(tail, filepath.Base(current))
+		current = parent
+	}
+}
+
 func subpathRules(paths []string) string {
 	seen := map[string]bool{}
 	rules := make([]string, 0, len(paths))
@@ -155,10 +182,7 @@ func subpathRules(paths []string) string {
 		if p == "" {
 			continue
 		}
-		real := p
-		if resolved, err := filepath.EvalSymlinks(p); err == nil {
-			real = resolved
-		}
+		real := canonicalPath(p)
 		if seen[real] {
 			continue
 		}

@@ -27,6 +27,9 @@ describe("handleVimNormal", () => {
     expect(handleVimNormal(key("k"), draft, 5, 5).cursor).toBe(1);
     expect(handleVimNormal(key("0"), draft, 5, 5).cursor).toBe(4);
     expect(handleVimNormal(key("w"), "one two three", 0, 0).cursor).toBe(4);
+    expect(handleVimNormal(key("w"), "one two three", 2, 2).cursor).toBe(4);
+    expect(handleVimNormal(key("w"), "one two three", 3, 3).cursor).toBe(4);
+    expect(handleVimNormal(key("w"), "one   two", 0, 0).cursor).toBe(6);
     expect(handleVimNormal(key("b"), "one two three", 8, 8).cursor).toBe(4);
   });
 
@@ -68,6 +71,7 @@ describe("handleVimNormal", () => {
 describe("deleteVimLine", () => {
   it("removes the current line and its newline", () => {
     expect(deleteVimLine("one\ntwo\nthree", 5)).toEqual({ draft: "one\nthree", cursor: 4 });
+    expect(deleteVimLine("one\ntwo", 5)).toEqual({ draft: "one", cursor: 3 });
     expect(deleteVimLine("only", 2)).toEqual({ draft: "", cursor: 0 });
   });
 });

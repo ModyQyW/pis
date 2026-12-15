@@ -36,12 +36,25 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 	}
 	switch kind {
 	case "working":
-		out, err := run(ctx, dir, "diff", "HEAD", "--no-ext-diff", "--no-color")
-		if err != nil && hasHead(ctx, dir) {
-			return ReviewDiff{}, err
-		}
-		if err != nil {
-			out = ""
+		var out string
+		if hasHead(ctx, dir) {
+			diff, err := run(ctx, dir, "diff", "HEAD", "--no-ext-diff", "--no-color")
+			if err != nil {
+				return ReviewDiff{}, err
+			}
+			out = diff
+		} else {
+			// An unborn branch has no HEAD. Show staged and unstaged changes
+			// separately so staged files are not dropped.
+			staged, err := run(ctx, dir, "diff", "--cached", "--no-ext-diff", "--no-color")
+			if err != nil {
+				return ReviewDiff{}, err
+			}
+			unstaged, err := run(ctx, dir, "diff", "--no-ext-diff", "--no-color")
+			if err != nil {
+				return ReviewDiff{}, err
+			}
+			out = staged + unstaged
 		}
 		extra := untrackedPatches(ctx, dir)
 		return finishReview("Working tree", out+extra), nil
@@ -98,21 +111,39 @@ func untrackedPatches(ctx context.Context, dir string) string {
 		}
 		cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 		cmd := exec.CommandContext(cctx, "git", "-C", dir, "diff", "--no-index", "--no-color", "--", "/dev/null", path)
-		var stdout bytes.Buffer
-		cmd.Stdout = &stdout
+		stdout := &cappedBuffer{limit: maxReviewBytes - buf.Len()}
+		cmd.Stdout = stdout
 		cmd.Stderr = nil
 		_ = cmd.Run()
 		cancel()
-		if stdout.Len() == 0 {
+		if stdout.buf.Len() == 0 {
 			continue
 		}
-		buf.WriteString(stdout.String())
+		buf.WriteString(stdout.buf.String())
 		if !strings.HasSuffix(buf.String(), "\n") {
 			buf.WriteString("\n")
 		}
 		count++
 	}
 	return buf.String()
+}
+
+// cappedBuffer keeps at most limit bytes while reporting every write as
+// accepted, so a huge diff is discarded instead of buffered in memory.
+type cappedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (w *cappedBuffer) Write(p []byte) (int, error) {
+	total := len(p)
+	if room := w.limit - w.buf.Len(); room > 0 {
+		if len(p) > room {
+			p = p[:room]
+		}
+		w.buf.Write(p)
+	}
+	return total, nil
 }
 
 func finishReview(label, diff string) ReviewDiff {

@@ -742,6 +742,17 @@ func bridgeFeatures(cfg settings.Settings) agent.RuntimeFeatures {
 			out.StreamRules = string(payload)
 		}
 	}
+	roleModels := map[string]settings.ModelChoice{}
+	for name, role := range cfg.Roles {
+		if !role.Model.Empty() {
+			roleModels[name] = role.Model
+		}
+	}
+	if len(roleModels) > 0 {
+		if payload, err := json.Marshal(roleModels); err == nil {
+			out.RoleModels = string(payload)
+		}
+	}
 	return out
 }
 

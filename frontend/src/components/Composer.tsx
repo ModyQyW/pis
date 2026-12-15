@@ -66,6 +66,7 @@ export function Composer({
   vimMode = false,
   voiceEnabled = false,
   dictationKey = "",
+  sessionKey,
 }: {
   draft: string;
   onDraft: (text: string) => void;
@@ -102,8 +103,11 @@ export function Composer({
   vimMode?: boolean;
   voiceEnabled?: boolean;
   dictationKey?: string;
+  sessionKey?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
   const [focused, setFocused] = useState(false);
   const [cursor, setCursor] = useState(0);
   const [selected, setSelected] = useState(0);
@@ -183,10 +187,14 @@ export function Composer({
   }, [vimMode]);
 
   useEffect(() => {
+    dictationRef.current?.stop();
+    dictationRef.current = null;
+    setDictating(false);
     return () => {
       dictationRef.current?.stop();
+      dictationRef.current = null;
     };
-  }, []);
+  }, [sessionKey, voiceEnabled]);
 
   const toggleDictation = () => {
     if (dictating) {
@@ -195,11 +203,12 @@ export function Composer({
       setDictating(false);
       return;
     }
+    if (!voiceEnabled) return;
     const base = draft.trim() ? (draft.endsWith(" ") ? draft : `${draft} `) : "";
     dictationBase.current = base;
     const handle = startDictation(
       (text) => {
-        onDraft(dictationBase.current + text);
+        onDraftRef.current(dictationBase.current + text);
       },
       () => {
         dictationRef.current = null;
@@ -750,7 +759,7 @@ export function Composer({
                   ? t("Enter queues · Esc stops")
                   : sendOnEnter
                     ? t("Enter sends · Shift+Enter newline")
-                    : t("⌘Enter sends · Enter newline")}
+                    : t("{combo} sends · Enter newline", { combo: formatCombo("Mod+Enter") })}
               </span>
               <Popover onOpenChange={(open) => open && onContextOpen?.()}>
                 <PopoverTrigger

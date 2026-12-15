@@ -1,6 +1,7 @@
-// Package sessions reads pi's session JSONL files for display. It never
-// writes them. pi remains authoritative for model context; this package only
-// provides a fast first paint and a session index.
+// Package sessions reads pi's session JSONL files for display. It writes new
+// session files only for explicit user actions in ops.go and never edits an
+// existing session in place. pi remains authoritative for model context; this
+// package also provides a fast first paint and a session index.
 package sessions
 
 import (
@@ -223,6 +224,31 @@ func List(cwd string, limit int, allowProject bool) ([]Summary, error) {
 	return all, nil
 }
 
+var errLineTooLong = errors.New("session line exceeds the read budget")
+
+// readLineBounded reads one line while its bytes fit in budget. A line over
+// budget returns errLineTooLong without buffering the rest of it.
+func readLineBounded(r *bufio.Reader, budget int64) ([]byte, error) {
+	if budget <= 0 {
+		return nil, errLineTooLong
+	}
+	var line []byte
+	for {
+		chunk, err := r.ReadSlice('\n')
+		if int64(len(line))+int64(len(chunk)) > budget {
+			return nil, errLineTooLong
+		}
+		line = append(line, chunk...)
+		if err == bufio.ErrBufferFull {
+			continue
+		}
+		if err != nil {
+			return line, err
+		}
+		return line, nil
+	}
+}
+
 func scanFile(path, cwd string, info os.FileInfo) (Summary, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -236,7 +262,10 @@ func scanFile(path, cwd string, info os.FileInfo) (Summary, error) {
 	var firstUser string
 	var latestName string
 	for read < maxIndexBytes {
-		line, err := reader.ReadBytes('\n')
+		line, err := readLineBounded(reader, int64(maxIndexBytes)-read)
+		if errors.Is(err, errLineTooLong) {
+			break
+		}
 		read += int64(len(line))
 		if len(line) > 0 {
 			trimmed := bytes.TrimSpace(line)
@@ -577,12 +606,12 @@ func readAt(path, leafID string, maxBytes int64) (Transcript, error) {
 	var leaf string
 	var name string
 	for {
-		line, err := reader.ReadBytes('\n')
-		total += int64(len(line))
-		if total > maxBytes {
+		line, err := readLineBounded(reader, maxBytes-total)
+		if errors.Is(err, errLineTooLong) {
 			out.Truncated = true
 			break
 		}
+		total += int64(len(line))
 		trimmed := bytes.TrimSpace(line)
 		if len(trimmed) > 0 {
 			if out.ID == "" {

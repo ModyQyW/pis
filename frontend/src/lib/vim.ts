@@ -113,9 +113,11 @@ export function handleVimNormal(
   }
   if (pressed === "w" || pressed === "b") {
     if (pressed === "w") {
-      const offset = cursor < draft.length ? 1 : 0;
-      const match = /\S+\s*/.exec(draft.slice(cursor + offset));
-      const next = match ? cursor + offset + match[0].length : draft.length;
+      let next = cursor;
+      if (next < draft.length && !/\s/.test(draft[next]!)) {
+        while (next < draft.length && !/\s/.test(draft[next]!)) next += 1;
+      }
+      while (next < draft.length && /\s/.test(draft[next]!)) next += 1;
       return { handled: true, mode: "normal", draft, cursor: clamp(next) };
     }
     const before = draft.slice(0, cursor).replace(/\s+$/, "");
@@ -136,6 +138,10 @@ export function handleVimNormal(
 /** Deletes the current line, used for the "dd" normal-mode shortcut. */
 export function deleteVimLine(draft: string, cursor: number): { draft: string; cursor: number } {
   const { start, end } = lineBounds(draft, cursor);
+  if (end === draft.length && start > 0) {
+    const next = draft.slice(0, start - 1);
+    return { draft: next, cursor: Math.min(start - 1, next.length) };
+  }
   const nextStart = end < draft.length ? end + 1 : end;
   const next = draft.slice(0, start) + draft.slice(nextStart);
   return { draft: next, cursor: Math.min(start, next.length) };

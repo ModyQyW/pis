@@ -63,10 +63,10 @@ func TestInspectHonorsPiAncestor(t *testing.T) {
 	root := t.TempDir()
 	project := filepath.Join(root, "project")
 	sub := filepath.Join(project, "sub")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(sub, ".pi"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(sub, "SYSTEM.md"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(sub, ".pi", "SYSTEM.md"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	agent := t.TempDir()

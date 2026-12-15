@@ -17,6 +17,7 @@ import { toast } from "../lib/toast";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
 import { platformName } from "../lib/format";
+import { formatCombo } from "../lib/keybindings";
 import { t as tr } from "../lib/i18n";
 import type { Bootstrap, Diagnostics, Palette, Theme } from "../lib/types";
 import type { SurfacePackage, UpdateStatus } from "../mygo";
@@ -1104,7 +1105,9 @@ export function SettingsDialog({
                             <span>
                               {tr("Send on Enter")}
                               <span className="block text-micro text-faint">
-                                {tr("Off: ⌘Enter sends and Enter adds a line.")}
+                                {tr("{combo} sends and Enter adds a line.", {
+                                  combo: formatCombo("Mod+Enter"),
+                                })}
                               </span>
                             </span>
                           </CheckboxField>
@@ -1403,7 +1406,7 @@ export function SettingsDialog({
                               [
                                 "pi-plan-mode",
                                 "pi-plan-mode",
-                                "https://github.com/narumiruna/pi-extensions",
+                                "https://github.com/narumitw/pi-plan-mode",
                               ],
                               [
                                 "plannotator",

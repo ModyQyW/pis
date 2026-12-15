@@ -41,6 +41,7 @@ export function ForgeDialog({
   const [items, setItems] = useState<Item[]>([]);
   const [active, setActive] = useState<Item | null>(null);
   const [checks, setChecks] = useState<Check[]>([]);
+  const [listScope, setListScope] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -55,6 +56,10 @@ export function ForgeDialog({
   const [editBody, setEditBody] = useState("");
 
   const available = useMemo(() => tools.filter((entry) => entry.authenticated), [tools]);
+  const scope = `${workspace}\u0000${tool}\u0000${kind}\u0000${state}`;
+  const scopeMatches = listScope === scope;
+  const toolAvailable = available.some((entry) => entry.name === tool);
+  const visibleItems = scopeMatches ? items : [];
 
   useEffect(() => {
     if (!open) return;
@@ -78,7 +83,15 @@ export function ForgeDialog({
   }, [open, workspace]);
 
   useEffect(() => {
-    if (!open || !available.some((entry) => entry.name === tool)) return;
+    if (!open) return;
+    setItems([]);
+    setActive(null);
+    setChecks([]);
+    setEditing(false);
+    if (!available.some((entry) => entry.name === tool)) {
+      setListScope("");
+      return;
+    }
     let alive = true;
     setLoading(true);
     setError(null);
@@ -88,11 +101,13 @@ export function ForgeDialog({
         if (!alive) return;
         setItems(list);
         setActive(list[0] ?? null);
+        setListScope(scope);
       })
       .catch((err) => {
         if (alive) {
           setItems([]);
           setActive(null);
+          setListScope(scope);
           setError(err instanceof Error ? err.message : String(err));
         }
       })
@@ -100,7 +115,7 @@ export function ForgeDialog({
     return () => {
       alive = false;
     };
-  }, [open, workspace, tool, kind, state, available]);
+  }, [open, workspace, tool, kind, state, available, scope]);
 
   useEffect(() => {
     setEditing(false);
@@ -216,7 +231,7 @@ export function ForgeDialog({
                 <Button
                   variant="outline"
                   size="xs"
-                  disabled={loading}
+                  disabled={loading || !scopeMatches || !toolAvailable}
                   onClick={() => void refresh().catch((err) => toast.error(String(err)))}
                 >
                   <RefreshCw size={11} className={loading ? "animate-spin" : ""} />
@@ -324,7 +339,7 @@ export function ForgeDialog({
               </div>
             ) : null}
 
-            {error && items.length === 0 ? (
+            {error && visibleItems.length === 0 ? (
               <div className="px-4 py-10 text-center text-label leading-5 text-faint">
                 <CircleAlert size={16} className="mx-auto mb-2 text-warning" />
                 {error}
@@ -332,17 +347,17 @@ export function ForgeDialog({
             ) : (
               <div className="flex min-h-0 flex-1">
                 <div className="w-64 shrink-0 overflow-y-auto scroll-thin border-r border-border/70">
-                  {loading && items.length === 0 ? (
+                  {loading && visibleItems.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-micro text-faint">
                       <Loader2 size={12} className="animate-spin" />
                       {t("Loading…")}
                     </div>
-                  ) : items.length === 0 ? (
+                  ) : visibleItems.length === 0 ? (
                     <div className="px-3 py-10 text-center text-micro text-faint">
                       {t("Nothing here.")}
                     </div>
                   ) : (
-                    items.map((item) => (
+                    visibleItems.map((item) => (
                       <button
                         key={`${item.kind}-${item.number}`}
                         type="button"
@@ -375,7 +390,7 @@ export function ForgeDialog({
                   )}
                 </div>
                 <div className="min-w-0 flex-1 overflow-y-auto scroll-thin px-4 py-3">
-                  {active ? (
+                  {active && scopeMatches && toolAvailable ? (
                     <div className="space-y-3">
                       <div>
                         <div className="flex items-center gap-2">
@@ -415,7 +430,7 @@ export function ForgeDialog({
                             <Button
                               variant="outline"
                               size="xs"
-                              disabled={busy !== null}
+                              disabled={busy !== null || loading || !scopeMatches || !toolAvailable}
                               onClick={() => setCheckout(active)}
                             >
                               {t("Check out")}
@@ -423,7 +438,7 @@ export function ForgeDialog({
                             <Button
                               variant="outline"
                               size="xs"
-                              disabled={busy !== null}
+                              disabled={busy !== null || loading || !scopeMatches || !toolAvailable}
                               onClick={() => setEditing(true)}
                             >
                               {t("Edit")}
@@ -431,7 +446,13 @@ export function ForgeDialog({
                             <Button
                               variant="brand"
                               size="xs"
-                              disabled={busy !== null || !sessionId}
+                              disabled={
+                                busy !== null ||
+                                loading ||
+                                !scopeMatches ||
+                                !toolAvailable ||
+                                !sessionId
+                              }
                               onClick={() => void review()}
                             >
                               {busy === "review" ? (

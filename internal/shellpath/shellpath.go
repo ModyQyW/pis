@@ -62,14 +62,16 @@ func Apply() string {
 // Refresh reads the login-shell PATH again and applies it. It starts one or more
 // shells, so only discovery and an explicit check call it; a failed read keeps
 // the previous value, and the next call reads again instead of trusting a
-// result that a macOS permission prompt may have cut short.
+// result that a macOS permission prompt may have cut short. The shell runs
+// without the mutex so Apply never waits for a slow login profile.
 func Refresh() string {
 	if runtime.GOOS != "windows" {
-		mu.Lock()
-		if p := resolve(); p != "" {
+		p := resolve()
+		if p != "" {
+			mu.Lock()
 			loginPath = p
+			mu.Unlock()
 		}
-		mu.Unlock()
 	}
 	return Apply()
 }

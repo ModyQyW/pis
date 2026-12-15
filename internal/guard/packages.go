@@ -31,6 +31,9 @@ func configuredSources(agentDir, workspace string, trusted bool) []string {
 			case string:
 				out = append(out, v)
 			case map[string]any:
+				if !packageActive(v) {
+					continue
+				}
 				if s, ok := v["source"].(string); ok {
 					out = append(out, s)
 				}

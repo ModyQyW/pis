@@ -5,6 +5,7 @@ package files
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -110,10 +111,22 @@ func (s *Service) list(workspace string) ([]string, error) {
 		}
 	}
 	s.mu.Lock()
+	if len(s.cache) >= maxCachedWorkspaces {
+		for key, ent := range s.cache {
+			if time.Since(ent.at) >= cacheTTL {
+				delete(s.cache, key)
+			}
+		}
+		if len(s.cache) >= maxCachedWorkspaces {
+			s.cache = map[string]cacheEntry{}
+		}
+	}
 	s.cache[workspace] = cacheEntry{files: files, at: time.Now()}
 	s.mu.Unlock()
 	return files, nil
 }
+
+const maxCachedWorkspaces = 16
 
 func gitFiles(workspace string) ([]string, error) {
 	cmd := exec.Command("git", "-C", workspace, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
@@ -322,7 +335,10 @@ func (s *Service) Read(workspace, rel string, maxBytes int) (FileView, error) {
 	}
 	defer f.Close()
 	buf := make([]byte, maxBytes)
-	n, _ := f.Read(buf)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return FileView{}, err
+	}
 	data := buf[:n]
 	if bytes.IndexByte(data, 0) >= 0 {
 		view.Binary = true

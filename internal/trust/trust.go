@@ -37,8 +37,6 @@ var resourcePaths = []string{
 	".pi/themes",
 	".pi/SYSTEM.md",
 	".pi/APPEND_SYSTEM.md",
-	"SYSTEM.md",
-	"APPEND_SYSTEM.md",
 	".agents/skills",
 }
 
@@ -165,9 +163,8 @@ func piDecision(workspace, trustFile string) (bool, bool) {
 			if v, ok := raw.(bool); ok {
 				return v, true
 			}
-			if raw == nil {
-				return false, true
-			}
+			// pi skips a null entry and continues to the nearest ancestor.
+			break
 		}
 		parent := filepath.Dir(current)
 		if parent == current {

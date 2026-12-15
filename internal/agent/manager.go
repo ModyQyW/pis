@@ -55,12 +55,14 @@ type Manager struct {
 	features        RuntimeFeatures
 	emit            func(Event)
 	coalesce        *coalescer
+	usageMu         sync.Mutex
 }
 
 // RuntimeFeatures carries settings that the bridge reads when a session starts.
 // Model values are JSON objects with provider, model, and thinking fields.
 type RuntimeFeatures struct {
 	PrewalkTarget       string
+	RoleModels          string
 	Advisor             string
 	CompactionThreshold int
 	CompactionMidTurn   bool
@@ -266,9 +268,6 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		if _, err := os.Stat(path); err != nil {
 			return SessionInfo{}, fmt.Errorf("session file: %w", err)
 		}
-		if live, ok := m.liveSessionForFile(path); ok {
-			return live, nil
-		}
 		if cwd == "" {
 			cwd = readSessionCwd(path)
 		}
@@ -327,11 +326,6 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if bridgePath == "" {
 		bridgePath = m.bridgePath
 	}
-	m.mu.Unlock()
-	if bridgePath != "" {
-		args = append(args, "-e", bridgePath)
-	}
-	m.mu.Lock()
 	guardPolicy := m.guardPolicy
 	permissionRules := m.permissionRules
 	grantsPath := m.grantsPath
@@ -346,14 +340,20 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if req.GuardPolicy == "off" || req.GuardPolicy == "smart" || req.GuardPolicy == "ask" || req.GuardPolicy == "allow" {
 		guardPolicy = req.GuardPolicy
 	}
+	if guardPolicy == "" {
+		guardPolicy = "off"
+	}
+	if bridgePath == "" && guardPolicy != "off" {
+		return SessionInfo{}, errors.New("the bundled bridge extension is not available; check the app data directory and restart PiS")
+	}
+	if bridgePath != "" {
+		args = append(args, "-e", bridgePath)
+	}
 	planFile := filepath.Join(os.TempDir(), "pis-plan-"+id+".md")
 	if planDir != "" {
 		if err := os.MkdirAll(planDir, 0o700); err == nil {
 			planFile = filepath.Join(planDir, id+".md")
 		}
-	}
-	if guardPolicy == "" {
-		guardPolicy = "off"
 	}
 	memoryFlag := "0"
 	if memoryEnabled {
@@ -374,6 +374,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_PARENT_SESSION="+req.Parent,
 		"PIS_AGENT="+req.Agent,
 		"PIS_PREWALK_TARGET="+features.PrewalkTarget,
+		"PIS_ROLE_MODELS="+features.RoleModels,
 		"PIS_ADVISOR="+features.Advisor,
 		"PIS_COMPACT_THRESHOLD="+strconv.Itoa(features.CompactionThreshold),
 		"PIS_COMPACT_MIDTURN="+boolFlag(features.CompactionMidTurn),
@@ -392,13 +393,32 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		Agent:       req.Agent,
 	}}
 	m.mu.Lock()
+	if path != "" {
+		for _, existing := range m.sessions {
+			if sameFile(existing.info.File, path) {
+				if existing.proc == nil {
+					m.mu.Unlock()
+					return SessionInfo{}, errors.New("session is already starting")
+				}
+				info := existing.info
+				m.mu.Unlock()
+				return info, nil
+			}
+		}
+	}
+	if existing := m.sessions[id]; existing != nil {
+		m.mu.Unlock()
+		return SessionInfo{}, fmt.Errorf("session id %q is already in use", id)
+	}
 	m.sessions[id] = s
 	m.mu.Unlock()
 
 	exe, args, cleanup, err := m.confine(confined, exe, args, cwd, req.Trusted, planFile)
 	if err != nil {
 		m.mu.Lock()
-		delete(m.sessions, id)
+		if m.sessions[id] == s {
+			delete(m.sessions, id)
+		}
 		m.mu.Unlock()
 		return SessionInfo{}, err
 	}
@@ -417,7 +437,9 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		},
 		onExit: func(err error, tail string) {
 			m.mu.Lock()
-			delete(m.sessions, id)
+			if m.sessions[id] == s {
+				delete(m.sessions, id)
+			}
 			m.mu.Unlock()
 			msg := ""
 			if err != nil {
@@ -431,7 +453,9 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	})
 	if err != nil {
 		m.mu.Lock()
-		delete(m.sessions, id)
+		if m.sessions[id] == s {
+			delete(m.sessions, id)
+		}
 		m.mu.Unlock()
 		return SessionInfo{}, err
 	}
@@ -449,7 +473,9 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if err != nil {
 		proc.close()
 		m.mu.Lock()
-		delete(m.sessions, id)
+		if m.sessions[id] == s {
+			delete(m.sessions, id)
+		}
 		m.mu.Unlock()
 		return SessionInfo{}, err
 	}
@@ -483,7 +509,7 @@ func (m *Manager) liveSessionForFile(path string) (SessionInfo, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, s := range m.sessions {
-		if s.proc != nil && sameFile(s.info.File, path) {
+		if sameFile(s.info.File, path) {
 			return s.info, true
 		}
 	}
@@ -706,6 +732,13 @@ func (m *Manager) observe(id string, raw []byte) {
 			model := *ev.Model
 			s.info.Model = &model
 		}
+	case "thinking_level_changed":
+		var ev struct {
+			Level string `json:"level"`
+		}
+		if json.Unmarshal(raw, &ev) == nil {
+			s.info.Thinking = ev.Level
+		}
 	case "message_end":
 		cost, tokens := AssistantUsage(raw)
 		if cost > 0 || tokens > 0 {
@@ -732,7 +765,9 @@ func (m *Manager) observe(id string, raw []byte) {
 		}()
 	}
 	if settled != nil && usagePath != "" {
+		m.usageMu.Lock()
 		_ = appendUsage(usagePath, *settled)
+		m.usageMu.Unlock()
 	}
 }
 
@@ -763,6 +798,8 @@ func (m *Manager) TodayUsage() UsageToday {
 	if path == "" {
 		return out
 	}
+	m.usageMu.Lock()
+	defer m.usageMu.Unlock()
 	f, err := os.Open(path)
 	if err != nil {
 		return out
@@ -848,11 +885,25 @@ func trimUsage(path string) error {
 	if len(lines) > 2000 {
 		lines = lines[len(lines)-2000:]
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".usage-*.jsonl")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // Info returns one session.

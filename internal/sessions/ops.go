@@ -195,9 +195,16 @@ func Unpack(archive, cwd string, allowProject bool) (string, error) {
 			return "", err
 		}
 		if header.Name == "session.jsonl" {
-			data, err = io.ReadAll(io.LimitReader(tr, 128<<20))
+			const maxSessionBytes = 128 << 20
+			if header.Size > maxSessionBytes {
+				return "", errors.New("session file is too large (limit 128 MB)")
+			}
+			data, err = io.ReadAll(io.LimitReader(tr, maxSessionBytes+1))
 			if err != nil {
 				return "", err
+			}
+			if len(data) > maxSessionBytes {
+				return "", errors.New("session file is too large (limit 128 MB)")
 			}
 			break
 		}
@@ -252,8 +259,24 @@ var redactRules = []redactRule{
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`), "[REDACTED]"},
 	{regexp.MustCompile(`AKIA[0-9A-Z]{16}`), "[REDACTED]"},
 	{regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{12,}`), "${1}[REDACTED]"},
-	{regexp.MustCompile(`(?i)((?:api[_-]?key|token|secret|password)["']?\s*[:=]\s*["']?)[^"'\s,}]{8,}`), "${1}[REDACTED]"},
+	{regexp.MustCompile(`(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|passwd|authorization|auth)["']?\s*[:=]\s*["']?)[^"'\s,}]{8,}`), "${1}[REDACTED]"},
 	{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`), "[REDACTED]"},
+}
+
+// isSecretKey reports whether a JSON key holds a credential-like value.
+func isSecretKey(key string) bool {
+	normalized := strings.NewReplacer("_", "", "-", "", " ", "").Replace(strings.ToLower(key))
+	switch normalized {
+	case "auth", "authorization", "apikey", "token", "secret", "password", "passwd",
+		"cookie", "cookies", "credential", "credentials", "privatekey":
+		return true
+	}
+	for _, suffix := range []string{"apikey", "token", "secret", "password", "passwd", "privatekey", "credential"} {
+		if strings.HasSuffix(normalized, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func redactString(text string) string {
@@ -275,7 +298,7 @@ func redactValue(value any) any {
 		return v
 	case map[string]any:
 		for key, item := range v {
-			if strings.EqualFold(key, "auth") || strings.EqualFold(key, "apiKey") {
+			if isSecretKey(key) {
 				v[key] = "[REDACTED]"
 				continue
 			}

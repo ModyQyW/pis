@@ -62,9 +62,15 @@ type Store = {
     cwd: string;
     trusted: boolean;
   }) => Promise<void>;
-  startNew: (input: { cwd: string; trusted: boolean }) => Promise<void>;
+  startNew: (input: { cwd: string; trusted: boolean }) => Promise<string | null>;
   close: (key: string) => Promise<void>;
-  send: (key: string, text: string, behavior?: "steer" | "followUp") => Promise<void>;
+  send: (
+    key: string,
+    text: string,
+    behavior?: "steer" | "followUp",
+    options?: { preserveDraft?: boolean },
+  ) => Promise<boolean>;
+  sendProgrammatic: (key: string, text: string) => Promise<boolean>;
   stop: (key: string) => Promise<void>;
   setDraft: (key: string, draft: string) => void;
   addAttachment: (key: string, attachment: Attachment) => void;
@@ -101,6 +107,7 @@ export const LAST_SESSION_KEY = "pis:last-session";
 // Session ids are unique per pi process. Once a session is closed, late
 // events are dropped instead of piling up in `orphan`.
 const closedSessions = new Set<string>();
+const respondingDialogs = new Set<string>();
 const MAX_CLOSED_SESSIONS = 200;
 
 function markClosed(id: string) {
@@ -172,16 +179,20 @@ export const useChat = create<Store>((set, get) => ({
   setActive: (key) => set({ activeKey: key }),
 
   async openSummary({ path, title, cwd, trusted }) {
-    const existing = Object.values(get().sessions).find((s) => s.path === path);
+    const existing = Object.values(get().sessions).find(
+      (s) => s.path === path && (s.appId || s.status !== "error"),
+    );
     if (existing) {
       set({ activeKey: existing.key });
       return;
     }
     const tempKey = `path:${path}`;
-    if (get().sessions[tempKey]) {
+    const previousTemp = get().sessions[tempKey];
+    if (previousTemp && previousTemp.status !== "error") {
       set({ activeKey: tempKey });
       return;
     }
+    const previousActive = get().activeKey;
     set((state) => ({
       sessions: {
         ...state.sessions,
@@ -276,22 +287,27 @@ export const useChat = create<Store>((set, get) => ({
         })
         .catch(() => {});
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
       set((state) => {
         const s = state.sessions[tempKey];
         if (!s) return state;
+        const sessions = { ...state.sessions };
+        delete sessions[tempKey];
+        const fallback =
+          previousActive && sessions[previousActive] && previousActive !== tempKey
+            ? previousActive
+            : (Object.keys(sessions)[0] ?? null);
         return {
-          sessions: {
-            ...state.sessions,
-            [tempKey]: { ...s, status: "error", error: message },
-          },
+          sessions,
+          activeKey: state.activeKey === tempKey ? fallback : state.activeKey,
         };
       });
+      throw err;
     }
   },
 
   async startNew({ cwd, trusted }) {
     const tempKey = `new:${now()}`;
+    const previousActive = get().activeKey;
     set((state) => ({
       sessions: {
         ...state.sessions,
@@ -336,7 +352,7 @@ export const useChat = create<Store>((set, get) => ({
       });
       if (!kept) {
         closeLateStart(info.id);
-        return;
+        return null;
       }
       void loadModelData(set, info.id);
       refreshStats(set, info.id, info.id);
@@ -351,15 +367,23 @@ export const useChat = create<Store>((set, get) => ({
           });
         })
         .catch(() => {});
+      return info.id;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
       set((state) => {
         const s = state.sessions[tempKey];
         if (!s) return state;
+        const sessions = { ...state.sessions };
+        delete sessions[tempKey];
+        const fallback =
+          previousActive && sessions[previousActive] && previousActive !== tempKey
+            ? previousActive
+            : (Object.keys(sessions)[0] ?? null);
         return {
-          sessions: { ...state.sessions, [tempKey]: { ...s, status: "error", error: message } },
+          sessions,
+          activeKey: state.activeKey === tempKey ? fallback : state.activeKey,
         };
       });
+      throw err;
     }
   },
 
@@ -384,33 +408,37 @@ export const useChat = create<Store>((set, get) => ({
     });
   },
 
-  async send(key, text, behavior) {
+  async send(key, text, behavior, options) {
+    const preserveDraft = options?.preserveDraft === true;
     const s = get().sessions[key];
-    const images = (s?.attachments ?? [])
+    const source = preserveDraft ? [] : (s?.attachments ?? []);
+    const images = source
       .filter((a) => a.kind === "image" && a.data)
       .map((a) => ({ type: "image", data: a.data!, mimeType: a.mimeType }));
-    const textFiles = (s?.attachments ?? []).filter((a) => a.kind === "text" && a.text);
-    if (!s?.appId || (!text.trim() && images.length === 0 && textFiles.length === 0)) return;
+    const textFiles = source.filter((a) => a.kind === "text" && a.text);
+    if (!s?.appId || (!text.trim() && images.length === 0 && textFiles.length === 0)) return false;
     const message = [text, ...textFiles.map((a) => `<file name="${a.name}">\n${a.text}\n</file>`)]
       .filter(Boolean)
       .join("\n\n");
     const previous = { draft: s.draft, attachments: s.attachments };
-    set((state) => {
-      const cur = state.sessions[key];
-      if (!cur) return state;
-      try {
-        localStorage.removeItem(draftKey(cur));
-        localStorage.setItem(LAST_SESSION_KEY, cur.path ?? "");
-      } catch {
-        // ignore storage failures
-      }
-      return {
-        sessions: {
-          ...state.sessions,
-          [key]: { ...cur, draft: "", attachments: [] },
-        },
-      };
-    });
+    if (!preserveDraft) {
+      set((state) => {
+        const cur = state.sessions[key];
+        if (!cur) return state;
+        try {
+          localStorage.removeItem(draftKey(cur));
+          localStorage.setItem(LAST_SESSION_KEY, cur.path ?? "");
+        } catch {
+          // ignore storage failures
+        }
+        return {
+          sessions: {
+            ...state.sessions,
+            [key]: { ...cur, draft: "", attachments: [] },
+          },
+        };
+      });
+    }
     try {
       await api.prompt({
         sessionId: s.appId,
@@ -418,19 +446,37 @@ export const useChat = create<Store>((set, get) => ({
         images: images.length ? images : undefined,
         behavior: s.streaming ? (behavior ?? "steer") : undefined,
       });
+      return true;
     } catch (err) {
       const failure = err instanceof Error ? err.message : String(err);
       set((state) => {
         const cur = state.sessions[key];
         if (!cur) return state;
-        // A rejected prompt must not swallow what the user wrote.
-        const draft = cur.draft.trim() ? cur.draft : previous.draft;
-        const attachments = cur.attachments.length ? cur.attachments : previous.attachments;
+        if (preserveDraft) {
+          return { sessions: { ...state.sessions, [key]: { ...cur, error: failure } } };
+        }
+        // A rejected prompt must not swallow what the user wrote. Keep text
+        // typed while the request was in flight next to the restored draft.
+        let draft = cur.draft;
+        if (previous.draft.trim() && previous.draft !== draft) {
+          draft = draft.trim() ? `${previous.draft}\n\n${draft}` : previous.draft;
+        }
+        const attachments = [
+          ...previous.attachments,
+          ...cur.attachments.filter(
+            (a) => !previous.attachments.some((saved) => saved.id === a.id),
+          ),
+        ];
         const next = { ...cur, draft, attachments, error: failure };
-        if (!cur.draft.trim() && draft) saveDraft(next, draft);
+        if (draft) saveDraft(next, draft);
         return { sessions: { ...state.sessions, [key]: next } };
       });
+      return false;
     }
+  },
+
+  sendProgrammatic(key, text) {
+    return get().send(key, text, undefined, { preserveDraft: true });
   },
 
   async stop(key) {
@@ -588,6 +634,9 @@ export const useChat = create<Store>((set, get) => ({
     if (!s?.appId) return;
     const dialog = s.dialogs.find((d) => d.id === dialogId);
     if (!dialog) return;
+    const token = `${s.appId}:${dialogId}`;
+    if (respondingDialogs.has(token)) return;
+    respondingDialogs.add(token);
     try {
       await api.respondUI(s.appId, { id: dialogId, ...response });
       set((state) => {
@@ -602,6 +651,8 @@ export const useChat = create<Store>((set, get) => ({
       });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      respondingDialogs.delete(token);
     }
   },
 

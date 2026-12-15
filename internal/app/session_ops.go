@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -39,20 +40,35 @@ func (s *SessionsService) schedulesPath() string {
 	return filepath.Join(s.dataDir, "schedules.json")
 }
 
-func (s *SessionsService) ensureSchedulesLocked() {
+func (s *SessionsService) loadSchedulesLocked() error {
 	if s.schedulesLoaded {
-		return
+		return nil
 	}
-	s.schedulesLoaded = true
-	s.attempts = map[string]int{}
-	data, err := os.ReadFile(s.schedulesPath())
+	path := s.schedulesPath()
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		s.schedulesLoaded = true
+		s.attempts = map[string]int{}
+		return nil
+	}
 	if err != nil {
-		return
+		return err
 	}
 	var list []Schedule
-	if json.Unmarshal(data, &list) == nil {
-		s.schedules = list
+	if err := json.Unmarshal(data, &list); err != nil {
+		backup := fmt.Sprintf("%s.corrupt-%d", path, time.Now().UnixNano())
+		if rerr := os.Rename(path, backup); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+			return rerr
+		}
+		s.schedules = nil
+		s.schedulesLoaded = true
+		s.attempts = map[string]int{}
+		return nil
 	}
+	s.schedules = list
+	s.schedulesLoaded = true
+	s.attempts = map[string]int{}
+	return nil
 }
 
 func (s *SessionsService) persistSchedulesLocked() error {
@@ -66,19 +82,37 @@ func (s *SessionsService) persistSchedulesLocked() error {
 	if err != nil {
 		return err
 	}
-	path := s.schedulesPath()
-	temp := path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
+	tmp, err := os.CreateTemp(s.dataDir, ".schedules-*.json")
+	if err != nil {
 		return err
 	}
-	return os.Rename(temp, path)
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, s.schedulesPath())
 }
 
 // Schedules returns saved schedules sorted by due time.
 func (s *SessionsService) Schedules() []Schedule {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ensureSchedulesLocked()
+	if err := s.loadSchedulesLocked(); err != nil {
+		return []Schedule{}
+	}
 	out := append([]Schedule(nil), s.schedules...)
 	sort.Slice(out, func(i, j int) bool { return out[i].DueAt.Before(out[j].DueAt) })
 	return out
@@ -112,9 +146,14 @@ func (s *SessionsService) AddSchedule(sessionFile, workspace, message, dueAt str
 	if err != nil {
 		return Schedule{}, errors.New("due time must be an RFC 3339 timestamp")
 	}
+	if !due.After(time.Now()) {
+		return Schedule{}, errors.New("due time must be in the future")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ensureSchedulesLocked()
+	if err := s.loadSchedulesLocked(); err != nil {
+		return Schedule{}, err
+	}
 	item := Schedule{ID: newScheduleID(), SessionFile: sessionFile, Workspace: cwd, Message: message, DueAt: due}
 	s.schedules = append(s.schedules, item)
 	if err := s.persistSchedulesLocked(); err != nil {
@@ -128,7 +167,10 @@ func (s *SessionsService) AddSchedule(sessionFile, workspace, message, dueAt str
 func (s *SessionsService) CancelSchedule(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ensureSchedulesLocked()
+	if err := s.loadSchedulesLocked(); err != nil {
+		return err
+	}
+	previous := s.schedules
 	next := make([]Schedule, 0, len(s.schedules))
 	found := false
 	for _, item := range s.schedules {
@@ -142,8 +184,12 @@ func (s *SessionsService) CancelSchedule(id string) error {
 		return errors.New("schedule not found")
 	}
 	s.schedules = next
+	if err := s.persistSchedulesLocked(); err != nil {
+		s.schedules = previous
+		return err
+	}
 	delete(s.attempts, id)
-	return s.persistSchedulesLocked()
+	return nil
 }
 
 // StartScheduler starts the background loop that sends due prompts.
@@ -187,7 +233,10 @@ func (s *SessionsService) shutdown() {
 func (s *SessionsService) runDueSchedules() {
 	now := time.Now()
 	s.mu.Lock()
-	s.ensureSchedulesLocked()
+	if err := s.loadSchedulesLocked(); err != nil {
+		s.mu.Unlock()
+		return
+	}
 	var due []Schedule
 	for _, item := range s.schedules {
 		if !item.DueAt.After(now) {
@@ -200,7 +249,7 @@ func (s *SessionsService) runDueSchedules() {
 	}
 	for _, item := range due {
 		live, err := agent.LiveSessionByFile(s.agent, item.SessionFile)
-		if err != nil {
+		if err != nil || live.Streaming || live.Compacting {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -219,6 +268,8 @@ func (s *SessionsService) runDueSchedules() {
 	}
 }
 
+// removeScheduleLocked removes a due schedule from memory before it attempts
+// to persist, so a failed write cannot send the same prompt again on each tick.
 func (s *SessionsService) removeScheduleLocked(id string) {
 	next := make([]Schedule, 0, len(s.schedules))
 	for _, item := range s.schedules {

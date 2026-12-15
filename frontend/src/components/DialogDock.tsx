@@ -2,6 +2,7 @@ import { ArrowRight, CircleAlert, HelpCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { t } from "../lib/i18n";
+import { formatCombo } from "../lib/keybindings";
 import type { ExtensionDialog, ExtensionUIResponse } from "../lib/pi-types";
 
 export function DialogDock({
@@ -12,10 +13,25 @@ export function DialogDock({
 }: {
   dialog: ExtensionDialog;
   pending: number;
-  onRespond: (response: Omit<ExtensionUIResponse, "id">) => void;
+  onRespond: (response: Omit<ExtensionUIResponse, "id">) => void | Promise<void>;
   onTimeout?: () => void;
 }) {
   const [text, setText] = useState(dialog.prefill ?? "");
+  const [responding, setResponding] = useState(false);
+  const respondingRef = useRef(false);
+  useEffect(() => {
+    respondingRef.current = false;
+    setResponding(false);
+  }, [dialog.id]);
+  const respond = (response: Omit<ExtensionUIResponse, "id">) => {
+    if (respondingRef.current) return;
+    respondingRef.current = true;
+    setResponding(true);
+    void Promise.resolve(onRespond(response)).finally(() => {
+      respondingRef.current = false;
+      setResponding(false);
+    });
+  };
   // pi resolves a dialog with a timeout on its own; the dock must not linger.
   const expired = useRef(onTimeout);
   useEffect(() => {
@@ -34,7 +50,7 @@ export function DialogDock({
     options.some((option) => /^deny$/i.test(option.trim()));
 
   const submitText = () => {
-    if (text.trim()) onRespond({ value: text });
+    if (text.trim()) respond({ value: text });
   };
 
   return (
@@ -74,7 +90,8 @@ export function DialogDock({
           </div>
           <button
             type="button"
-            onClick={() => onRespond({ cancelled: true })}
+            disabled={responding}
+            onClick={() => respond({ cancelled: true })}
             className="flex size-6 shrink-0 items-center justify-center rounded text-faint hover:bg-surface-2 hover:text-fg"
             aria-label={t("Cancel request")}
           >
@@ -87,14 +104,16 @@ export function DialogDock({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => onRespond({ confirmed: false })}
+                disabled={responding}
+                onClick={() => respond({ confirmed: false })}
                 className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg"
               >
                 {t("Deny")}
               </button>
               <button
                 type="button"
-                onClick={() => onRespond({ confirmed: true })}
+                disabled={responding}
+                onClick={() => respond({ confirmed: true })}
                 className="h-8 rounded-md bg-primary px-3 text-label font-medium text-primary-foreground hover:opacity-90"
               >
                 {t("Allow")}
@@ -107,7 +126,8 @@ export function DialogDock({
                   <button
                     key={option}
                     type="button"
-                    onClick={() => onRespond({ value: option })}
+                    disabled={responding}
+                    onClick={() => respond({ value: option })}
                     className="flex w-full items-start gap-2 rounded-md border border-border/70 bg-canvas px-2.5 py-2 text-left text-label leading-5 transition-colors hover:border-border-strong hover:bg-surface-2"
                   >
                     <span className="mt-0.5 w-4 shrink-0 text-right text-micro tabular-nums text-faint">
@@ -131,7 +151,7 @@ export function DialogDock({
                   />
                   <button
                     type="button"
-                    disabled={!text.trim()}
+                    disabled={!text.trim() || responding}
                     onClick={submitText}
                     className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
                   >
@@ -157,10 +177,12 @@ export function DialogDock({
                 className="w-full resize-y rounded-md border border-control bg-canvas px-2.5 py-2 text-label leading-5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
               />
               <div className="mt-2 flex items-center justify-end gap-2">
-                <span className="mr-auto text-micro text-faint">{t("⌘Enter to send")}</span>
+                <span className="mr-auto text-micro text-faint">
+                  {t("{combo} to send", { combo: formatCombo("Mod+Enter") })}
+                </span>
                 <button
                   type="button"
-                  disabled={!text.trim()}
+                  disabled={!text.trim() || responding}
                   onClick={submitText}
                   className="h-8 rounded-md bg-primary px-3 text-label font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
                 >
