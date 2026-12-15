@@ -87,6 +87,11 @@ type SessionInfo struct {
 	Parent string `json:"parent,omitempty"`
 	// Agent is the definition id of the subagent that owns this session.
 	Agent string `json:"agent,omitempty"`
+	// Roots are the additional workspace roots this session may read and write.
+	Roots []string `json:"roots,omitempty"`
+	// Sandboxed reports that the process runs inside PiS's sandbox. Its root
+	// set is fixed at start, because an OS sandbox cannot widen live.
+	Sandboxed bool `json:"sandboxed,omitempty"`
 }
 
 // ModelChoice is a model and thinking level used for a role or an agent.
@@ -124,7 +129,7 @@ type StartRequest struct {
 	Parent string `json:"parent,omitempty"`
 	// Internal marks a subagent session.
 	Internal bool `json:"internal,omitempty"`
-	// Agent is the definition id for a subagent session.
+	// Agent is the definition id of a subagent session.
 	Agent string `json:"agent,omitempty"`
 }
 

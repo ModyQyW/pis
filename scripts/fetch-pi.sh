@@ -19,7 +19,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-version=${PI_VERSION:-1.9.1}
+version=${PI_VERSION:-1.10.0}
 base="https://github.com/earendil-works/pi/releases/download/v$version"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

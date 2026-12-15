@@ -13,7 +13,7 @@ func TestConfineWrapsPiInSandboxExec(t *testing.T) {
 	defer m.coalesce.Close()
 	cwd := t.TempDir()
 	plan := filepath.Join(t.TempDir(), "plan.md")
-	exe, args, cleanup, err := m.confine(true, "/bin/sh", []string{"-c", "true"}, cwd, false, plan)
+	exe, args, cleanup, err := m.confine(true, "/bin/sh", []string{"-c", "true"}, cwd, false, plan, nil)
 	if err != nil {
 		t.Skipf("no sandbox here: %v", err)
 	}
@@ -36,7 +36,7 @@ func TestConfineWrapsPiInSandboxExec(t *testing.T) {
 func TestConfineOffKeepsTheCommand(t *testing.T) {
 	m := NewManager(nil)
 	defer m.coalesce.Close()
-	exe, args, cleanup, err := m.confine(false, "/bin/echo", []string{"hi"}, t.TempDir(), false, "")
+	exe, args, cleanup, err := m.confine(false, "/bin/echo", []string{"hi"}, t.TempDir(), false, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

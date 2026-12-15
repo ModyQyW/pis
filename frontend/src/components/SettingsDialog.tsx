@@ -28,6 +28,7 @@ import { FormSection } from "./ui/form-section";
 import { Textarea } from "./ui/field";
 import { MemorySettings } from "./MemorySettings";
 import { PiConfigPanel, type PiConfigSection } from "./PiConfigDialog";
+import { RepositorySettings } from "./RepositorySettings";
 import { RolesSettings } from "./RolesSettings";
 import { UsageSettings } from "./UsageSettings";
 import { WorkflowSettings, type WorkflowSection } from "./WorkflowSettings";
@@ -72,6 +73,19 @@ const SECTIONS: SettingsSection[] = [
       "Ink",
       "Language",
       "Show raw extension widgets",
+    ],
+  },
+  {
+    id: "repository",
+    group: "general",
+    label: "Repository settings",
+    keywords: [
+      "repository",
+      "project settings",
+      ".pis/settings.json",
+      "effective",
+      "override",
+      "workspace roots",
     ],
   },
   {
@@ -266,7 +280,7 @@ const SECTIONS: SettingsSection[] = [
     id: "sandbox",
     group: "general",
     label: "Sandbox",
-    keywords: ["Sandbox", "sandbox-exec", "write boundary", "isolation"],
+    keywords: ["Sandbox", "sandbox-exec", "bubblewrap", "bwrap", "write boundary", "isolation"],
   },
   {
     id: "computer",
@@ -544,6 +558,7 @@ export function SettingsDialog({
   workspace,
   confirmedHash,
   onConfirmed,
+  onManageRoots,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -558,6 +573,7 @@ export function SettingsDialog({
   workspace?: string;
   confirmedHash: string;
   onConfirmed: (hash: string) => void;
+  onManageRoots?: () => void;
 }) {
   const [path, setPath] = useState(
     boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")),
@@ -565,6 +581,7 @@ export function SettingsDialog({
   const [rules, setRules] = useState(boot.settings.permissions.rules ?? "");
   const [diag, setDiag] = useState<Diagnostics | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bundleBusy, setBundleBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [section, setSection] = useState("appearance");
@@ -1252,6 +1269,52 @@ export function SettingsDialog({
                           />
                         </div>
 
+                        {boot.conflicts && boot.conflicts.length > 0 ? (
+                          <div className="mt-3 rounded-lg border border-warning/30 bg-warning/5 p-2.5">
+                            <p className="text-label leading-5 text-warning">
+                              {tr(
+                                "Two active packages declare the same tools. pi cannot load both.",
+                              )}
+                            </p>
+                            <div className="mt-2 space-y-2">
+                              {boot.conflicts.map((conflict) => (
+                                <div key={conflict.sources.join("|")}>
+                                  <p className="font-mono text-micro leading-4 text-subtle">
+                                    {conflict.tools.join(", ")}
+                                  </p>
+                                  <div className="mt-1 flex flex-wrap gap-1.5">
+                                    {conflict.sources.map((source) => (
+                                      <button
+                                        key={source}
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => {
+                                          setBusy(true);
+                                          void api
+                                            .disableGuardPackage(workspace ?? "", source)
+                                            .then(() => {
+                                              toast.success(tr("Disabled {source}", { source }));
+                                              onReload();
+                                            })
+                                            .catch((err) =>
+                                              toast.error(
+                                                err instanceof Error ? err.message : String(err),
+                                              ),
+                                            )
+                                            .finally(() => setBusy(false));
+                                        }}
+                                        className="h-7 rounded-md border border-control bg-surface px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                                      >
+                                        {tr("Disable {source}", { source })}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+
                         {boot.guard.active ? (
                           <>
                             <SectionLabel className="mt-3">{tr("PiS policy")}</SectionLabel>
@@ -1437,6 +1500,20 @@ export function SettingsDialog({
                               />
                             );
                           })}
+                          {(boot.plan.installed ?? [])
+                            .filter((pkg) => pkg.mode.startsWith("declared:"))
+                            .map((pkg) => (
+                              <SourceOption
+                                key={pkg.mode}
+                                title={pkg.source}
+                                badge={tr("Installed")}
+                                selected={boot.plan.mode === pkg.mode}
+                                disabled={busy}
+                                note={tr("Installed · {source}", { source: pkg.source })}
+                                href={`${docsBase}/guide/approvals`}
+                                onSelect={() => void savePref({ planMode: pkg.mode })}
+                              />
+                            ))}
                         </div>
                         <p className="mt-2 flex items-start gap-2 text-micro leading-4 text-faint">
                           <Info size={12} className="mt-px shrink-0" aria-hidden="true" />
@@ -1457,18 +1534,50 @@ export function SettingsDialog({
                         )}
                       >
                         {(boot.goal.installed ?? []).length > 1 ? (
-                          <p className="mb-2 flex items-start gap-2 rounded-md border border-warning/25 bg-warning/5 px-2 py-1.5 text-micro leading-4 text-warning">
-                            <TriangleAlert
-                              size={12}
-                              className="mt-px shrink-0"
-                              aria-hidden="true"
-                            />
-                            <span>
-                              {tr(
-                                "Both packages declare the same tools. pi exits when both are enabled. Remove one with pi remove.",
-                              )}
-                            </span>
-                          </p>
+                          <div className="mb-2 rounded-md border border-warning/25 bg-warning/5 px-2 py-1.5 text-micro leading-4 text-warning">
+                            <p className="flex items-start gap-2">
+                              <TriangleAlert
+                                size={12}
+                                className="mt-px shrink-0"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {tr(
+                                  "Both packages declare the same tools. pi exits when both are enabled. Disable one below or remove one with pi remove.",
+                                )}
+                              </span>
+                            </p>
+                            <div className="mt-1.5 flex flex-wrap gap-1.5">
+                              {(boot.conflicts ?? [])
+                                .flatMap((conflict) => conflict.sources)
+                                .filter((source, index, list) => list.indexOf(source) === index)
+                                .map((source) => (
+                                  <button
+                                    key={source}
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      setBusy(true);
+                                      void api
+                                        .disableGuardPackage(workspace ?? "", source)
+                                        .then(() => {
+                                          toast.success(tr("Disabled {source}", { source }));
+                                          onReload();
+                                        })
+                                        .catch((err) =>
+                                          toast.error(
+                                            err instanceof Error ? err.message : String(err),
+                                          ),
+                                        )
+                                        .finally(() => setBusy(false));
+                                    }}
+                                    className="h-7 rounded-md border border-control bg-surface px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                                  >
+                                    {tr("Disable {source}", { source })}
+                                  </button>
+                                ))}
+                            </div>
+                          </div>
                         ) : null}
                         <SectionLabel>{tr("Goal source")}</SectionLabel>
                         <div className="mt-1.5 flex flex-col gap-1.5">
@@ -1513,6 +1622,22 @@ export function SettingsDialog({
                               />
                             );
                           })}
+                          {(boot.goal.installed ?? [])
+                            .filter((pkg) => pkg.mode.startsWith("declared:"))
+                            .map((pkg) => (
+                              <SourceOption
+                                key={pkg.mode}
+                                title={pkg.source}
+                                badge={tr("Installed")}
+                                selected={boot.goal.mode === pkg.mode}
+                                disabled={busy}
+                                note={tr("Installed · {source}. Adds autonomous goal runs.", {
+                                  source: pkg.source,
+                                })}
+                                href={`${docsBase}/guide/settings`}
+                                onSelect={() => void savePref({ goalMode: pkg.mode })}
+                              />
+                            ))}
                           <SourceOption
                             title={tr("Off")}
                             badge={boot.goal.mode === "off" ? tr("Active") : tr("Available")}
@@ -1581,7 +1706,9 @@ export function SettingsDialog({
                         </div>
                         {!boot.guard.sandboxSupported ? (
                           <p className="mt-1.5 text-micro leading-4 text-faint">
-                            {tr("The sandbox needs macOS with sandbox-exec.")}
+                            {tr(
+                              "The sandbox needs macOS with sandbox-exec or Linux with bubblewrap (bwrap).",
+                            )}
                           </p>
                         ) : null}
                         <p className="mt-2 flex items-start gap-2 text-micro leading-4 text-faint">
@@ -1943,6 +2070,20 @@ export function SettingsDialog({
                       </FormSection>
                     ) : null}
 
+                    {section === "repository" ? (
+                      <FormSection
+                        title={tr("Repository settings")}
+                        description={tr(
+                          "A repository config overrides user settings for this workspace. The table shows which value wins.",
+                        )}
+                      >
+                        <RepositorySettings
+                          workspace={workspace}
+                          onManageRoots={onManageRoots}
+                          onReload={onReload}
+                        />
+                      </FormSection>
+                    ) : null}
                     {section === "diagnostics" ? (
                       <FormSection
                         title={tr("Diagnostics")}
@@ -1955,6 +2096,7 @@ export function SettingsDialog({
                           <div className="truncate">
                             settings {diag?.settings ?? "settings.json"}
                           </div>
+                          {diag?.logDir ? <div className="truncate">logs {diag.logDir}</div> : null}
                           {diag?.settingsError ? (
                             <div className="text-danger">{diag.settingsError}</div>
                           ) : null}
@@ -1972,6 +2114,30 @@ export function SettingsDialog({
                           >
                             <Clipboard size={12} />
                             {tr("Copy report")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={bundleBusy}
+                            onClick={() => {
+                              setBundleBusy(true);
+                              void api
+                                .collectDiagnostics()
+                                .then((dest) => {
+                                  if (dest) {
+                                    toast.success(
+                                      tr("Diagnostics bundle saved to {path}", { path: dest }),
+                                    );
+                                  }
+                                })
+                                .catch((err) =>
+                                  toast.error(err instanceof Error ? err.message : String(err)),
+                                )
+                                .finally(() => setBundleBusy(false));
+                            }}
+                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
+                          >
+                            <Download size={12} />
+                            {tr("Save diagnostics bundle…")}
                           </button>
                           <button
                             type="button"

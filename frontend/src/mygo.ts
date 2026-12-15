@@ -37,6 +37,17 @@ export interface AuthInfo {
   provider: string;
 }
 
+/**
+ * AuthStatus reports whether pi has a usable model credential. It runs pi's
+ * own check command; PiS never reads auth.json or returns credentials.
+ */
+export interface AuthStatus {
+  ready: boolean;
+  provider?: string;
+  status?: string;
+  error?: string;
+}
+
 /** AvailableModel is one row from `pi --list-models`. */
 export interface AvailableModel {
   provider: string;
@@ -70,6 +81,11 @@ export interface Bootstrap {
    * until the next reload, so a running page never switches under the user.
    */
   locale: string;
+  /**
+   * Conflicts lists packages that declare the same tools. The settings page
+   * can disable one of them.
+   */
+  conflicts: PackageConflict[];
 }
 
 /** CatalogItem is one pi package that can be installed from the app. */
@@ -152,6 +168,7 @@ export interface Diagnostics {
   arch: string;
   dataDir: string;
   settings: string;
+  logDir?: string;
   pi: PiStatus;
   settingsError?: string;
   notes: string[];
@@ -219,9 +236,24 @@ export interface FileView {
   notice?: string;
 }
 
+export interface Finding {
+  id: string;
+  rule: string;
+  severity: string;
+  title: string;
+  message: string;
+  file: string;
+  line: number;
+  excerpt?: string;
+  status: string;
+  firstSeen: string;
+  lastSeen: string;
+}
+
 export interface GoalPackage {
   mode: string;
   source: string;
+  tools?: string[];
 }
 
 /**
@@ -359,6 +391,16 @@ export interface Package {
   active: boolean;
 }
 
+export interface PackageConflict {
+  sources: string[];
+  tools: string[];
+}
+
+export interface Page {
+  items: Summary[];
+  hasMore: boolean;
+}
+
 export type Palette = string;
 
 export type PermissionPolicy = string;
@@ -392,6 +434,7 @@ export interface PiStatusChanged {
 export interface PlanPackage {
   mode: string;
   source: string;
+  tools?: string[];
 }
 
 /**
@@ -447,6 +490,8 @@ export interface Preferences {
   keybindings?: Record<string, string>;
   /** VimMode enables Vim keys in the prompt editor. */
   vimMode?: boolean;
+  /** OnboardingDismissed hides the first-launch checklist. */
+  onboardingDismissed?: boolean;
 }
 
 export interface Preset {
@@ -488,8 +533,9 @@ export interface Provider {
 }
 
 /**
- * ProviderInput is a create or edit request. An empty APIKey keeps the stored
- * key; ClearAPIKey removes it.
+ * ProviderInput is a create or edit request. Empty text fields keep the stored
+ * values; ClearKey removes the stored key. A nil Models list keeps the stored
+ * models, and an empty non-nil list removes them.
  */
 export interface ProviderInput {
   id: string;
@@ -515,6 +561,48 @@ export interface Recent {
   path: string;
   name: string;
   lastOpened: string;
+}
+
+export interface Recording {
+  id: string;
+  sessionId: string;
+  title?: string;
+  workspace?: string;
+  startedAt: string;
+  endedAt?: string;
+  events: number;
+}
+
+export interface ReplayEntry {
+  at: string;
+  kind: string;
+  role?: string;
+  text?: string;
+  tool?: string;
+  error?: string;
+}
+
+export interface RepoConfig {
+  version?: number;
+  theme?: Theme;
+  palette?: Palette;
+  language?: string;
+  sendOnEnter?: boolean;
+  sandbox?: boolean;
+  permissions?: Permissions;
+  extraRoots?: string[];
+}
+
+export interface ResolvedSettings {
+  settings: Settings;
+  sources: Record<string, string>;
+  repoPath: string;
+  repoExists: boolean;
+  repo: RepoConfig;
+  extraRoots: string[];
+  trusted: boolean;
+  locale: string;
+  error?: string;
 }
 
 /** Resource is a skill or extension pi can load. */
@@ -562,6 +650,17 @@ export interface Run {
   error?: string;
   output?: string;
   depth: number;
+}
+
+export interface ScanResult {
+  workspace: string;
+  scope: string;
+  scannedAt: string;
+  files: number;
+  findings: Finding[];
+  open: number;
+  dismissed: number;
+  truncated?: boolean;
 }
 
 /** Schedule is one prompt that PiS sends when its session is open at due time. */
@@ -621,6 +720,13 @@ export interface SessionInfo {
   parent?: string;
   /** Agent is the definition id of the subagent that owns this session. */
   agent?: string;
+  /** Roots are the additional workspace roots this session may read and write. */
+  roots?: string[];
+  /**
+   * Sandboxed reports that the process runs inside PiS's sandbox. Its root
+   * set is fixed at start, because an OS sandbox cannot widen live.
+   */
+  sandboxed?: boolean;
 }
 
 export interface Settings {
@@ -660,6 +766,15 @@ export interface Settings {
   keybindings?: Record<string, string>;
   vimMode?: boolean;
   profile?: string;
+  onboardingDismissed?: boolean;
+}
+
+export interface Share {
+  sessionId: string;
+  title?: string;
+  url: string;
+  network: boolean;
+  startedAt: string;
 }
 
 /** Snapshot is the configuration shown in the page. */
@@ -721,7 +836,7 @@ export interface StartRequest {
   parent?: string;
   /** Internal marks a subagent session. */
   internal?: boolean;
-  /** Agent is the definition id for a subagent session. */
+  /** Agent is the definition id of a subagent session. */
   agent?: string;
 }
 
@@ -829,11 +944,34 @@ export interface UsageToday {
   runs: number;
 }
 
+export interface VibeRun {
+  id: string;
+  workspace: string;
+  prompt: string;
+  status: string;
+  startedAt: string;
+  endedAt?: string;
+  workers: Worker[];
+  review: string;
+  reviewerSession?: string;
+  error?: string;
+}
+
 export interface VoiceSettings {
   enabled: boolean;
   dictationKey?: string;
   speakReplies?: boolean;
   voice?: string;
+}
+
+export interface Worker {
+  id: string;
+  index: number;
+  sessionId: string;
+  file?: string;
+  status: string;
+  output: string;
+  error?: string;
 }
 
 /** Workspace is a project the user can chat in. */
@@ -878,18 +1016,36 @@ export const Desktop = {
    * It returns a zero Workspace when the user cancels.
    */
   chooseProject: bind<[], Workspace>("Desktop.ChooseProject", () => []),
+  /** ChooseWorkspaceRoot shows a directory picker for an extra workspace root. */
+  chooseWorkspaceRoot: bind<[], string>("Desktop.ChooseWorkspaceRoot", () => []),
   /**
    * ClearPermissionGrants removes the saved "Always allow" choices. Open
    * sessions keep the grants they loaded at start.
    */
   clearPermissionGrants: bind<[], void>("Desktop.ClearPermissionGrants", () => []),
+  /**
+   * CollectDiagnostics saves a zip bundle with versions, configuration, and
+   * operational logs. It asks for a destination with a save dialog.
+   */
+  collectDiagnostics: bind<[], string>("Desktop.CollectDiagnostics", () => []),
   /** Diagnostics returns paths and versions for a support report. */
   diagnostics: bind<[], Diagnostics>("Desktop.Diagnostics", () => []),
+  /**
+   * DisableGuardPackage marks one conflicting pi package inactive in pi
+   * settings. The package stays installed. The user picks the package in the
+   * conflict warning.
+   */
+  disableGuardPackage: bind<[string, string], void>("Desktop.DisableGuardPackage", (workspace: string, source: string) => [workspace, source]),
   /**
    * DownloadUpdate checks for a release and stages it, without restarting. The
    * top-bar button applies it after a restart.
    */
   downloadUpdate: bind<[], UpdateStatus>("Desktop.DownloadUpdate", () => []),
+  /**
+   * EffectiveSettings returns user settings merged with the repository config
+   * for workspace and records which source supplied each overridable field.
+   */
+  effectiveSettings: bind<[string], ResolvedSettings>("Desktop.EffectiveSettings", (workspace: string) => [workspace]),
   /**
    * MarkUpdateInstalled records an update the plugin installed in the
    * background, so the top-bar button appears.
@@ -912,6 +1068,8 @@ export const Desktop = {
    * the project folder is gone, so a stale entry can always be cleared.
    */
   removeRecent: bind<[string], void>("Desktop.RemoveRecent", (path: string) => [path]),
+  /** RemoveWorkspaceRoot removes one root and updates the repository config. */
+  removeWorkspaceRoot: bind<[string, string, string], string[]>("Desktop.RemoveWorkspaceRoot", (workspace: string, root: string, sessionID: string) => [workspace, root, sessionID]),
   /**
    * RestartToUpdate quits and starts the app again into the staged update. The
    * page forgets the last chat first when the user turned off resume.
@@ -940,6 +1098,11 @@ export const Desktop = {
    * sessions keep the agent directory they started with.
    */
   setProfile: bind<[string], void>("Desktop.SetProfile", (name: string) => [name]),
+  /**
+   * SetRepoConfig validates and saves a repository config, then returns the
+   * merged result. It writes only after an explicit user action.
+   */
+  setRepoConfig: bind<[string, RepoConfig], ResolvedSettings>("Desktop.SetRepoConfig", (workspace: string, cfg: RepoConfig) => [workspace, cfg]),
   /** SetTheme persists the appearance choice. */
   setTheme: bind<[string], void>("Desktop.SetTheme", (theme: string) => [theme]),
   /**
@@ -952,6 +1115,13 @@ export const Desktop = {
    * returns the state after the change.
    */
   setUpdatePreferences: bind<[UpdatePreferences], UpdateStatus>("Desktop.SetUpdatePreferences", (p: UpdatePreferences) => [p]),
+  /**
+   * SetWorkspaceRoots stores extra roots in the repository config. A typed
+   * relative path resolves from the workspace. When an open non-sandboxed
+   * session id in this workspace is given and the project is trusted, its live
+   * roots file changes at once; a sandboxed session keeps its start boundary.
+   */
+  setWorkspaceRoots: bind<[string, string[], string], string[]>("Desktop.SetWorkspaceRoots", (workspace: string, roots: string[], sessionID: string) => [workspace, roots, sessionID]),
   /**
    * SyncAgentSettings passes settings the manager reads at session start. Call
    * it after changing roles, the spend cap, or memory, and once at launch.
@@ -1090,6 +1260,8 @@ export const Sessions = {
   import: bind<[string], string>("Sessions.Import", (cwd: string) => [cwd]),
   /** List returns recent sessions for a workspace. */
   list: bind<[string, number], Summary[]>("Sessions.List", (workspace: string, limit: number) => [workspace, limit]),
+  /** ListPage returns one page of recent sessions and reports whether more exist. */
+  listPage: bind<[string, number, number], Page>("Sessions.ListPage", (workspace: string, offset: number, limit: number) => [workspace, offset, limit]),
   /** Pack writes a session file to a tar.gz archive chosen in a save dialog. */
   pack: bind<[string], string>("Sessions.Pack", (path: string) => [path]),
   /** Read returns the fast display transcript for a session file. */
@@ -1105,7 +1277,10 @@ export const Sessions = {
   reveal: bind<[string], void>("Sessions.Reveal", (path: string) => [path]),
   /** Schedules returns saved schedules sorted by due time. */
   schedules: bind<[], Schedule[]>("Sessions.Schedules", () => []),
-  /** Search returns session text matches for the command palette. */
+  /**
+   * Search returns session text matches for the command palette. It uses the
+   * persistent session index instead of rescanning each session on every query.
+   */
   search: bind<[string, string, number], SearchHit[]>("Sessions.Search", (workspace: string, query: string, limit: number) => [workspace, query, limit]),
   /** Summary returns one session's sidebar metadata. */
   summary: bind<[string], Summary>("Sessions.Summary", (path: string) => [path]),
@@ -1310,6 +1485,11 @@ export const PiConfig = {
   /** AddPath adds a skill or extension path to pi's user settings. */
   addPath: bind<[string, string], void>("PiConfig.AddPath", (kind: string, path: string) => [kind, path]),
   /**
+   * AuthReady checks the default provider, or the first few providers from
+   * pi's model list. It is used by the first-launch checklist.
+   */
+  authReady: bind<[string], AuthStatus>("PiConfig.AuthReady", (workspace: string) => [workspace]),
+  /**
    * Catalog searches the npm registry for pi packages. The install action adds
    * the returned source to pi's package list.
    */
@@ -1347,6 +1527,59 @@ export const PiConfig = {
   uninstallPackage: bind<[string], void>("PiConfig.UninstallPackage", (source: string) => [source]),
   /** UpdatePackages updates every installed pi package through pi. */
   updatePackages: bind<[], void>("PiConfig.UpdatePackages", () => []),
+} as const;
+
+/**
+ * VibeAPI is the page-facing vibe service. Observe stays on the service and
+ * is not bound to the renderer.
+ */
+export const Vibe = {
+  /** FollowUp sends a follow-up message to one worker. */
+  followUp: bind<[string, string, string], VibeRun>("Vibe.FollowUp", (runID: string, workerID: string, message: string) => [runID, workerID, message]),
+  /** Get returns one vibe run. */
+  get: bind<[string], VibeRun>("Vibe.Get", (id: string) => [id]),
+  /** Runs returns recent vibe runs, newest first. */
+  runs: bind<[], VibeRun[]>("Vibe.Runs", () => []),
+  /** Start begins a run with parallel persistent workers. */
+  start: bind<[string, string, number], VibeRun>("Vibe.Start", (workspace: string, prompt: string, workers: number) => [workspace, prompt, workers]),
+  /** Stop closes a run's worker and reviewer sessions. */
+  stop: bind<[string], void>("Vibe.Stop", (runID: string) => [runID]),
+} as const;
+
+/**
+ * CollabAPI is the page-facing collaboration service. Observe and Shutdown
+ * stay on collab.Service and are not bound to the renderer.
+ */
+export const Collab = {
+  /** Recordings lists saved recordings, newest first. */
+  recordings: bind<[], Recording[]>("Collab.Recordings", () => []),
+  /** Replay returns readable entries for a recording. */
+  replay: bind<[string], ReplayEntry[]>("Collab.Replay", (id: string) => [id]),
+  /** Shares lists active live viewers. */
+  shares: bind<[], Share[]>("Collab.Shares", () => []),
+  /** StartRecording starts recording one session's live events. */
+  startRecording: bind<[string, string, string], Recording>("Collab.StartRecording", (sessionID: string, title: string, workspace: string) => [sessionID, title, workspace]),
+  /** StartShare starts a token-protected read-only live viewer. */
+  startShare: bind<[string, string, string, boolean], Share>("Collab.StartShare", (sessionID: string, title: string, workspace: string, network: boolean) => [sessionID, title, workspace, network]),
+  /** StopRecording stops a session recording. */
+  stopRecording: bind<[string], Recording>("Collab.StopRecording", (sessionID: string) => [sessionID]),
+  /** StopShare stops a live viewer. */
+  stopShare: bind<[string], void>("Collab.StopShare", (sessionID: string) => [sessionID]),
+} as const;
+
+/**
+ * SecurityAPI is the page-facing security scan service. ExportTo is left off
+ * the renderer surface; the page uses the native save dialog in Export.
+ */
+export const Security = {
+  /** Dismiss marks one finding as dismissed. */
+  dismiss: bind<[string, string], ScanResult>("Security.Dismiss", (workspace: string, id: string) => [workspace, id]),
+  /** Export saves a JSON, SARIF, or Markdown report through a save dialog. */
+  export: bind<[string, string], string>("Security.Export", (workspace: string, format: string) => [workspace, format]),
+  /** Findings returns the saved findings for a workspace. */
+  findings: bind<[string], ScanResult>("Security.Findings", (workspace: string) => [workspace]),
+  /** Scan checks a workspace folder or one file in it. */
+  scan: bind<[string, string], ScanResult>("Security.Scan", (workspace: string, scope: string) => [workspace, scope]),
 } as const;
 
 /** Manager owns at most one login terminal at a time. */

@@ -104,16 +104,30 @@ func Detected(agentDir string) []GuardPackage {
 		}
 		if json.Unmarshal(data, &cfg) == nil {
 			for _, raw := range cfg.Packages {
+				source := ""
 				switch v := raw.(type) {
 				case string:
-					add(guardMatch(v))
+					source = v
 				case map[string]any:
 					if !packageActive(v) {
 						continue
 					}
 					if s, ok := v["source"].(string); ok {
-						add(guardMatch(s))
+						source = s
 					}
+				}
+				if source == "" {
+					continue
+				}
+				if pkg := guardMatch(source); pkg.Name != "" {
+					add(pkg)
+					continue
+				}
+				// A package that intercepts tool calls is an approval guard
+				// even when its name is not in the known list.
+				info := scanPackage(agentDir, "", false, source)
+				if info.Hooks {
+					add(GuardPackage{Name: source, Kind: KindApproval})
 				}
 			}
 		}

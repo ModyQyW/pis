@@ -503,6 +503,79 @@ func (s *Service) RemovePackage(source string) error {
 	})
 }
 
+// DisablePackage marks one configured package inactive in pi settings by
+// writing autoload=false and removing its resource lists. It uses pi's
+// settings lock and keeps unknown fields. Project settings change only for a
+// trusted workspace. The package files stay installed.
+func DisablePackage(agentDir, workspace string, trusted bool, source string) (bool, error) {
+	source = strings.TrimSpace(source)
+	if source == "" || len(source) > 1024 || strings.ContainsAny(source, "\r\n") {
+		return false, errors.New("invalid package source")
+	}
+	paths := []string{filepath.Join(agentDir, "settings.json")}
+	if workspace != "" && trusted {
+		paths = append([]string{filepath.Join(workspace, ".pi", "settings.json")}, paths...)
+	}
+	changedAny := false
+	for _, path := range paths {
+		changed, err := disableInSettings(path, source)
+		if err != nil {
+			return false, err
+		}
+		if changed {
+			changedAny = true
+		}
+	}
+	if !changedAny {
+		return false, errors.New("package is not configured in pi settings")
+	}
+	return true, nil
+}
+
+func disableInSettings(path, source string) (bool, error) {
+	changed := false
+	err := withFileLock(path, func() error {
+		root, exists, err := readObjectStrict(path)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return nil
+		}
+		packages, ok := root["packages"].([]any)
+		if !ok {
+			return nil
+		}
+		next := append([]any(nil), packages...)
+		for i, raw := range next {
+			switch v := raw.(type) {
+			case string:
+				if strings.TrimSpace(v) == source {
+					next[i] = map[string]any{"source": source, "autoload": false}
+					changed = true
+				}
+			case map[string]any:
+				entrySource, _ := v["source"].(string)
+				if strings.TrimSpace(entrySource) != source {
+					continue
+				}
+				v["autoload"] = false
+				for _, key := range []string{"extensions", "skills", "prompts", "themes"} {
+					delete(v, key)
+				}
+				next[i] = v
+				changed = true
+			}
+		}
+		if !changed {
+			return nil
+		}
+		root["packages"] = next
+		return writeObject(path, root)
+	})
+	return changed, err
+}
+
 func (s *Service) updateSettings(fn func(map[string]any) error) error {
 	dir, err := agentDir()
 	if err != nil {

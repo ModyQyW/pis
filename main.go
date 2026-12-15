@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"pis/internal/app"
 	"pis/internal/auth"
 	"pis/internal/bridge"
+	"pis/internal/collab"
 	"pis/internal/files"
 	"pis/internal/forge"
 	"pis/internal/gitx"
@@ -29,11 +31,27 @@ import (
 	"pis/internal/memory"
 	"pis/internal/piconf"
 	"pis/internal/sandbox"
+	"pis/internal/security"
 	"pis/internal/sessions"
 	"pis/internal/settings"
+	"pis/internal/vibe"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--self-check" {
+		if err := runSelfCheck(); err != nil {
+			fmt.Fprintln(os.Stderr, "self-check failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 2 && os.Args[1] == "--self-check-update" {
+		if err := runSelfCheckUpdate(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "update self-check failed:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	mygo.App.SetName("PiS")
 
 	dataDir, err := mygo.App.Path(mygo.PathUserData)
@@ -41,6 +59,8 @@ func main() {
 		log.Printf("pis: user data directory: %v", err)
 		dataDir = filepath.Join(os.TempDir(), "pis")
 	}
+	closeLog := setupLog(dataDir)
+	defer closeLog()
 	store, err := settings.Open(dataDir)
 	if err != nil {
 		// A corrupt settings file must not prevent the app from opening.
@@ -57,9 +77,17 @@ func main() {
 	app.ApplyTheme(cfg.Theme)
 	app.ApplyLanguage(cfg.Language)
 	var agentRuns *agents.Service
+	var collabSvc *collab.Service
+	var vibeSvc *vibe.Service
 	mgr := agent.NewManager(func(ev agent.Event) {
 		if agentRuns != nil {
 			agentRuns.Observe(ev)
+		}
+		if collabSvc != nil {
+			collabSvc.Observe(ev)
+		}
+		if vibeSvc != nil {
+			vibeSvc.Observe(ev)
 		}
 		AgentEvent.Broadcast(ev)
 	})
@@ -84,6 +112,9 @@ func main() {
 	svc := app.New(store, dataDir, mgr)
 	mgr.SetUsagePath(filepath.Join(dataDir, "usage.jsonl"))
 	svc.SyncAgentSettings()
+	collabSvc = collab.New(dataDir)
+	vibeSvc = vibe.New(mgr)
+	securitySvc := security.New(dataDir)
 	memoryStore := memory.Open(filepath.Join(dataDir, "memory.jsonl"))
 	agentStore := agents.OpenStore(filepath.Join(dataDir, "agents.json"))
 	agentRuns = agents.New(mgr, agentStore)
@@ -140,14 +171,19 @@ func main() {
 	mygo.BindAs("Agents", app.NewAgentsAPI(agentRuns))
 	mygo.BindAs("MCP", mcp.New())
 	mygo.BindAs("PiConfig", piconf.New(store))
+	mygo.BindAs("Vibe", app.NewVibeAPI(vibeSvc))
+	mygo.BindAs("Collab", app.NewCollabAPI(collabSvc))
+	mygo.BindAs("Security", app.NewSecurityAPI(securitySvc))
 	authMgr := auth.New(mgr.Executable, func(o auth.Output) { AuthOutput.Broadcast(o) }, func(e auth.Exit) { AuthExit.Broadcast(e) })
 	mygo.BindAs("Auth", authMgr)
 
 	mygo.App.WhenReady(func() {
 		app.SetMenuRefresh(func() {
-			mygo.App.SetMenu(buildMenu(store.Snapshot().Keybindings))
+			snap := store.Snapshot()
+			mygo.App.SetMenu(buildMenu(snap.Keybindings, app.ActiveLocale()))
 		})
-		mygo.App.SetMenu(buildMenu(store.Snapshot().Keybindings))
+		snap := store.Snapshot()
+		mygo.App.SetMenu(buildMenu(snap.Keybindings, app.ActiveLocale()))
 		openWindow()
 	})
 	mygo.App.OnWindowAllClosed(func() {
@@ -189,6 +225,8 @@ func main() {
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		authMgr.Shutdown()
 		app.ShutdownSessions(sessionsSvc)
+		collabSvc.Shutdown()
+		vibeSvc.Shutdown()
 		_ = agentServer.Close()
 		mgr.Shutdown()
 	})
@@ -279,7 +317,7 @@ func menuAccel(bindings map[string]string, action, fallback string) string {
 	return strings.Join(out, "+")
 }
 
-func buildMenu(bindings map[string]string) *mygo.Menu {
+func buildMenu(bindings map[string]string, locale string) *mygo.Menu {
 	emit := func(command string) func(*mygo.MenuItem, *mygo.Window) {
 		return func(_ *mygo.MenuItem, win *mygo.Window) {
 			msg := app.MenuCommand{Command: command}
@@ -290,24 +328,30 @@ func buildMenu(bindings map[string]string) *mygo.Menu {
 			_ = app.MenuCommandEvent.Emit(win, msg)
 		}
 	}
+	l := func(en, zh string) string {
+		if locale == "zh" {
+			return zh
+		}
+		return en
+	}
 	return mygo.NewMenu([]*mygo.MenuItem{
 		{Role: mygo.RoleAppMenu},
-		{Label: "File", Submenu: []*mygo.MenuItem{
-			{Label: "New Chat", Accelerator: menuAccel(bindings, "newChat", "CmdOrCtrl+N"), Click: emit("newChat")},
-			{Label: "Open Project…", Accelerator: menuAccel(bindings, "openProject", "CmdOrCtrl+O"), Click: emit("openProject")},
+		{Label: l("File", "文件"), Submenu: []*mygo.MenuItem{
+			{Label: l("New Chat", "新对话"), Accelerator: menuAccel(bindings, "newChat", "CmdOrCtrl+N"), Click: emit("newChat")},
+			{Label: l("Open Project…", "打开项目…"), Accelerator: menuAccel(bindings, "openProject", "CmdOrCtrl+O"), Click: emit("openProject")},
 			mygo.Separator(),
-			{Label: "Close Session", Accelerator: "CmdOrCtrl+W", Click: emit("closeSession")},
+			{Label: l("Close Session", "关闭会话"), Accelerator: "CmdOrCtrl+W", Click: emit("closeSession")},
 			mygo.Separator(),
-			{Label: "Settings…", Accelerator: menuAccel(bindings, "settings", "CmdOrCtrl+,"), Click: emit("settings")},
+			{Label: l("Settings…", "设置…"), Accelerator: menuAccel(bindings, "settings", "CmdOrCtrl+,"), Click: emit("settings")},
 			mygo.Separator(),
 			{Role: mygo.RoleQuit},
 		}},
 		{Role: mygo.RoleEditMenu},
-		{Label: "View", Submenu: []*mygo.MenuItem{
-			{Label: "Command Palette…", Accelerator: menuAccel(bindings, "commandPalette", "CmdOrCtrl+K"), Click: emit("commandPalette")},
+		{Label: l("View", "视图"), Submenu: []*mygo.MenuItem{
+			{Label: l("Command Palette…", "命令面板…"), Accelerator: menuAccel(bindings, "commandPalette", "CmdOrCtrl+K"), Click: emit("commandPalette")},
 			mygo.Separator(),
-			{Label: "Toggle Sidebar", Accelerator: menuAccel(bindings, "toggleSidebar", "CmdOrCtrl+B"), Click: emit("toggleSidebar")},
-			{Label: "Toggle Changes", Accelerator: menuAccel(bindings, "toggleRight", "CmdOrCtrl+Shift+G"), Click: emit("toggleChanges")},
+			{Label: l("Toggle Sidebar", "显示/隐藏侧边栏"), Accelerator: menuAccel(bindings, "toggleSidebar", "CmdOrCtrl+B"), Click: emit("toggleSidebar")},
+			{Label: l("Toggle Changes", "显示/隐藏更改面板"), Accelerator: menuAccel(bindings, "toggleRight", "CmdOrCtrl+Shift+G"), Click: emit("toggleChanges")},
 			mygo.Separator(),
 			{Role: mygo.RoleReload},
 			{Role: mygo.RoleToggleDevTools},
@@ -318,26 +362,44 @@ func buildMenu(bindings map[string]string) *mygo.Menu {
 			mygo.Separator(),
 			{Role: mygo.RoleToggleFullScreen},
 		}},
-		{Label: "Session", Submenu: []*mygo.MenuItem{
-			{Label: "Stop Run", Click: emit("stop")},
-			{Label: "Compact Context…", Accelerator: menuAccel(bindings, "compact", "CmdOrCtrl+Shift+C"), Click: emit("compact")},
-			{Label: "Session Tree…", Accelerator: menuAccel(bindings, "sessionTree", "CmdOrCtrl+Shift+T"), Click: emit("sessionTree")},
-			{Label: "Model & Thinking…", Accelerator: menuAccel(bindings, "modelPicker", "CmdOrCtrl+Shift+M"), Click: emit("modelPicker")},
+		{Label: l("Session", "会话"), Submenu: []*mygo.MenuItem{
+			{Label: l("Stop Run", "停止运行"), Click: emit("stop")},
+			{Label: l("Compact Context…", "压缩上下文…"), Accelerator: menuAccel(bindings, "compact", "CmdOrCtrl+Shift+C"), Click: emit("compact")},
+			{Label: l("Session Tree…", "会话树…"), Accelerator: menuAccel(bindings, "sessionTree", "CmdOrCtrl+Shift+T"), Click: emit("sessionTree")},
+			{Label: l("Model & Thinking…", "模型与思考…"), Accelerator: menuAccel(bindings, "modelPicker", "CmdOrCtrl+Shift+M"), Click: emit("modelPicker")},
 			mygo.Separator(),
-			{Label: "Rename Session…", Click: emit("renameSession")},
-			{Label: "Export as HTML…", Click: emit("exportHtml")},
-			{Label: "Reveal Session File", Click: emit("revealSession")},
+			{Label: l("Rename Session…", "重命名会话…"), Click: emit("renameSession")},
+			{Label: l("Export as HTML…", "导出为 HTML…"), Click: emit("exportHtml")},
+			{Label: l("Reveal Session File", "显示会话文件"), Click: emit("revealSession")},
 		}},
 		{Role: mygo.RoleWindowMenu},
-		{Label: "Help", Submenu: []*mygo.MenuItem{
+		{Label: l("Help", "帮助"), Submenu: []*mygo.MenuItem{
 			updater.MenuItem(),
 			mygo.Separator(),
-			{Label: "Pi Documentation", Click: func(*mygo.MenuItem, *mygo.Window) {
+			{Label: l("Pi Documentation", "pi 文档"), Click: func(*mygo.MenuItem, *mygo.Window) {
 				_ = mygo.Shell.OpenExternal("https://pi.dev/docs/latest")
 			}},
-			{Label: "Mygo Documentation", Click: func(*mygo.MenuItem, *mygo.Window) {
+			{Label: l("Mygo Documentation", "mygo 文档"), Click: func(*mygo.MenuItem, *mygo.Window) {
 				_ = mygo.Shell.OpenExternal("https://mygo.run/docs")
 			}},
 		}},
 	})
+}
+
+func setupLog(dataDir string) func() {
+	dir := filepath.Join(dataDir, "logs")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return func() {}
+	}
+	path := filepath.Join(dir, "pis.log")
+	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	if info, err := os.Stat(path); err == nil && info.Size() > 2<<20 {
+		flags = os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return func() {}
+	}
+	log.SetOutput(io.MultiWriter(os.Stderr, f))
+	return func() { _ = f.Close() }
 }

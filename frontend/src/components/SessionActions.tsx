@@ -11,7 +11,10 @@ import {
   Minimize2,
   Pencil,
   Scissors,
+  Share2,
+  ShieldCheck,
   Trash2,
+  Users,
 } from "lucide-react";
 
 import { t } from "../lib/i18n";
@@ -25,6 +28,9 @@ export function SessionActions({
   onHandoff,
   onShake,
   onSchedule,
+  onVibe,
+  onCollab,
+  onSecurity,
   onPack,
   onRedact,
   onExport,
@@ -40,6 +46,9 @@ export function SessionActions({
   onHandoff: () => void;
   onShake: () => void;
   onSchedule: () => void;
+  onVibe: () => void;
+  onCollab: () => void;
+  onSecurity: () => void;
   onPack: () => void;
   onRedact: () => void;
   onExport: () => void;
@@ -89,6 +98,16 @@ export function SessionActions({
           <Item icon={Clock} onSelect={onSchedule}>
             {t("Schedule prompt…")}
           </Item>
+          <Item icon={Users} onSelect={onVibe}>
+            {t("Vibe team…")}
+          </Item>
+          <Item icon={Share2} onSelect={onCollab}>
+            {t("Live collaboration…")}
+          </Item>
+          <Item icon={ShieldCheck} onSelect={onSecurity}>
+            {t("Security scan…")}
+          </Item>
+          <DropdownMenu.Separator className="my-1 h-px bg-border" />
           <Item icon={Download} onSelect={onPack}>
             {t("Pack session…")}
           </Item>

@@ -30,6 +30,7 @@ type Info struct {
 
 var resourcePaths = []string{
 	".pi/settings.json",
+	".pis/settings.json",
 	".pi/mcp.json",
 	".pi/extensions",
 	".pi/skills",

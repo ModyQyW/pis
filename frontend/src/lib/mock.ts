@@ -1,6 +1,8 @@
 import type {
   AvailableModel,
   Snapshot as PiConfigSnapshot,
+  RepoConfig,
+  ResolvedSettings,
   UpdatePreferences,
   UpdateStatus,
 } from "../mygo";
@@ -233,6 +235,7 @@ export function mockBootstrap(): Bootstrap {
       },
     ],
     locale: settings.language === "zh" ? "zh" : "en",
+    conflicts: [],
     guard: {
       policy: settings.permissions.disabled ? "off" : settings.permissions.policy,
       detected: [
@@ -257,3 +260,45 @@ export {
   mockTranscript,
   mockTree,
 } from "./mock-chat";
+
+const mockRepoConfigs = new Map<string, RepoConfig>();
+
+/** Merged preview settings for the browser-only UI dev server. */
+export function mockEffectiveSettings(workspace: string): ResolvedSettings {
+  const repo = mockRepoConfigs.get(workspace) ?? {};
+  const merged = {
+    ...settings,
+    permissions: { ...settings.permissions },
+    recents: [],
+    theme: repo.theme ?? settings.theme,
+    palette: repo.palette ?? settings.palette,
+    language: repo.language ?? settings.language,
+    sendOnEnter: repo.sendOnEnter ?? settings.sendOnEnter,
+    sandbox: repo.sandbox ?? settings.sandbox,
+  };
+  const sources = {
+    theme: repo.theme ? "repository" : "user",
+    palette: repo.palette ? "repository" : "user",
+    language: repo.language ? "repository" : "user",
+    sendOnEnter: repo.sendOnEnter !== undefined ? "repository" : "user",
+    sandbox: repo.sandbox !== undefined ? "repository" : "user",
+    permissions: "user",
+    extraRoots: (repo.extraRoots?.length ?? 0) > 0 ? "repository" : "user",
+  };
+  return {
+    settings: merged,
+    sources,
+    repoPath: `${workspace}/.pis/settings.json`,
+    repoExists: mockRepoConfigs.has(workspace),
+    repo,
+    extraRoots: repo.extraRoots ?? [],
+    trusted: true,
+    locale: merged.language === "zh" ? "zh" : "en",
+  };
+}
+
+/** Saves a preview repository config and returns the merged result. */
+export function mockSetRepoConfig(workspace: string, cfg: RepoConfig): ResolvedSettings {
+  mockRepoConfigs.set(workspace, cfg);
+  return mockEffectiveSettings(workspace);
+}

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"pis/internal/guard"
 	"pis/internal/sandbox"
 	"pis/internal/sessions"
 	"pis/internal/settings"
@@ -23,8 +24,9 @@ import (
 )
 
 type session struct {
-	info SessionInfo
-	proc *process
+	info      SessionInfo
+	proc      *process
+	rootsFile string
 	// runCost and runTokens accumulate the current run's reported usage.
 	// They reset on agent_start and are written to the usage ledger on
 	// agent_settled.
@@ -75,6 +77,33 @@ func SetFeatures(m *Manager, f RuntimeFeatures) {
 	m.mu.Lock()
 	m.features = f
 	m.mu.Unlock()
+}
+
+// SessionLogs returns the stderr tail of each live session. Diagnostics uses
+// it; it is not an IPC method on the bound Manager.
+func SessionLogs(m *Manager) map[string]string {
+	if m == nil {
+		return map[string]string{}
+	}
+	type entry struct {
+		id   string
+		proc *process
+	}
+	m.mu.Lock()
+	list := make([]entry, 0, len(m.sessions))
+	for id, s := range m.sessions {
+		if s.proc != nil {
+			list = append(list, entry{id: id, proc: s.proc})
+		}
+	}
+	m.mu.Unlock()
+	out := map[string]string{}
+	for _, item := range list {
+		if tail := item.proc.StderrTail(); tail != "" {
+			out[item.id] = tail
+		}
+	}
+	return out
 }
 
 // NewManager creates a manager. emit receives every UI event, including
@@ -192,7 +221,7 @@ func (m *Manager) SetExecutable(path string) {
 
 // confine wraps pi in the OS sandbox. Writes are allowed in the project, pi's
 // configuration and sessions, the plan file, and temp storage; reads stay open.
-func (m *Manager) confine(on bool, exe string, args []string, cwd string, trusted bool, planFile string) (string, []string, func(), error) {
+func (m *Manager) confine(on bool, exe string, args []string, cwd string, trusted bool, planFile string, roots []string) (string, []string, func(), error) {
 	if !on {
 		return exe, args, func() {}, nil
 	}
@@ -206,6 +235,7 @@ func (m *Manager) confine(on bool, exe string, args []string, cwd string, truste
 	}
 	return sandbox.Wrap(exe, args, sandbox.Writes{
 		Project:     cwd,
+		ExtraRoots:  roots,
 		AgentDir:    agentDir,
 		SessionDirs: dirs,
 		PlanFile:    planFile,
@@ -337,8 +367,16 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	agentsToken := m.agentsToken
 	features := m.features
 	m.mu.Unlock()
+	guardPolicy, permissionRules, confined, repoRoots := applyRepoConfig(
+		cwd, req.Trusted, guardPolicy, permissionRules, confined, guard.Detected(sessions.AgentDir()),
+	)
 	if req.GuardPolicy == "off" || req.GuardPolicy == "smart" || req.GuardPolicy == "ask" || req.GuardPolicy == "allow" {
 		guardPolicy = req.GuardPolicy
+	}
+	roots := mergeRoots(cwd, repoRoots)
+	rootsFile := m.rootsPath(id)
+	if err := writeRootsFile(rootsFile, roots); err != nil {
+		return SessionInfo{}, err
 	}
 	if guardPolicy == "" {
 		guardPolicy = "off"
@@ -379,9 +417,10 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_COMPACT_THRESHOLD="+strconv.Itoa(features.CompactionThreshold),
 		"PIS_COMPACT_MIDTURN="+boolFlag(features.CompactionMidTurn),
 		"PIS_STREAM_RULES="+features.StreamRules,
+		"PIS_ROOTS_FILE="+rootsFile,
 	)
 
-	s := &session{info: SessionInfo{
+	s := &session{rootsFile: rootsFile, info: SessionInfo{
 		ID:          id,
 		PiSessionID: id,
 		File:        path,
@@ -391,6 +430,8 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		Internal:    req.Internal,
 		Parent:      req.Parent,
 		Agent:       req.Agent,
+		Roots:       roots,
+		Sandboxed:   confined,
 	}}
 	m.mu.Lock()
 	if path != "" {
@@ -413,7 +454,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	m.sessions[id] = s
 	m.mu.Unlock()
 
-	exe, args, cleanup, err := m.confine(confined, exe, args, cwd, req.Trusted, planFile)
+	exe, args, cleanup, err := m.confine(confined, exe, args, cwd, req.Trusted, planFile, roots)
 	if err != nil {
 		m.mu.Lock()
 		if m.sessions[id] == s {
@@ -441,6 +482,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 				delete(m.sessions, id)
 			}
 			m.mu.Unlock()
+			_ = os.Remove(s.rootsFile)
 			msg := ""
 			if err != nil {
 				msg = err.Error()
@@ -457,12 +499,14 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 			delete(m.sessions, id)
 		}
 		m.mu.Unlock()
+		_ = os.Remove(rootsFile)
 		return SessionInfo{}, err
 	}
 	m.mu.Lock()
 	if m.sessions[id] != s {
 		m.mu.Unlock()
 		proc.close()
+		_ = os.Remove(rootsFile)
 		return SessionInfo{}, ErrNoSession
 	}
 	s.proc = proc
@@ -911,9 +955,168 @@ func (m *Manager) Info(id string) SessionInfo {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if s := m.sessions[id]; s != nil {
-		return s.info
+		out := s.info
+		out.Roots = append([]string(nil), s.info.Roots...)
+		return out
 	}
 	return SessionInfo{}
+}
+
+// applyRepoConfig applies repository overrides only for a trusted project.
+// A repository permission override follows the same detected-guard rule as
+// user settings: an installed approval extension keeps PiS prompts off unless
+// the repository sets Force.
+func applyRepoConfig(cwd string, trusted bool, policy, rules string, sandboxOn bool, detected []guard.GuardPackage) (string, string, bool, []string) {
+	if !trusted {
+		return policy, rules, sandboxOn, nil
+	}
+	repoCfg, _, _ := settings.LoadRepo(cwd)
+	if repoCfg.Sandbox != nil {
+		sandboxOn = *repoCfg.Sandbox
+	}
+	if repoCfg.Permissions != nil {
+		rules = repoCfg.Permissions.Rules
+		if repoCfg.Permissions.Disabled || repoCfg.Permissions.Policy == settings.PolicyAllow {
+			policy = "off"
+		} else {
+			policy = string(repoCfg.Permissions.Policy)
+			if !repoCfg.Permissions.Force {
+				for _, pkg := range detected {
+					if pkg.Kind == guard.KindApproval {
+						policy = "off"
+						break
+					}
+				}
+			}
+		}
+	}
+	if len(repoCfg.ExtraRoots) == 0 {
+		return policy, rules, sandboxOn, nil
+	}
+	return policy, rules, sandboxOn, settings.ResolveRoots(cwd, repoCfg.ExtraRoots)
+}
+
+// SetSessionRoots replaces the extra workspace roots of a live unconfined
+// session. A sandboxed session fixes its roots at start, so changing them
+// requires a new chat. The bridge reads the roots file on its next check.
+func SetSessionRoots(m *Manager, id string, roots []string) (SessionInfo, error) {
+	cwd := ""
+	path := ""
+	m.mu.Lock()
+	s := m.sessions[id]
+	if s != nil {
+		if s.info.Sandboxed {
+			m.mu.Unlock()
+			return SessionInfo{}, errors.New("sandboxed session roots are fixed; open a new chat")
+		}
+		cwd = s.info.Cwd
+		path = s.rootsFile
+	}
+	m.mu.Unlock()
+	if s == nil {
+		return SessionInfo{}, ErrNoSession
+	}
+	clean := mergeRoots(cwd, roots, nil)
+	if path == "" {
+		path = m.rootsPath(id)
+	}
+	if err := writeRootsFile(path, clean); err != nil {
+		return SessionInfo{}, err
+	}
+	m.mu.Lock()
+	if cur := m.sessions[id]; cur != nil {
+		if cur.info.Sandboxed {
+			m.mu.Unlock()
+			return SessionInfo{}, errors.New("sandboxed session roots are fixed; open a new chat")
+		}
+		cur.info.Roots = clean
+		cur.rootsFile = path
+		out := cur.info
+		out.Roots = append([]string(nil), clean...)
+		m.mu.Unlock()
+		return out, nil
+	}
+	m.mu.Unlock()
+	return SessionInfo{}, ErrNoSession
+}
+
+func (m *Manager) rootsPath(id string) string {
+	m.mu.Lock()
+	dir := m.planDir
+	m.mu.Unlock()
+	if dir == "" {
+		return filepath.Join(os.TempDir(), "pis-roots-"+id+".json")
+	}
+	return filepath.Join(dir, id+".roots.json")
+}
+
+// mergeRoots normalizes roots and drops the main workspace and duplicates.
+func mergeRoots(cwd string, lists ...[]string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	if abs, err := filepath.Abs(cwd); err == nil {
+		if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+			abs = resolved
+		}
+		seen[abs] = true
+	}
+	for _, list := range lists {
+		for _, root := range list {
+			root = strings.TrimSpace(root)
+			if root == "" {
+				continue
+			}
+			abs, err := filepath.Abs(root)
+			if err != nil {
+				continue
+			}
+			if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+				abs = resolved
+			}
+			info, err := os.Stat(abs)
+			if err != nil || !info.IsDir() || seen[abs] {
+				continue
+			}
+			seen[abs] = true
+			out = append(out, abs)
+		}
+	}
+	return out
+}
+
+func writeRootsFile(path string, roots []string) error {
+	if roots == nil {
+		roots = []string{}
+	}
+	data, err := json.Marshal(roots)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".roots-*.json")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := os.Chmod(name, 0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(name, path); err != nil {
+		return err
+	}
+	return nil
 }
 
 // RunningCount reports sessions with active model or tool work.
@@ -1185,10 +1388,15 @@ func (m *Manager) Close(id string) {
 	s := m.sessions[id]
 	delete(m.sessions, id)
 	var proc *process
+	var rootsFile string
 	if s != nil {
 		proc = s.proc
+		rootsFile = s.rootsFile
 	}
 	m.mu.Unlock()
+	if rootsFile != "" {
+		_ = os.Remove(rootsFile)
+	}
 	if proc != nil {
 		proc.close()
 	}

@@ -22,6 +22,7 @@ type SessionsService struct {
 	trusted func(cwd string) bool
 	known   func(cwd string) bool
 	dataDir string
+	index   *sessions.Index
 
 	mu              sync.Mutex
 	schedules       []Schedule
@@ -39,7 +40,13 @@ func NewSessions(
 	known func(cwd string) bool,
 	dataDir string,
 ) *SessionsService {
-	return &SessionsService{agent: mgr, trusted: trusted, known: known, dataDir: dataDir}
+	var idx *sessions.Index
+	if dataDir != "" {
+		idx = sessions.OpenIndex(filepath.Join(dataDir, "session-index.json"))
+	} else {
+		idx = sessions.OpenIndex("")
+	}
+	return &SessionsService{agent: mgr, trusted: trusted, known: known, dataDir: dataDir, index: idx}
 }
 
 func (s *SessionsService) allowProject(cwd string) bool {
@@ -51,15 +58,34 @@ func (s *SessionsService) List(workspace string, limit int) ([]sessions.Summary,
 	if strings.TrimSpace(workspace) == "" {
 		return nil, errors.New("empty workspace")
 	}
-	return sessions.List(workspace, limit, s.allowProject(workspace))
+	page, err := sessions.ListPageIndexed(s.index, workspace, 0, limit, s.allowProject(workspace))
+	if err != nil {
+		return nil, err
+	}
+	_ = s.index.Save()
+	return page.Items, nil
 }
 
-// Search returns session text matches for the command palette.
+// ListPage returns one page of recent sessions and reports whether more exist.
+func (s *SessionsService) ListPage(workspace string, offset, limit int) (sessions.Page, error) {
+	if strings.TrimSpace(workspace) == "" {
+		return sessions.Page{}, errors.New("empty workspace")
+	}
+	page, err := sessions.ListPageIndexed(s.index, workspace, offset, limit, s.allowProject(workspace))
+	if err != nil {
+		return sessions.Page{}, err
+	}
+	_ = s.index.Save()
+	return page, nil
+}
+
+// Search returns session text matches for the command palette. It uses the
+// persistent session index instead of rescanning each session on every query.
 func (s *SessionsService) Search(workspace, query string, limit int) ([]sessions.SearchHit, error) {
 	if strings.TrimSpace(workspace) == "" {
 		return nil, errors.New("empty workspace")
 	}
-	return sessions.Search(workspace, query, limit, s.allowProject(workspace))
+	return sessions.SearchIndexed(s.index, workspace, query, limit, s.allowProject(workspace))
 }
 
 // Read returns the fast display transcript for a session file.

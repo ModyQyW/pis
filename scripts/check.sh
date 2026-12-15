@@ -23,6 +23,8 @@ echo "== go vet"
 go vet $packages
 echo "== go test"
 go test $packages
+echo "== i18n coverage"
+bun run check:i18n
 echo "== vite+ format, lint, and typecheck"
 bun run check:web
 echo "== bridge tests"
@@ -31,6 +33,8 @@ echo "== frontend tests"
 bun run test
 echo "== frontend build"
 bun run build:web
+echo "== docs link check"
+bun run check:docs
 echo "== docs-user build"
 bun run docs:build
 echo "== ok"

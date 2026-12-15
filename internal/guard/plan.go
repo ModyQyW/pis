@@ -13,8 +13,13 @@ const (
 // PlanPackage is a detected planning extension. Source is the pi package
 // source string, so the settings dialog can name it exactly.
 type PlanPackage struct {
-	Mode   string `json:"mode"`
-	Source string `json:"source"`
+	Mode   string   `json:"mode"`
+	Source string   `json:"source"`
+	Tools  []string `json:"tools,omitempty"`
+}
+
+func isPlanTool(name string) bool {
+	return strings.Contains(strings.ToLower(name), "plan")
 }
 
 // planSlug maps a package source to the mode it provides. Matching is on the
@@ -34,26 +39,46 @@ func planSlug(source string) string {
 	return ""
 }
 
-// PlanPackages returns the installed planning extensions. User packages come
-// first; a project-local package counts only when the project is trusted.
-// Detection is advisory: PiS never disables or edits a user package.
+// PlanPackages returns active planning extensions. Declared tools decide the
+// match when package files are available; a missing package keeps the legacy
+// source-name match. User packages come first; a project-local package counts
+// only when the project is trusted. Detection is advisory.
 func PlanPackages(agentDir, workspace string, trusted bool) []PlanPackage {
 	out := []PlanPackage{}
 	seen := map[string]bool{}
-	add := func(source string) {
-		mode := planSlug(source)
+	add := func(mode, source string, tools []string) {
 		if mode == "" || seen[mode] {
 			return
 		}
 		seen[mode] = true
-		out = append(out, PlanPackage{Mode: mode, Source: source})
+		out = append(out, PlanPackage{Mode: mode, Source: source, Tools: tools})
 	}
-	for _, source := range configuredSources(agentDir, workspace, trusted) {
-		add(source)
+	for _, info := range activePackageInfos(agentDir, workspace, trusted) {
+		mode := planSlug(info.Source)
+		if info.Dir != "" && len(info.Tools) > 0 {
+			matched := false
+			for _, tool := range info.Tools {
+				if isPlanTool(tool) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+			if mode == "" {
+				mode = "declared:" + info.Source
+			}
+			add(mode, info.Source, info.Tools)
+			continue
+		}
+		if mode != "" {
+			add(mode, info.Source, info.Tools)
+		}
 	}
 	rels := []string{"pi-plan-mode", "@narumitw/pi-plan-mode", "@plannotator/pi-extension"}
 	for _, source := range installedSources(agentDir, workspace, trusted, rels) {
-		add(source)
+		add(planSlug(source), source, nil)
 	}
 	return out
 }

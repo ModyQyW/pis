@@ -1,0 +1,168 @@
+package collab
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"pis/internal/agent"
+)
+
+func rawEvent(t *testing.T, value any) agent.RawJSON {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return agent.RawJSON(data)
+}
+
+func TestRecordAndReplaySession(t *testing.T) {
+	svc := New(t.TempDir())
+	defer svc.Shutdown()
+	rec, err := svc.StartRecording("session-1", "Build feature", "/tmp/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartRecording("session-1", "again", ""); err == nil {
+		t.Fatal("duplicate recording was accepted")
+	}
+	svc.Observe(agent.Event{
+		SessionID: "session-1",
+		Kind:      "event",
+		Raw: rawEvent(t, map[string]any{
+			"type": "message_end",
+			"message": map[string]any{
+				"role":    "assistant",
+				"content": []any{map[string]any{"type": "text", "text": "Done."}},
+			},
+		}),
+	})
+	svc.Observe(agent.Event{
+		SessionID: "session-1",
+		Kind:      "event",
+		Raw: rawEvent(t, map[string]any{
+			"type":     "tool_execution_start",
+			"toolName": "bash",
+			"args":     map[string]any{"command": "go test ./..."},
+		}),
+	})
+	stopped, err := svc.StopRecording("session-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Events != 2 || stopped.EndedAt == nil || stopped.EndedAt.IsZero() || stopped.ID != rec.ID {
+		t.Fatalf("stopped = %+v", stopped)
+	}
+	list := svc.Recordings()
+	if len(list) != 1 || list[0].ID != rec.ID || list[0].Title != "Build feature" {
+		t.Fatalf("recordings = %+v", list)
+	}
+	entries, err := svc.Replay(rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Role != "assistant" || entries[0].Text != "Done." {
+		t.Fatalf("entries = %+v", entries)
+	}
+	if entries[1].Kind != "tool" || entries[1].Tool != "bash" || !strings.Contains(entries[1].Text, "go test") {
+		t.Fatalf("tool entry = %+v", entries[1])
+	}
+	if _, err := svc.Replay("../escape"); err == nil {
+		t.Fatal("bad recording id was accepted")
+	}
+	if _, err := svc.StopRecording("session-1"); err == nil {
+		t.Fatal("stopping a stopped recording was accepted")
+	}
+}
+
+func TestReplayUsesNestedToolResultName(t *testing.T) {
+	entry, ok := replayEntry(RecordedEvent{Event: agent.Event{
+		Kind: "event",
+		Raw: rawEvent(t, map[string]any{
+			"type": "message_end",
+			"message": map[string]any{
+				"role":     "toolResult",
+				"toolName": "read",
+				"content":  "file contents",
+			},
+		}),
+	}})
+	if !ok || entry.Role != "toolResult" || entry.Tool != "read" || entry.Text != "file contents" {
+		t.Fatalf("tool result replay = %+v ok=%v", entry, ok)
+	}
+}
+
+func TestShareServesViewerAndStreamsEvents(t *testing.T) {
+	svc := New(t.TempDir())
+	defer svc.Shutdown()
+	share, err := svc.StartShare("session-2", "Live session", "/tmp/app", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if share.URL == "" || !strings.HasPrefix(share.URL, "http://127.0.0.1:") {
+		t.Fatalf("share = %+v", share)
+	}
+	resp, err := http.Get(share.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), "Live session") {
+		t.Fatalf("viewer status=%d body=%s", resp.StatusCode, body)
+	}
+	bad, err := http.Get(strings.Replace(share.URL, "/s/", "/x/", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad.Body.Close()
+	if bad.StatusCode != http.StatusNotFound {
+		t.Fatalf("bad token status = %d", bad.StatusCode)
+	}
+	svc.Observe(agent.Event{
+		SessionID: "session-2",
+		Kind:      "event",
+		Raw: rawEvent(t, map[string]any{
+			"type": "message_end",
+			"message": map[string]any{
+				"role":    "assistant",
+				"content": []any{map[string]any{"type": "text", "text": "streamed"}},
+			},
+		}),
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, share.URL+"/events", nil)
+	stream, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Body.Close()
+	reader := bufio.NewReader(stream.Body)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(line, "data: ") || !strings.Contains(line, "streamed") {
+		t.Fatalf("first SSE line = %q", line)
+	}
+	if shares := svc.Shares(); len(shares) != 1 || shares[0].SessionID != "session-2" {
+		t.Fatalf("shares = %+v", shares)
+	}
+	if err := svc.StopShare("session-2"); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if len(svc.Shares()) != 0 {
+		t.Fatal("share remained after stop")
+	}
+	if _, err := http.Get(share.URL); err == nil {
+		t.Fatal("viewer remained reachable after stop")
+	}
+}

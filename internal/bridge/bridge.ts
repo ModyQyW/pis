@@ -37,6 +37,7 @@ const AGENTS_URL = process.env.PIS_AGENTS_URL || "";
 const AGENTS_TOKEN = process.env.PIS_AGENTS_TOKEN || "";
 const PARENT_SESSION = process.env.PIS_SESSION_ID || "";
 const AGENT_DIR = (process.env.PI_CODING_AGENT_DIR || "").replace(/\\/g, "/");
+const ROOTS_FILE = process.env.PIS_ROOTS_FILE || "";
 
 // Desktop and browser control come from installed packages, not from PiS.
 // The names below are the tool surfaces of the known packages; PiS gates
@@ -562,12 +563,6 @@ const expandPath = (p: string) =>
 
 const resolvePath = (p: string) => resolve(WORKSPACE, expandPath(p)).replace(/\\/g, "/");
 
-const insideWorkspace = (p: string) => {
-  const full = resolve(WORKSPACE, expandPath(p));
-  const rel = relative(WORKSPACE, full);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
-};
-
 const WORKSPACE_REAL = (() => {
   try {
     return realpathSync(WORKSPACE);
@@ -579,6 +574,65 @@ const WORKSPACE_REAL = (() => {
 const withinPath = (root: string, target: string) => {
   const rel = relative(root, target);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+};
+
+type RootPair = { full: string; real: string };
+
+// rootsCache avoids rereading the roots file on every approval check while
+// still picking up a live change on the next call.
+let rootsCache: { raw: string; roots: RootPair[] } | null = null;
+
+function workspaceRoots(): RootPair[] {
+  let raw = "";
+  if (ROOTS_FILE) {
+    try {
+      raw = readFileSync(ROOTS_FILE, "utf8");
+    } catch {
+      raw = "";
+    }
+  }
+  if (rootsCache && rootsCache.raw === raw) return rootsCache.roots;
+  const roots: RootPair[] = [{ full: resolve(WORKSPACE), real: WORKSPACE_REAL }];
+  const seen = new Set(roots.map((root) => root.full));
+  if (raw) {
+    try {
+      const list = JSON.parse(raw);
+      if (Array.isArray(list)) {
+        for (const item of list) {
+          if (typeof item !== "string" || !item.trim()) continue;
+          const full = resolve(item);
+          if (seen.has(full)) continue;
+          seen.add(full);
+          let real = full;
+          try {
+            real = realpathSync(full);
+          } catch {
+            // A missing root keeps its cleaned path and fails naturally later.
+          }
+          roots.push({ full, real });
+        }
+      }
+    } catch {
+      // A partial or corrupt roots file leaves the main workspace active.
+    }
+  }
+  rootsCache = { raw, roots };
+  return roots;
+}
+
+/** Additional workspace roots from the session roots file. */
+function extraRoots(): string[] {
+  return workspaceRoots()
+    .slice(1)
+    .map((root) => root.full);
+}
+
+const insideWorkspace = (p: string) => {
+  const full = resolve(WORKSPACE, expandPath(p));
+  const real = realPath(p);
+  return workspaceRoots().some(
+    (root) => withinPath(root.full, full) && withinPath(root.real, real),
+  );
 };
 
 /** Resolves existing symlinks through the longest existing ancestor. */
@@ -956,6 +1010,9 @@ export default function (pi: ExtensionAPI) {
     const real = realPath(p);
     const fullNorm = full.replace(/\\/g, "/");
     const realNorm = real.replace(/\\/g, "/");
+    const insideRoot = workspaceRoots().some(
+      (root) => withinPath(root.full, full) && withinPath(root.real, real),
+    );
     if (SENSITIVE.test(fullNorm) || SENSITIVE.test(realNorm)) {
       return "path looks sensitive (credentials or secrets)";
     }
@@ -974,7 +1031,7 @@ export default function (pi: ExtensionAPI) {
     if (PROTECTED_WRITE.test(fullNorm) || PROTECTED_WRITE.test(realNorm)) {
       return "path is protected (repository or agent configuration)";
     }
-    if (!insideWorkspace(p) || !withinPath(WORKSPACE, full) || !withinPath(WORKSPACE_REAL, real)) {
+    if (!insideRoot) {
       return "path is outside the workspace";
     }
     return null;
@@ -1600,6 +1657,11 @@ export default function (pi: ExtensionAPI) {
     const sections: Record<string, string> = {};
     if (plan) sections["pis-plan"] = planInstructions();
     if (review) sections["pis-review"] = REVIEW_INSTRUCTIONS;
+    const roots = extraRoots();
+    if (roots.length > 0) {
+      sections["pis-roots"] =
+        `Additional workspace roots for this session are also approved for reads and writes. Use absolute paths when you work outside ${WORKSPACE}.\n\n${roots.map((root) => `- ${root}`).join("\n")}`;
+    }
     Object.assign(sections, workflows.beforeAgentStart(event, ctx));
     if (MEMORY_ENABLED) {
       const memories = memoryPrompt();

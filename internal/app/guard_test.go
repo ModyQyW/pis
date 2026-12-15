@@ -56,6 +56,27 @@ func TestSetPreferencesRejectsUnsupportedSandbox(t *testing.T) {
 	}
 }
 
+func TestSetPreferencesAcceptsDeclaredPackageModes(t *testing.T) {
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	plan := "declared:npm:team-plan"
+	goal := "declared:npm:team-goal"
+	if err := svc.SetPreferences(Preferences{PlanMode: &plan, GoalMode: &goal}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.PlanMode != plan || cfg.GoalMode != goal {
+		t.Fatalf("stored modes = %q, %q", cfg.PlanMode, cfg.GoalMode)
+	}
+	bad := "declared:"
+	if err := svc.SetPreferences(Preferences{PlanMode: &bad}); err == nil {
+		t.Fatal("empty declared source was accepted")
+	}
+}
+
 // An unknown interval must not reach the updater, which would never check.
 func TestSetPreferencesRejectsUnknownCheckInterval(t *testing.T) {
 	store, err := settings.Open(t.TempDir())

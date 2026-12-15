@@ -73,6 +73,9 @@ type Bootstrap struct {
 	// "zh". "auto" follows the system language at launch and stays with it
 	// until the next reload, so a running page never switches under the user.
 	Locale string `json:"locale"`
+	// Conflicts lists packages that declare the same tools. The settings page
+	// can disable one of them.
+	Conflicts []guard.PackageConflict `json:"conflicts"`
 }
 
 // PlanStatus reports which plan implementation runs. An installed planning
@@ -116,6 +119,7 @@ type Diagnostics struct {
 	Arch        string   `json:"arch"`
 	DataDir     string   `json:"dataDir"`
 	Settings    string   `json:"settings"`
+	LogDir      string   `json:"logDir,omitempty"`
 	Pi          PiStatus `json:"pi"`
 	SettingsErr string   `json:"settingsError,omitempty"`
 	Notes       []string `json:"notes"`
@@ -147,6 +151,17 @@ func New(store *settings.Store, dir string, mgr *agent.Manager) *Service {
 	return &Service{store: store, dir: dir, agent: mgr, pi: PiStatus{Checking: true}}
 }
 
+// validDeclaredMode accepts a package-selected mode derived from declared
+// tools. The source is the pi package string and stays inside the mode ID.
+func validDeclaredMode(mode string) bool {
+	const prefix = "declared:"
+	if !strings.HasPrefix(mode, prefix) {
+		return false
+	}
+	source := strings.TrimSpace(strings.TrimPrefix(mode, prefix))
+	return source != "" && len(source) <= 1024 && !strings.ContainsAny(source, "\r\n")
+}
+
 // Bootstrap returns the app's initial state and starts pi discovery in the
 // background. It never blocks the first paint on a process or the network.
 func (s *Service) Bootstrap() Bootstrap {
@@ -155,6 +170,7 @@ func (s *Service) Bootstrap() Bootstrap {
 	s.startPiDiscovery()
 	trusted := workspaceTrusted(cfg, cfg.LastWorkspace)
 	computer, browser := guard.Surfaces(sessions.AgentDir(), cfg.LastWorkspace, trusted)
+	conflicts := guard.Conflicts(sessions.AgentDir(), cfg.LastWorkspace, trusted)
 	return Bootstrap{
 		AppName:    mygo.App.Name(),
 		AppVersion: mygo.App.Version(),
@@ -170,6 +186,7 @@ func (s *Service) Bootstrap() Bootstrap {
 		Computer:   computer,
 		Browser:    browser,
 		Locale:     ResolveLocale(cfg.Language),
+		Conflicts:  conflicts,
 	}
 }
 
@@ -475,6 +492,8 @@ type Preferences struct {
 	Keybindings *map[string]string `json:"keybindings,omitempty"`
 	// VimMode enables Vim keys in the prompt editor.
 	VimMode *bool `json:"vimMode,omitempty"`
+	// OnboardingDismissed hides the first-launch checklist.
+	OnboardingDismissed *bool `json:"onboardingDismissed,omitempty"`
 }
 
 // menuRefresh rebuilds the native menu after keybinding changes. main sets
@@ -518,7 +537,7 @@ func (s *Service) SetPreferences(p Preferences) error {
 		}
 		if p.Sandbox != nil {
 			if *p.Sandbox && !sandbox.Supported() {
-				return errors.New("the sandbox needs macOS with sandbox-exec")
+				return errors.New("the sandbox needs macOS with sandbox-exec or Linux with bubblewrap (bwrap)")
 			}
 			c.Sandbox = *p.Sandbox
 		}
@@ -551,14 +570,14 @@ func (s *Service) SetPreferences(p Preferences) error {
 		}
 		if p.PlanMode != nil {
 			mode := *p.PlanMode
-			if mode != "" && mode != guard.PlanModePis && mode != guard.PlanModePlannotator && mode != guard.PlanModePiPlan {
+			if mode != "" && mode != guard.PlanModePis && mode != guard.PlanModePlannotator && mode != guard.PlanModePiPlan && !validDeclaredMode(mode) {
 				return fmt.Errorf("unknown plan mode %q", mode)
 			}
 			c.PlanMode = mode
 		}
 		if p.GoalMode != nil {
 			mode := *p.GoalMode
-			if mode != "" && mode != guard.GoalModePis && mode != guard.GoalModeOff && mode != guard.GoalModeGoalX && mode != guard.GoalModeCodex {
+			if mode != "" && mode != guard.GoalModePis && mode != guard.GoalModeOff && mode != guard.GoalModeGoalX && mode != guard.GoalModeCodex && !validDeclaredMode(mode) {
 				return fmt.Errorf("unknown goal mode %q", mode)
 			}
 			c.GoalMode = mode
@@ -667,13 +686,16 @@ func (s *Service) SetPreferences(p Preferences) error {
 		if p.VimMode != nil {
 			c.VimMode = *p.VimMode
 		}
+		if p.OnboardingDismissed != nil {
+			c.OnboardingDismissed = *p.OnboardingDismissed
+		}
 		return nil
 	})
 	if err == nil {
 		s.refreshAgentPolicy()
 		s.SyncAgentSettings()
 		ApplyLanguage(s.store.Snapshot().Language)
-		if p.Keybindings != nil && menuRefresh != nil {
+		if (p.Keybindings != nil || p.Language != nil) && menuRefresh != nil {
 			menuRefresh()
 		}
 	}
@@ -782,9 +804,19 @@ func encodeModel(choice settings.ModelChoice) string {
 	return string(payload)
 }
 
+var (
+	activeLanguageMu sync.RWMutex
+	activeLanguage   = "en"
+)
+
 // ApplyLanguage sets the native shell language and the updater window.
-// "auto" follows the system language, limited to the languages PiS has.
+// "auto" follows the system language, limited to the languages PiS has. It
+// also records the active preference so the native menu follows a workspace
+// override.
 func ApplyLanguage(language string) {
+	activeLanguageMu.Lock()
+	activeLanguage = language
+	activeLanguageMu.Unlock()
 	mygo.App.SetLanguages("en", "zh-Hans")
 	switch language {
 	case "zh":
@@ -796,9 +828,18 @@ func ApplyLanguage(language string) {
 	}
 }
 
+// ActiveLocale resolves the locale currently applied to the native shell.
+func ActiveLocale() string {
+	activeLanguageMu.RLock()
+	language := activeLanguage
+	activeLanguageMu.RUnlock()
+	return ResolveLocale(language)
+}
+
 // ResolveLocale picks the language the page shows. "auto" uses the language
 // the app currently shows, which follows the system while no language is
-// chosen.
+// chosen. Before the main loop starts, it falls back to the process locale
+// so unit tests and early callers do not block.
 func ResolveLocale(language string) string {
 	switch language {
 	case "zh":
@@ -806,8 +847,20 @@ func ResolveLocale(language string) string {
 	case "en":
 		return "en"
 	}
-	if strings.HasPrefix(strings.ToLower(mygo.App.Locale()), "zh") {
-		return "zh"
+	done := make(chan string, 1)
+	go func() { done <- mygo.App.Locale() }()
+	select {
+	case tag := <-done:
+		if strings.HasPrefix(strings.ToLower(tag), "zh") {
+			return "zh"
+		}
+		return "en"
+	case <-time.After(50 * time.Millisecond):
+	}
+	for _, name := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if strings.HasPrefix(strings.ToLower(os.Getenv(name)), "zh") {
+			return "zh"
+		}
 	}
 	return "en"
 }
@@ -871,6 +924,7 @@ func (s *Service) Diagnostics() Diagnostics {
 		Arch:       osArch(),
 		DataDir:    s.dir,
 		Settings:   filepath.Join(s.dir, "settings.json"),
+		LogDir:     filepath.Join(s.dir, "logs"),
 		Pi:         s.piStatus(),
 	}
 	if err := s.store.LoadError(); err != nil {

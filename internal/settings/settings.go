@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current settings schema version.
-const Version = 8
+const Version = 9
 
 // Theme is the application appearance.
 type Theme string
@@ -431,6 +431,9 @@ type Settings struct {
 	VimMode bool `json:"vimMode,omitempty"`
 	// Profile selects a named pi agent directory. Empty uses the default.
 	Profile string `json:"profile,omitempty"`
+	// OnboardingDismissed records that the user closed the first-launch
+	// checklist. A fresh install keeps the checklist visible.
+	OnboardingDismissed bool `json:"onboardingDismissed,omitempty"`
 }
 
 // Permissions configures the bundled bridge guard.
@@ -544,6 +547,11 @@ func merge(def, cfg Settings) Settings {
 			cfg.Keybindings = def.Keybindings
 			cfg.VimMode = def.VimMode
 			cfg.Profile = def.Profile
+		}
+		// Version 9 adds first-launch checklist state. Older files keep the
+		// checklist visible as a new install would.
+		if cfg.Version < 9 {
+			cfg.OnboardingDismissed = false
 		}
 		cfg.Version = Version
 	}

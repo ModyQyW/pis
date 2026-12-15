@@ -195,7 +195,9 @@ export type ExtensionUIRequest = {
 };
 
 export type ExtensionDialog = ExtensionUIRequest & {
-  method: "select" | "confirm" | "input" | "editor";
+  method: "select" | "confirm" | "input" | "editor" | "custom";
+  /** Set when an unsupported extension UI method uses the text fallback. */
+  fallbackMethod?: string;
 };
 
 export type ExtensionUIResponse = {

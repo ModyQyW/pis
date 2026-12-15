@@ -1154,9 +1154,31 @@ function applyExtensionUI(key: string, cur: ChatSession, req: ExtensionUIRequest
     req.method === "select" ||
     req.method === "confirm" ||
     req.method === "input" ||
-    req.method === "editor"
+    req.method === "editor" ||
+    req.method === "custom"
   ) {
     const dialog = req as ExtensionDialog;
+    if (cur.dialogs.some((d) => d.id === dialog.id)) return;
+    useChat.setState((state) => {
+      const latest = state.sessions[key];
+      if (!latest) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [key]: { ...latest, dialogs: [...latest.dialogs, dialog] },
+        },
+      };
+    });
+    return;
+  }
+  // Custom extension components have no RPC renderer. Map any request that
+  // carries text, options, or input into the dock as an explicit fallback.
+  if (req.title || req.message || req.options?.length || req.placeholder || req.prefill) {
+    const dialog: ExtensionDialog = {
+      ...req,
+      method: "custom",
+      fallbackMethod: req.method,
+    };
     if (cur.dialogs.some((d) => d.id === dialog.id)) return;
     useChat.setState((state) => {
       const latest = state.sessions[key];

@@ -6,6 +6,7 @@ import {
   FileUp,
   FolderOpen,
   FolderGit2,
+  FolderPlus,
   GitBranch,
   HelpCircle,
   LogIn,
@@ -19,8 +20,11 @@ import {
   Scissors,
   Server,
   Settings2,
+  Share2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  Users,
 } from "lucide-react";
 import {
   lazy,
@@ -35,10 +39,12 @@ import {
 import { Toaster, toast } from "../lib/toast";
 
 import { BrandMark } from "../components/BrandMark";
+import { CollabDialog } from "../components/CollabDialog";
 import { CommandPalette, type PaletteAction } from "../components/CommandPalette";
 import { CompactDialog, type CompactMode } from "../components/CompactDialog";
 import { Composer } from "../components/Composer";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { DialogDock } from "../components/DialogDock";
 import { EmptyState } from "../components/EmptyState";
 import { ExtensionStatusRail } from "../components/ExtensionStatusRail";
@@ -52,10 +58,13 @@ import { RightPanel } from "../components/RightPanel";
 import { SessionActions } from "../components/SessionActions";
 import { SessionTranscript } from "../components/SessionTranscript";
 import { ScheduleDialog } from "../components/ScheduleDialog";
+import { SecurityDialog } from "../components/SecurityDialog";
 import { SessionTreeDialog } from "../components/SessionTreeDialog";
 import { SettingsDialog } from "../components/SettingsDialog";
 import { TrustDialog } from "../components/TrustDialog";
+import { VibeDialog } from "../components/VibeDialog";
 import { WebPreviewDialog } from "../components/WebPreviewDialog";
+import { WorkspaceRootsDialog } from "../components/WorkspaceRootsDialog";
 import { WorktreeDialog } from "../components/WorktreeDialog";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
@@ -64,7 +73,7 @@ import { setLocale, t } from "../lib/i18n";
 import { actionForEvent, effectiveBindings, formatCombo } from "../lib/keybindings";
 import { speakText } from "../lib/voice";
 import { indexEntries, withLive } from "../lib/transcript";
-import type { Info as TrustInfo, Summary } from "../mygo";
+import type { AuthStatus, Info as TrustInfo, Summary } from "../mygo";
 import { LAST_SESSION_KEY, useChat } from "../store/chat";
 import type { Attachment } from "../lib/pi-types";
 import {
@@ -85,10 +94,18 @@ export function App() {
   const [fatal, setFatal] = useState<string | null>(null);
   const [selected, setSelected] = useState<Workspace | null>(null);
   const [projectSessions, setProjectSessions] = useState<Record<string, Summary[]>>({});
+  const [sessionHasMore, setSessionHasMore] = useState<Record<string, boolean>>({});
+  const [vibeOpen, setVibeOpen] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
+  const [rootsOpen, setRootsOpen] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [authChecking, setAuthChecking] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
   const [theme, setTheme] = useState<Theme>("system");
   const [colorPalette, setColorPalette] = useState<Palette>("amber");
+  const [effectiveSendOnEnter, setEffectiveSendOnEnter] = useState<boolean | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(
     () => typeof window === "undefined" || !window.matchMedia("(max-width: 900px)").matches,
   );
@@ -310,6 +327,34 @@ export function App() {
     if (boot) setPiConfigHash(boot.settings.piConfigHash ?? "");
   }, [boot?.locale, boot?.settings.piConfigHash, boot]);
 
+  useEffect(() => {
+    const path = displayWorkspace?.path;
+    if (!path) {
+      setEffectiveSendOnEnter(null);
+      return;
+    }
+    let alive = true;
+    void api
+      .effectiveSettings(path)
+      .then((resolved) => {
+        if (!alive) return;
+        setTheme(resolved.settings.theme);
+        setColorPalette(paletteOf(resolved.settings.palette));
+        setLocale(resolved.locale || boot?.locale || "en");
+        setEffectiveSendOnEnter(resolved.settings.sendOnEnter);
+      })
+      .catch(() => {
+        if (!alive || !boot) return;
+        setTheme(boot.settings.theme);
+        setColorPalette(paletteOf(boot.settings.palette));
+        setLocale(boot.locale);
+        setEffectiveSendOnEnter(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [displayWorkspace?.path, boot]);
+
   // Review pi's configuration once per app session when it changed since the
   // last confirmation. This reads only; the dialog writes after a user action.
   useEffect(() => {
@@ -473,20 +518,41 @@ export function App() {
     if (selected?.path) paths.add(selected.path);
     if (paths.size === 0) {
       setProjectSessions({});
+      setSessionHasMore({});
       return;
     }
     const request = ++sessionRequest.current;
     const entries = await Promise.all(
       [...paths].map(async (path) => {
         try {
-          return [path, await api.listSessions(path, 80)] as const;
+          const page = await api.listSessionsPage(path, 0, 80);
+          return [path, page] as const;
         } catch {
-          return [path, []] as const;
+          return [path, { items: [] as Summary[], hasMore: false }] as const;
         }
       }),
     );
-    if (request === sessionRequest.current) setProjectSessions(Object.fromEntries(entries));
+    if (request === sessionRequest.current) {
+      setProjectSessions(Object.fromEntries(entries.map(([path, page]) => [path, page.items])));
+      setSessionHasMore(Object.fromEntries(entries.map(([path, page]) => [path, page.hasMore])));
+    }
   }, [boot?.recents, selected?.path]);
+
+  const loadMoreSessions = useCallback(
+    async (path: string) => {
+      const existing = projectSessions[path] ?? [];
+      const page = await api.listSessionsPage(path, existing.length, 50);
+      setProjectSessions((current) => {
+        const known = new Set((current[path] ?? []).map((item) => item.path));
+        return {
+          ...current,
+          [path]: [...(current[path] ?? []), ...page.items.filter((item) => !known.has(item.path))],
+        };
+      });
+      setSessionHasMore((current) => ({ ...current, [path]: page.hasMore }));
+    },
+    [projectSessions],
+  );
 
   const openSessionPaths = useMemo(
     () =>
@@ -570,10 +636,34 @@ export function App() {
     })();
   }, [boot, ensureTrust, refreshProjectSessions]);
 
+  const checkAuth = useCallback(async () => {
+    if (!boot?.pi.compatible) {
+      setAuthStatus(null);
+      return;
+    }
+    setAuthChecking(true);
+    try {
+      setAuthStatus(await api.authReady(selected?.path ?? ""));
+    } catch (err) {
+      setAuthStatus({
+        ready: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setAuthChecking(false);
+    }
+  }, [boot?.pi.compatible, selected?.path]);
+
+  useEffect(() => {
+    if (!boot || boot.settings.onboardingDismissed) return;
+    void checkAuth();
+  }, [boot?.settings.onboardingDismissed, boot?.pi.compatible, selected?.path, checkAuth]);
+
   // A login that succeeds reloads the model list. The callback is stable, so
   // the dialog's IPC listeners stay subscribed while a chat streams.
   const loginDone = useCallback(() => {
     void load();
+    void checkAuth();
     const key = useChat.getState().activeKey;
     if (key) {
       void useChat
@@ -581,7 +671,7 @@ export function App() {
         .refreshModels(key)
         .catch(() => {});
     }
-  }, [load]);
+  }, [checkAuth, load]);
 
   const settleTrust = useCallback((choice: { decided: boolean; trusted: boolean }) => {
     const resolve = trustResolver.current;
@@ -1266,6 +1356,34 @@ export function App() {
         run: () => setModelPickerOpen(true),
       },
       {
+        id: "vibe",
+        label: "Vibe team…",
+        group: "Session",
+        icon: Users,
+        run: () => setVibeOpen(true),
+      },
+      {
+        id: "collab",
+        label: "Live collaboration…",
+        group: "Session",
+        icon: Share2,
+        run: () => setCollabOpen(true),
+      },
+      {
+        id: "security",
+        label: "Security scan…",
+        group: "Workspace",
+        icon: ShieldCheck,
+        run: () => setSecurityOpen(true),
+      },
+      {
+        id: "roots",
+        label: "Workspace roots…",
+        group: "Workspace",
+        icon: FolderPlus,
+        run: () => setRootsOpen(true),
+      },
+      {
         id: "palette-amber",
         label: "Palette: Amber",
         group: "Preferences",
@@ -1486,6 +1604,8 @@ export function App() {
                 setSettingsOpen(true);
               }}
               projectSessions={projectSessions}
+              sessionHasMore={sessionHasMore}
+              onLoadMore={loadMoreSessions}
               openSessions={openSessions}
               activeKey={activeKey}
               onOpenSummary={(summary) => {
@@ -1535,6 +1655,9 @@ export function App() {
                 onHandoff={() => setCompactDialog({ mode: "handoff" })}
                 onShake={() => setCompactDialog({ mode: "shake" })}
                 onSchedule={() => setScheduleOpen(true)}
+                onVibe={() => setVibeOpen(true)}
+                onCollab={() => setCollabOpen(true)}
+                onSecurity={() => setSecurityOpen(true)}
                 onPack={() => void handlePack()}
                 onRedact={() => void handleRedact()}
                 onExport={() => void handleExport()}
@@ -1550,6 +1673,35 @@ export function App() {
         />
         <div className="flex min-h-0 flex-1">
           <section className="flex min-w-0 flex-1 flex-col">
+            {boot.pi.compatible &&
+            !boot.settings.onboardingDismissed &&
+            authStatus &&
+            !authStatus.ready ? (
+              <div className="pt-3">
+                <OnboardingChecklist
+                  workspace={selected?.path}
+                  auth={authStatus}
+                  checking={authChecking}
+                  onOpenProject={() => void handleOpenProject()}
+                  onConnect={() => setLoginOpen(true)}
+                  onDismiss={() => {
+                    setBoot((current) =>
+                      current
+                        ? {
+                            ...current,
+                            settings: { ...current.settings, onboardingDismissed: true },
+                          }
+                        : current,
+                    );
+                    void api
+                      .setPreferences({ onboardingDismissed: true })
+                      .catch((err) =>
+                        toast.error(err instanceof Error ? err.message : String(err)),
+                      );
+                  }}
+                />
+              </div>
+            ) : null}
             {!boot.pi.checking && !boot.pi.compatible ? (
               <div className="flex items-start gap-2 border-b border-warning/25 bg-warning/5 px-4 py-2.5 text-label leading-5 text-warning">
                 <AlertCircle size={13} className="mt-0.5 shrink-0" />
@@ -1724,7 +1876,7 @@ export function App() {
                     .clearGoal(key)
                     .catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
               }}
-              sendOnEnter={boot.settings.sendOnEnter}
+              sendOnEnter={effectiveSendOnEnter ?? boot.settings.sendOnEnter}
               onTogglePlan={() => {
                 const key = useChat.getState().activeKey;
                 if (key)
@@ -1782,6 +1934,30 @@ export function App() {
         workspace={displayWorkspace?.path}
         confirmedHash={piConfigHash}
         onConfirmed={setPiConfigHash}
+        onManageRoots={() => {
+          setSettingsOpen(false);
+          setRootsOpen(true);
+        }}
+      />
+      <VibeDialog open={vibeOpen} onOpenChange={setVibeOpen} workspace={displayWorkspace?.path} />
+      <CollabDialog
+        open={collabOpen}
+        onOpenChange={setCollabOpen}
+        sessionId={active?.appId}
+        sessionTitle={active?.name}
+        workspace={active?.cwd ?? displayWorkspace?.path}
+      />
+      <SecurityDialog
+        open={securityOpen}
+        onOpenChange={setSecurityOpen}
+        workspace={displayWorkspace?.path}
+      />
+      <WorkspaceRootsDialog
+        open={rootsOpen}
+        onOpenChange={setRootsOpen}
+        workspace={displayWorkspace?.path}
+        sessionId={active?.appId}
+        onChanged={() => void load()}
       />
       <PiConfigDialog
         open={piConfigOpen}

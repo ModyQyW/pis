@@ -31,6 +31,21 @@ jobs:
           go vet $packages
           go test $packages
 
+  runtime:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run runtime self-check
+        run: go run . --self-check
+
   cross-build:
     runs-on: ubuntu-latest
     strategy:
@@ -69,6 +84,8 @@ jobs:
       - run: bun run check:web
       - run: bun run test:bridge
       - run: bun run test
+      - run: bun run check:i18n
+      - run: bun run check:docs
       - run: bun run build:web
       - run: bun run docs:build
 

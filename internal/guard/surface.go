@@ -1,6 +1,9 @@
 package guard
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // Surface kinds name the environment a package controls.
 const (
@@ -74,8 +77,25 @@ func surfaceSlug(source string) string {
 func Surfaces(agentDir, workspace string, trusted bool) (computer, browser []SurfacePackage) {
 	computer, browser = []SurfacePackage{}, []SurfacePackage{}
 	found := map[string]string{}
-	add := func(source string) {
+	declared := map[string]SurfacePackage{}
+	add := func(source string, tools []string) {
 		mode := surfaceSlug(source)
+		kind := ""
+		for _, tool := range tools {
+			low := strings.ToLower(tool)
+			if strings.HasPrefix(low, "computer_") {
+				kind = SurfaceComputer
+			} else if strings.HasPrefix(low, "browser_") {
+				kind = SurfaceBrowser
+			}
+		}
+		if mode == "" && kind != "" {
+			key := "declared:" + source
+			if _, ok := declared[key]; !ok {
+				declared[key] = SurfacePackage{Mode: key, Name: source, Kind: kind, Source: source}
+			}
+			return
+		}
 		if mode == "" {
 			return
 		}
@@ -84,15 +104,15 @@ func Surfaces(agentDir, workspace string, trusted bool) (computer, browser []Sur
 		}
 		found[mode] = source
 	}
-	for _, source := range configuredSources(agentDir, workspace, trusted) {
-		add(source)
+	for _, info := range activePackageInfos(agentDir, workspace, trusted) {
+		add(info.Source, info.Tools)
 	}
 	rels := make([]string, 0, len(surfaceSpecs))
 	for _, spec := range surfaceSpecs {
 		rels = append(rels, spec.dir)
 	}
 	for _, source := range installedSources(agentDir, workspace, trusted, rels) {
-		add(source)
+		add(source, nil)
 	}
 	for _, spec := range surfaceSpecs {
 		source, ok := found[spec.mode]
@@ -101,6 +121,19 @@ func Surfaces(agentDir, workspace string, trusted bool) (computer, browser []Sur
 		}
 		pkg := SurfacePackage{Mode: spec.mode, Name: spec.name, Kind: spec.kind, Source: source}
 		if spec.kind == SurfaceComputer {
+			computer = append(computer, pkg)
+		} else {
+			browser = append(browser, pkg)
+		}
+	}
+	keys := make([]string, 0, len(declared))
+	for key := range declared {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		pkg := declared[key]
+		if pkg.Kind == SurfaceComputer {
 			computer = append(computer, pkg)
 		} else {
 			browser = append(browser, pkg)

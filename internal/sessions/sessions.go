@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -171,57 +170,54 @@ func EncodeWorkspace(cwd string) string {
 
 // List returns recent main sessions for cwd, newest first.
 func List(cwd string, limit int, allowProject bool) ([]Summary, error) {
+	page, err := ListPage(cwd, 0, limit, allowProject)
+	return page.Items, err
+}
+
+// ListPage returns one page of recent sessions, newest first, and reports
+// whether another page exists.
+func ListPage(cwd string, offset, limit int, allowProject bool) (Page, error) {
+	return ListPageIndexed(nil, cwd, offset, limit, allowProject)
+}
+
+// ListPageIndexed is ListPage with an optional persistent index.
+func ListPageIndexed(idx *Index, cwd string, offset, limit int, allowProject bool) (Page, error) {
 	abs, err := filepath.Abs(cwd)
 	if err != nil {
-		return nil, err
+		return Page{}, err
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	type candidate struct {
-		path string
-		info os.FileInfo
-	}
-	seen := map[string]bool{}
-	var candidates []candidate
-	for _, dir := range SessionDirs(abs, allowProject) {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
+	candidates := sessionCandidates(abs, allowProject)
+	items := make([]Summary, 0, min(limit, len(candidates)))
+	skipped := 0
+	hasMore := false
+	for _, candidate := range candidates {
+		var sum Summary
+		var serr error
+		if idx != nil {
+			sum, serr = idx.summaryCached(candidate.path, abs, candidate.info)
+		} else {
+			sum, serr = scanFileCached(candidate.path, abs, candidate.info)
+		}
+		if serr != nil || sum.ID == "" {
 			continue
 		}
-		for _, ent := range entries {
-			if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".jsonl") {
-				continue
-			}
-			path := filepath.Join(dir, ent.Name())
-			if seen[path] {
-				continue
-			}
-			seen[path] = true
-			info, err := ent.Info()
-			if err != nil {
-				continue
-			}
-			candidates = append(candidates, candidate{path: path, info: info})
+		if skipped < offset {
+			skipped++
+			continue
 		}
-	}
-	// Scan the newest files first and stop once the limit is filled. The
-	// previous version scanned every session before applying the limit.
-	sort.SliceStable(candidates, func(i, j int) bool {
-		return candidates[i].info.ModTime().After(candidates[j].info.ModTime())
-	})
-	all := make([]Summary, 0, min(limit, len(candidates)))
-	for _, candidate := range candidates {
-		if len(all) >= limit {
+		if len(items) >= limit {
+			hasMore = true
 			break
 		}
-		sum, err := scanFileCached(candidate.path, abs, candidate.info)
-		if err != nil || sum.ID == "" {
-			continue
-		}
-		all = append(all, sum)
+		items = append(items, sum)
 	}
-	return all, nil
+	return Page{Items: items, HasMore: hasMore}, nil
 }
 
 var errLineTooLong = errors.New("session line exceeds the read budget")
@@ -412,6 +408,18 @@ type SearchHit struct {
 // Search scans recent sessions in cwd for a case-insensitive query. It reads
 // the active branch, so an abandoned fork does not produce a false hit.
 func Search(cwd, query string, limit int, allowProject bool) ([]SearchHit, error) {
+	return SearchIndexed(OpenIndex(""), cwd, query, limit, allowProject)
+}
+
+// SearchIndexed searches with an optional persistent index. The index caches
+// extracted text for each session until its size or modification time changes.
+func SearchIndexed(idx *Index, cwd, query string, limit int, allowProject bool) ([]SearchHit, error) {
+	return searchIndexed(idx, cwd, query, limit, allowProject, maxSearchTotalBytes)
+}
+
+// searchIndexed enforces a read budget for uncached sessions. The index
+// persists extracted text so a warm search reads no session files.
+func searchIndexed(idx *Index, cwd, query string, limit int, allowProject bool, totalBudget int64) ([]SearchHit, error) {
 	q := strings.TrimSpace(query)
 	if len([]rune(q)) < 2 {
 		return []SearchHit{}, nil
@@ -419,13 +427,20 @@ func Search(cwd, query string, limit int, allowProject bool) ([]SearchHit, error
 	if limit <= 0 || limit > 50 {
 		limit = 12
 	}
-	summaries, err := List(cwd, 150, allowProject)
+	if idx == nil {
+		idx = OpenIndex("")
+	}
+	abs, err := filepath.Abs(cwd)
+	if err != nil {
+		return nil, err
+	}
+	page, err := ListPageIndexed(idx, abs, 0, 150, allowProject)
 	if err != nil {
 		return nil, err
 	}
 	hits := make([]SearchHit, 0, limit)
-	spent := int64(0)
-	for _, sum := range summaries {
+	var spent int64
+	for _, sum := range page.Items {
 		if snippet, ok := searchText(sum.Title, q); ok {
 			hits = append(hits, SearchHit{Summary: sum, Snippet: snippet})
 			if len(hits) >= limit {
@@ -433,35 +448,32 @@ func Search(cwd, query string, limit int, allowProject bool) ([]SearchHit, error
 			}
 			continue
 		}
-		cost := int64(maxSearchBytes)
-		if info, err := os.Stat(sum.Path); err == nil && info.Size() < cost {
-			cost = info.Size()
-		}
-		if spent+cost > maxSearchTotalBytes {
-			break
-		}
-		spent += cost
-		chain, err := readTailChain(sum.Path, maxSearchBytes)
+		info, err := os.Stat(sum.Path)
 		if err != nil {
 			continue
 		}
-		for _, re := range chain {
-			entry, ok := displayEntry(re)
-			if !ok || (entry.Role != "user" && entry.Role != "assistant") {
-				continue
+		if !idx.hasMessages(sum.Path, abs, info) {
+			cost := info.Size()
+			if cost > maxSearchBytes {
+				cost = maxSearchBytes
 			}
-			text := textFromMessage(entry.Message)
-			snippet, ok := searchText(text, q)
-			if !ok {
-				continue
+			if cost < 0 {
+				cost = 0
 			}
-			hits = append(hits, SearchHit{Summary: sum, Snippet: snippet, Role: entry.Role})
-			break
+			if spent+cost > totalBudget {
+				break
+			}
+			spent += cost
+		}
+		messages, _ := idx.messagesCached(sum.Path, abs, info)
+		if snippet, role, ok := searchTextMessages(messages, q); ok {
+			hits = append(hits, SearchHit{Summary: sum, Snippet: snippet, Role: role})
 		}
 		if len(hits) >= limit {
 			break
 		}
 	}
+	_ = idx.Save()
 	return hits, nil
 }
 

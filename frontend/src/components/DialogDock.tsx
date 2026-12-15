@@ -69,7 +69,9 @@ export function DialogDock({
                     ? t("Choose an answer")
                     : dialog.method === "editor"
                       ? t("Edit text")
-                      : t("Input needed")}
+                      : dialog.method === "custom"
+                        ? t("Extension request")
+                        : t("Input needed")}
               </span>
               {pending > 1 ? (
                 <span className="rounded-full border border-brand/25 px-1.5 py-0.5 text-micro text-brand-ink">
@@ -85,6 +87,12 @@ export function DialogDock({
             {dialog.message ? (
               <div className="mt-1 whitespace-pre-wrap text-label leading-5 text-subtle">
                 {dialog.message}
+              </div>
+            ) : null}
+            {dialog.method === "custom" ? (
+              <div className="mt-1 text-micro leading-4 text-faint">
+                {t("This extension uses a custom UI. It is shown here as a text fallback.")}
+                {dialog.fallbackMethod ? ` (${dialog.fallbackMethod})` : ""}
               </div>
             ) : null}
           </div>
@@ -119,7 +127,11 @@ export function DialogDock({
                 {t("Allow")}
               </button>
             </div>
-          ) : dialog.method === "select" ? (
+          ) : dialog.method === "select" ||
+            (dialog.method === "custom" &&
+              options.length > 0 &&
+              dialog.options?.some((option) => option.trim() !== "") &&
+              !dialog.placeholder) ? (
             <div>
               <div className="max-h-[260px] space-y-1 overflow-y-auto scroll-thin">
                 {options.map((option, i) => (

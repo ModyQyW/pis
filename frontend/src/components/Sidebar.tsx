@@ -45,6 +45,8 @@ export function Sidebar({
   onRemoveProject,
   onSettings,
   projectSessions,
+  sessionHasMore,
+  onLoadMore,
   openSessions,
   activeKey,
   onOpenSummary,
@@ -60,6 +62,8 @@ export function Sidebar({
   onRemoveProject: (workspace: Workspace) => void;
   onSettings: () => void;
   projectSessions: Record<string, Summary[]>;
+  sessionHasMore: Record<string, boolean>;
+  onLoadMore: (projectPath: string) => Promise<void>;
   openSessions: ChatSession[];
   activeKey: string | null;
   onOpenSummary: (summary: Summary) => void;
@@ -71,6 +75,7 @@ export function Sidebar({
   const [selectedChats, setSelectedChats] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const term = query.trim().toLowerCase();
 
   const projects = useMemo(() => {
@@ -203,6 +208,21 @@ export function Sidebar({
     });
   };
   const pi = boot.pi;
+  const loadMore = (path: string) => {
+    if (loadingMore) return;
+    setLoadingMore(path);
+    void onLoadMore(path)
+      .catch(() => {})
+      .finally(() => setLoadingMore((current) => (current === path ? null : current)));
+  };
+  const onListScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const el = event.currentTarget;
+    if (el.scrollTop + el.clientHeight < el.scrollHeight - 80) return;
+    const candidates = [selected?.path, ...expanded].filter((path): path is string =>
+      Boolean(path && sessionHasMore[path]),
+    );
+    if (candidates[0]) loadMore(candidates[0]);
+  };
 
   return (
     <aside className="drag flex w-[var(--sidebar-width)] shrink-0 flex-col border-r border-border bg-surface/60">
@@ -216,7 +236,10 @@ export function Sidebar({
         </div>
       </div>
 
-      <div className="no-drag mt-3 min-h-0 flex-1 overflow-y-auto scroll-thin px-2 pb-3">
+      <div
+        className="no-drag mt-3 min-h-0 flex-1 overflow-y-auto scroll-thin px-2 pb-3"
+        onScroll={onListScroll}
+      >
         <div className="relative mb-2 h-8">
           <Search
             size={13}
@@ -428,6 +451,20 @@ export function Sidebar({
                         </p>
                       ) : (
                         <ul className="space-y-0.5 py-0.5">
+                          {sessionHasMore[project.path] ? (
+                            <li>
+                              <button
+                                type="button"
+                                disabled={loadingMore === project.path}
+                                onClick={() => loadMore(project.path)}
+                                className="w-full rounded-md px-2 py-1.5 text-left text-micro text-faint hover:bg-surface-2 hover:text-subtle disabled:opacity-60"
+                              >
+                                {loadingMore === project.path
+                                  ? t("Loading more…")
+                                  : t("Show older chats")}
+                              </button>
+                            </li>
+                          ) : null}
                           {chats.map((chat) => (
                             <ChatRow
                               key={chat.key}

@@ -317,6 +317,8 @@ publish_release() {
 
   if [ "$resume" -eq 0 ]; then
     check_changelog_translation
+    echo "release: checking pinned pi version"
+    scripts/check-pi-version.sh --strict
     echo "release: installing dependencies"
     bun install --frozen-lockfile
     echo "release: running the full check"

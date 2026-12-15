@@ -91,6 +91,51 @@ jobs:
             echo "::error::Set the repository secret MYGO_UPDATER_PRIVATE_KEY."
             exit 1
           fi
+      - name: Configure macOS signing and notarization
+        if: matrix.name == 'macOS'
+        shell: bash
+        env:
+          MACOS_SIGNING_CERTIFICATE: ${{ secrets.MACOS_SIGNING_CERTIFICATE }}
+          MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+          MACOS_NOTARY_PROFILE: ${{ secrets.MACOS_NOTARY_PROFILE }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+          MACOS_NOTARY_APPLE_ID_PASSWORD: ${{ secrets.MACOS_NOTARY_APPLE_ID_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_SIGNING_CERTIFICATE" ]; then
+            echo "release: MACOS_SIGNING_CERTIFICATE is unset; building an ad-hoc signed app" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$MACOS_SIGNING_CERTIFICATE_PASSWORD" ] || [ -z "$MACOS_SIGNING_IDENTITY" ]; then
+            echo "::error::Set MACOS_SIGNING_CERTIFICATE_PASSWORD and MACOS_SIGNING_IDENTITY with MACOS_SIGNING_CERTIFICATE."
+            exit 1
+          fi
+          keychain_password=$(openssl rand -hex 16)
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          certificate="$RUNNER_TEMP/signing-certificate.data"
+          echo "$MACOS_SIGNING_CERTIFICATE" | base64 --decode > "$certificate"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$certificate" -P "$MACOS_SIGNING_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$certificate"
+          echo "MACOS_SIGNING_IDENTITY=$MACOS_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+          if [ -n "$MACOS_NOTARY_PROFILE" ]; then
+            if [ -z "$MACOS_NOTARY_APPLE_ID" ] || [ -z "$MACOS_NOTARY_TEAM_ID" ] || [ -z "$MACOS_NOTARY_APPLE_ID_PASSWORD" ]; then
+              echo "::error::Set MACOS_NOTARY_APPLE_ID, MACOS_NOTARY_TEAM_ID, and MACOS_NOTARY_APPLE_ID_PASSWORD with MACOS_NOTARY_PROFILE."
+              exit 1
+            fi
+            xcrun notarytool store-credentials "$MACOS_NOTARY_PROFILE" \
+              --apple-id "$MACOS_NOTARY_APPLE_ID" \
+              --team-id "$MACOS_NOTARY_TEAM_ID" \
+              --password "$MACOS_NOTARY_APPLE_ID_PASSWORD"
+            echo "MACOS_NOTARY_PROFILE=$MACOS_NOTARY_PROFILE" >> "$GITHUB_ENV"
+          else
+            echo "release: MACOS_NOTARY_PROFILE is unset; the app will be signed but not notarized" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Build and upload ${{ matrix.name }} artifacts
         shell: bash
         env:
@@ -99,6 +144,14 @@ jobs:
           PIS_UPDATE_PUBLIC_KEY: ${{ vars.PIS_UPDATE_PUBLIC_KEY }}
           PIS_UPDATE_GITHUB: ${{ vars.PIS_UPDATE_GITHUB || github.repository }}
         run: ./scripts/release.sh -platform "${{ matrix.platform }}" -upload
+      - name: Remove temporary macOS signing keychain
+        if: always() && matrix.name == 'macOS'
+        shell: bash
+        run: |
+          keychain="$RUNNER_TEMP/build.keychain-db"
+          if [ -e "$keychain" ]; then
+            security delete-keychain "$keychain" || true
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: pis-${{ matrix.name }}

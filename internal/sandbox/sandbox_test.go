@@ -60,6 +60,43 @@ func TestWrapDeniesWritesOutsideTheProject(t *testing.T) {
 	}
 }
 
+func TestWrapBwrapAllowsOnlyListedWrites(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "project")
+	denied := filepath.Join(root, "bin")
+	for _, dir := range []string{project, denied} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := Writes{Project: project, AgentDir: denied}
+	exe, args := wrapBwrap("/usr/bin/bwrap", "/bin/sh", []string{"-c", "true"}, w)
+	if exe != "/usr/bin/bwrap" {
+		t.Fatalf("exe = %q", exe)
+	}
+	joined := strings.Join(args, " ")
+	if !strings.Contains(joined, "--ro-bind / /") {
+		t.Fatalf("args missing read-only root: %v", args)
+	}
+	realProject, _ := filepath.EvalSymlinks(project)
+	if !strings.Contains(joined, "--bind "+realProject+" "+realProject) {
+		t.Fatalf("args missing project bind: %v", args)
+	}
+	agentBin := filepath.Join(denied, "bin")
+	if err := os.MkdirAll(agentBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realAgentBin, _ := filepath.EvalSymlinks(agentBin)
+	_, args = wrapBwrap("/usr/bin/bwrap", "/bin/sh", nil, w)
+	joined = strings.Join(args, " ")
+	if !strings.Contains(joined, "--ro-bind "+realAgentBin+" "+realAgentBin) {
+		t.Fatalf("args missing denied bind: %v", args)
+	}
+	if args[len(args)-1] != "/bin/sh" || args[len(args)-2] != "--" {
+		t.Fatalf("command missing at end: %v", args)
+	}
+}
+
 // A quote in a project path would end the policy string early and turn the
 // rest of the path into rules.
 func TestWrapRejectsQuotesInAPath(t *testing.T) {

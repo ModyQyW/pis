@@ -4,6 +4,7 @@ import {
   Agent,
   Agents,
   Auth,
+  Collab,
   Forge,
   Memory,
   PiConfig,
@@ -11,7 +12,9 @@ import {
   Files,
   Git,
   MCP,
+  Security,
   Sessions,
+  Vibe,
   events,
   type AddRequest,
   type AvailableModel,
@@ -54,6 +57,15 @@ import {
   type Worktree,
   type CatalogItem,
   type Schedule,
+  type AuthStatus,
+  type Page,
+  type Recording,
+  type ReplayEntry,
+  type ResolvedSettings,
+  type RepoConfig,
+  type ScanResult,
+  type Share,
+  type VibeRun,
 } from "../mygo";
 
 /** True when the page is running inside the mygo shell. */
@@ -171,6 +183,34 @@ export const api = {
     if (!insideShell) return null;
     return Desktop.diagnostics();
   },
+  async collectDiagnostics(): Promise<string> {
+    if (!insideShell) return "/tmp/pis-diagnostics.zip";
+    return Desktop.collectDiagnostics();
+  },
+  async effectiveSettings(workspace: string): Promise<ResolvedSettings> {
+    if (!insideShell && MOCK) return (await loadMock()).mockEffectiveSettings(workspace);
+    return Desktop.effectiveSettings(workspace);
+  },
+  async setRepoConfig(workspace: string, cfg: RepoConfig): Promise<ResolvedSettings> {
+    if (!insideShell && MOCK) return (await loadMock()).mockSetRepoConfig(workspace, cfg);
+    return Desktop.setRepoConfig(workspace, cfg);
+  },
+  async chooseWorkspaceRoot(): Promise<string> {
+    if (!insideShell) return "";
+    return Desktop.chooseWorkspaceRoot();
+  },
+  async setWorkspaceRoots(workspace: string, roots: string[], sessionID = ""): Promise<string[]> {
+    if (!insideShell && MOCK) return roots;
+    return Desktop.setWorkspaceRoots(workspace, roots, sessionID);
+  },
+  async removeWorkspaceRoot(workspace: string, root: string, sessionID = ""): Promise<string[]> {
+    if (!insideShell && MOCK) return [];
+    return Desktop.removeWorkspaceRoot(workspace, root, sessionID);
+  },
+  async disableGuardPackage(workspace: string, source: string): Promise<void> {
+    if (!insideShell) return;
+    await Desktop.disableGuardPackage(workspace, source);
+  },
   async openExternal(url: string): Promise<void> {
     if (!insideShell) return;
     await Desktop.openExternal(url);
@@ -194,6 +234,10 @@ export const api = {
   async listSessions(workspace: string, limit = 50): Promise<Summary[]> {
     if (!insideShell && MOCK) return [(await loadMock()).mockSummary()];
     return Sessions.list(workspace, limit);
+  },
+  async listSessionsPage(workspace: string, offset = 0, limit = 50): Promise<Page> {
+    if (!insideShell && MOCK) return { items: [(await loadMock()).mockSummary()], hasMore: false };
+    return Sessions.listPage(workspace, offset, limit);
   },
   async searchSessions(workspace: string, query: string, limit = 12): Promise<SearchHit[]> {
     if (!insideShell && MOCK) {
@@ -407,6 +451,14 @@ export const api = {
   async piConfigModels(): Promise<AvailableModel[]> {
     if (!insideShell && MOCK) return (await loadMock()).mockPiModels();
     return PiConfig.models();
+  },
+  async authReady(workspace: string): Promise<AuthStatus> {
+    if (!insideShell) {
+      return mockAuthReady
+        ? { ready: true, status: "ready", provider: "mock" }
+        : { ready: false, status: "not_ready", error: "no provider is signed in" };
+    }
+    return PiConfig.authReady(workspace);
   },
   async piConfigSetDefaults(provider: string, model: string, thinking: string): Promise<void> {
     if (!insideShell) return;
@@ -812,6 +864,7 @@ export const api = {
       for (const listener of mockAuthOutput)
         listener({ id, data: data === "\r" ? "\r\nDone.\r\n" : data });
       if (data === "\r") {
+        mockAuthReady = true;
         for (const listener of mockAuthExit) listener({ id, code: 0 });
       }
       return;
@@ -841,6 +894,199 @@ export const api = {
       return () => mockAuthExit.delete(listener);
     }
     return events.authExit.on(listener);
+  },
+  async vibeRuns(): Promise<VibeRun[]> {
+    if (!insideShell) return mockVibeRuns;
+    return Vibe.runs();
+  },
+  async vibeStart(workspace: string, prompt: string, workers: number): Promise<VibeRun> {
+    if (!insideShell) {
+      const run: VibeRun = {
+        id: `vibe-mock-${Date.now()}`,
+        workspace,
+        prompt,
+        status: "settled",
+        startedAt: new Date().toISOString(),
+        review: "Workers agree on the change; worker 2 found one missing test.",
+        workers: Array.from({ length: workers }, (_, index) => ({
+          id: `worker-${index + 1}`,
+          index,
+          sessionId: `mock-vibe-${index + 1}`,
+          status: "settled",
+          output: `Worker ${index + 1} completed the task.`,
+        })),
+      };
+      mockVibeRuns = [run, ...mockVibeRuns];
+      return run;
+    }
+    return Vibe.start(workspace, prompt, workers);
+  },
+  async vibeFollowUp(runID: string, workerID: string, message: string): Promise<VibeRun> {
+    if (!insideShell) {
+      const run = mockVibeRuns.find((item) => item.id === runID);
+      if (run) {
+        run.workers = run.workers.map((worker) =>
+          worker.id === workerID ? { ...worker, output: `Follow-up: ${message}` } : worker,
+        );
+      }
+      return run ?? mockVibeRuns[0]!;
+    }
+    return Vibe.followUp(runID, workerID, message);
+  },
+  async vibeStop(runID: string): Promise<void> {
+    if (!insideShell) {
+      mockVibeRuns = mockVibeRuns.map((run) =>
+        run.id === runID ? { ...run, status: "stopped" } : run,
+      );
+      return;
+    }
+    await Vibe.stop(runID);
+  },
+  async collabRecordings(): Promise<Recording[]> {
+    if (!insideShell) return mockRecordings;
+    return Collab.recordings();
+  },
+  async collabStartRecording(
+    sessionId: string,
+    title: string,
+    workspace: string,
+  ): Promise<Recording> {
+    if (!insideShell) {
+      const rec: Recording = {
+        id: `rec-${Date.now()}`,
+        sessionId,
+        title,
+        workspace,
+        startedAt: new Date().toISOString(),
+        events: 0,
+      };
+      mockRecordings = [rec, ...mockRecordings];
+      return rec;
+    }
+    return Collab.startRecording(sessionId, title, workspace);
+  },
+  async collabStopRecording(sessionId: string): Promise<Recording> {
+    if (!insideShell) {
+      const index = mockRecordings.findIndex((rec) => rec.sessionId === sessionId && !rec.endedAt);
+      if (index >= 0) {
+        mockRecordings[index] = {
+          ...mockRecordings[index]!,
+          endedAt: new Date().toISOString(),
+        };
+        return mockRecordings[index]!;
+      }
+      return mockRecordings[0]!;
+    }
+    return Collab.stopRecording(sessionId);
+  },
+  async collabReplay(id: string): Promise<ReplayEntry[]> {
+    if (!insideShell) {
+      return [
+        { at: new Date().toISOString(), kind: "message", role: "user", text: "Mock prompt" },
+        {
+          at: new Date().toISOString(),
+          kind: "message",
+          role: "assistant",
+          text: "Mock response.",
+        },
+      ];
+    }
+    return Collab.replay(id);
+  },
+  async collabShares(): Promise<Share[]> {
+    if (!insideShell) return mockShares;
+    return Collab.shares();
+  },
+  async collabStartShare(
+    sessionId: string,
+    title: string,
+    workspace: string,
+    network: boolean,
+  ): Promise<Share> {
+    if (!insideShell) {
+      const share: Share = {
+        sessionId,
+        title,
+        network,
+        url: `http://127.0.0.1:43123/s/mock-token`,
+        startedAt: new Date().toISOString(),
+      };
+      mockShares = [share, ...mockShares.filter((item) => item.sessionId !== sessionId)];
+      return share;
+    }
+    return Collab.startShare(sessionId, title, workspace, network);
+  },
+  async collabStopShare(sessionId: string): Promise<void> {
+    if (!insideShell) {
+      mockShares = mockShares.filter((item) => item.sessionId !== sessionId);
+      return;
+    }
+    await Collab.stopShare(sessionId);
+  },
+  async securityFindings(workspace: string): Promise<ScanResult> {
+    if (!insideShell) {
+      return {
+        workspace,
+        scope: "",
+        scannedAt: "",
+        files: 0,
+        open: 0,
+        dismissed: 0,
+        findings: [],
+      };
+    }
+    return Security.findings(workspace);
+  },
+  async securityScan(workspace: string, scope: string): Promise<ScanResult> {
+    if (!insideShell) {
+      return {
+        workspace,
+        scope,
+        scannedAt: new Date().toISOString(),
+        files: 12,
+        open: 2,
+        dismissed: 0,
+        findings: [
+          {
+            id: "mock-high",
+            rule: "github-token",
+            severity: "high",
+            title: "GitHub token",
+            message: "A GitHub token appears in the file.",
+            file: "src/config.ts",
+            line: 4,
+            excerpt: 'token: "[REDACTED]"',
+            status: "open",
+            firstSeen: new Date().toISOString(),
+            lastSeen: new Date().toISOString(),
+          },
+          {
+            id: "mock-medium",
+            rule: "raw-html",
+            severity: "medium",
+            title: "Unsanitized HTML sink",
+            message: "Rendering raw HTML can introduce cross-site scripting.",
+            file: "src/view.tsx",
+            line: 18,
+            excerpt: "dangerouslySetInnerHTML={{ __html: value }}",
+            status: "open",
+            firstSeen: new Date().toISOString(),
+            lastSeen: new Date().toISOString(),
+          },
+        ],
+      };
+    }
+    return Security.scan(workspace, scope);
+  },
+  async securityDismiss(workspace: string, id: string): Promise<ScanResult> {
+    if (!insideShell) {
+      return api.securityFindings(workspace);
+    }
+    return Security.dismiss(workspace, id);
+  },
+  async securityExport(workspace: string, format: string): Promise<string> {
+    if (!insideShell) return `/tmp/security.${format}`;
+    return Security.export(workspace, format);
   },
   onAgentEvent(listener: (ev: Event) => void): () => void {
     if (!insideShell) {
@@ -926,6 +1172,11 @@ function mockAgentDefinitions() {
     },
   ];
 }
+
+let mockAuthReady = false;
+let mockVibeRuns: VibeRun[] = [];
+let mockRecordings: Recording[] = [];
+let mockShares: Share[] = [];
 
 const mockListeners = new Set<(ev: Event) => void>();
 const mockAuthOutput = new Set<(o: Output) => void>();

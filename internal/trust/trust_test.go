@@ -29,6 +29,23 @@ func TestInspectResourcesAndAppDecision(t *testing.T) {
 	}
 }
 
+func TestInspectRequiresTrustForRepoConfig(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, ".pis"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".pis", "settings.json"), []byte(`{"sandbox":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info := Inspect(dir, t.TempDir(), nil, nil)
+	if !info.RequiresTrust || info.Decision != "undecided" {
+		t.Fatalf("repo config must require trust: %+v", info)
+	}
+	if len(info.Resources) != 1 || info.Resources[0] != ".pis/settings.json" {
+		t.Fatalf("resources = %v", info.Resources)
+	}
+}
+
 func TestInspectRepromptsWhenResourcesChange(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, ".pi"), 0o755); err != nil {

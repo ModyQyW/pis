@@ -6,6 +6,7 @@ package sandbox
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -30,18 +31,35 @@ const sandboxExec = "/usr/bin/sandbox-exec"
 // Writes are the places a sandboxed pi may write.
 type Writes struct {
 	Project     string
+	ExtraRoots  []string
 	AgentDir    string
 	SessionDirs []string
 	PlanFile    string
 }
 
-// Supported reports whether this platform has a sandbox to use.
+// Supported reports whether this platform has a sandbox to use. macOS uses
+// the system seatbelt launcher. Linux needs bubblewrap on PATH.
 func Supported() bool {
-	if runtime.GOOS != "darwin" {
-		return false
+	_, ok := launcher()
+	return ok
+}
+
+func launcher() (string, bool) {
+	switch runtime.GOOS {
+	case "darwin":
+		if _, err := os.Stat(sandboxExec); err == nil {
+			return sandboxExec, true
+		}
+	case "linux":
+		path, err := exec.LookPath("bwrap")
+		if err == nil {
+			if abs, err := filepath.Abs(path); err == nil {
+				return abs, true
+			}
+			return path, true
+		}
 	}
-	_, err := os.Stat(sandboxExec)
-	return err == nil
+	return "", false
 }
 
 // Sweep removes profiles a previous run left behind. A quit or a crash skips
@@ -61,8 +79,13 @@ func Sweep() {
 // caller can report the problem.
 func Wrap(exe string, args []string, w Writes) (string, []string, func(), error) {
 	noop := func() {}
-	if !Supported() {
-		return "", nil, noop, fmt.Errorf("the PiS sandbox needs macOS with sandbox-exec")
+	launcherPath, ok := launcher()
+	if !ok {
+		return "", nil, noop, fmt.Errorf("the PiS sandbox needs macOS with sandbox-exec or Linux with bubblewrap (bwrap)")
+	}
+	if runtime.GOOS == "linux" {
+		bexe, bargs := wrapBwrap(launcherPath, exe, args, w)
+		return bexe, bargs, noop, nil
 	}
 	for _, p := range append(writablePaths(w), deniedPaths(w)...) {
 		// The policy is an s-expression: a quote or backslash in a path
@@ -81,12 +104,56 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 		cleanup()
 		return "", nil, noop, err
 	}
-	return sandboxExec, append([]string{"-f", path, exe}, args...), cleanup, nil
+	return launcherPath, append([]string{"-f", path, exe}, args...), cleanup, nil
+}
+
+// wrapBwrap builds a bubblewrap command with a read-only root. Writable
+// directories from the policy are bind-mounted read-write, then launcher
+// folders are mounted read-only again so a sandboxed command cannot replace
+// programs that run outside the sandbox. Network and reads stay open.
+func wrapBwrap(launcherPath, exe string, args []string, w Writes) (string, []string) {
+	var out []string
+	out = append(out,
+		"--die-with-parent",
+		"--ro-bind", "/", "/",
+	)
+	if _, err := os.Stat("/proc"); err == nil {
+		out = append(out, "--proc", "/proc")
+	}
+	out = append(out, "--dev", "/dev")
+	seen := map[string]bool{"/": true, "/dev": true}
+	for _, p := range writablePaths(w) {
+		if p == "" {
+			continue
+		}
+		real := canonicalPath(p)
+		if seen[real] {
+			continue
+		}
+		if _, err := os.Stat(real); err != nil {
+			continue
+		}
+		seen[real] = true
+		out = append(out, "--bind", real, real)
+	}
+	for _, p := range deniedPaths(w) {
+		real := canonicalPath(p)
+		if real == "" {
+			continue
+		}
+		if _, err := os.Stat(real); err != nil {
+			continue
+		}
+		out = append(out, "--ro-bind", real, real)
+	}
+	out = append(out, "--", exe)
+	return launcherPath, append(out, args...)
 }
 
 // writablePaths lists every directory the policy allows a write in.
 func writablePaths(w Writes) []string {
 	paths := []string{w.Project, w.AgentDir, os.TempDir(), "/dev"}
+	paths = append(paths, w.ExtraRoots...)
 	if w.PlanFile != "" {
 		paths = append(paths, filepath.Dir(w.PlanFile))
 	}
