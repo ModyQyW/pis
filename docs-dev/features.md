@@ -266,7 +266,7 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 - `pis_notebook`: list, read, edit, and insert Jupyter notebook cells. Read and edit require an explicit non-negative integer `index`.
 - `pis_ast_edit`: search or replace code by AST shape with `ast-grep`. Preview is the default; `apply: true` writes. A file with overlapping matches is skipped.
 - `pis_archive`: list zip and tar entries and read one text member. Reads stop at 64 KiB and reject members that start with `-` or contain `..`.
-- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -noinit -readonly`; `readfile()` and `writefile()` are unavailable.
+- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -readonly`; `readfile()` and `writefile()` are unavailable.
 
 `internal/files/formats.go` extends `Preview` beyond text:
 
@@ -274,7 +274,7 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 - Office files read text from docx, xlsx, and pptx.
 - PDF preview uses `pdftotext` when available; a PDF without a text layer reports that it may be scanned.
 - Archives list entries; `archive.zip!member` reads one member as text.
-- Notebook and PDF previews stop at the preview size limit. SQLite opens with `-safe -noinit -readonly` and lists tables with sample rows.
+- Notebook and PDF previews stop at the preview size limit. SQLite opens with `-safe -readonly` and lists tables with sample rows.
 - `FetchURL` reads an HTTP(S) page, follows only public addresses after DNS resolution, strips markup, and returns text and title.
 
 Tests: `internal/bridge/tools_extra.test.ts`, `internal/files/formats_test.go`.

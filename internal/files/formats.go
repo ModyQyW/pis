@@ -602,7 +602,7 @@ func previewSQLite(path, full string, size int64) (FileView, error) {
 	run := func(sql string) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, "-safe", "-noinit", "-readonly", "-json", full, sql), 512<<10)
+		out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, "-safe", "-readonly", "-json", full, sql), 512<<10)
 		if err != nil {
 			detail := strings.TrimSpace(stderr)
 			if detail != "" {

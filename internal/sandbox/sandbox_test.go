@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -97,9 +98,12 @@ func TestWrapBwrapAllowsOnlyListedWrites(t *testing.T) {
 	}
 }
 
-// A quote in a project path would end the policy string early and turn the
-// rest of the path into rules.
+// On macOS, a quote in a project path would end the seatbelt policy string
+// early and turn the rest of the path into rules.
 func TestWrapRejectsQuotesInAPath(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("seatbelt policy quoting applies only on macOS")
+	}
 	if !Supported() {
 		t.Skip("no sandbox on this platform")
 	}

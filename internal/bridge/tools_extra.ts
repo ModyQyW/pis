@@ -696,7 +696,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       } else {
         throw new Error(`unknown database action: ${action}`);
       }
-      const result = spawnSync("sqlite3", ["-safe", "-noinit", "-readonly", "-json", full, sql], {
+      const result = spawnSync("sqlite3", ["-safe", "-readonly", "-json", full, sql], {
         encoding: "utf8",
         timeout: 30_000,
         maxBuffer: (64 << 10) + 4096,

@@ -3,12 +3,14 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
-// The sandbox must wrap pi in sandbox-exec and keep the project writable.
-func TestConfineWrapsPiInSandboxExec(t *testing.T) {
+// The sandbox must wrap pi with the platform launcher and keep the project
+// writable.
+func TestConfineWrapsPiInSandbox(t *testing.T) {
 	m := NewManager(nil)
 	defer m.coalesce.Close()
 	cwd := t.TempDir()
@@ -18,6 +20,30 @@ func TestConfineWrapsPiInSandboxExec(t *testing.T) {
 		t.Skipf("no sandbox here: %v", err)
 	}
 	defer cleanup()
+	if runtime.GOOS == "linux" {
+		if !filepath.IsAbs(exe) || filepath.Base(exe) != "bwrap" {
+			t.Fatalf("exe = %q, want an absolute bwrap path", exe)
+		}
+		if len(args) < 4 || args[len(args)-4] != "--" ||
+			args[len(args)-3] != "/bin/sh" || args[len(args)-2] != "-c" || args[len(args)-1] != "true" {
+			t.Fatalf("args = %v", args)
+		}
+		real, err := filepath.EvalSymlinks(cwd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bound := false
+		for i := 0; i+2 < len(args); i++ {
+			if args[i] == "--bind" && args[i+1] == real && args[i+2] == real {
+				bound = true
+				break
+			}
+		}
+		if !bound {
+			t.Fatalf("args miss project bind: %v", args)
+		}
+		return
+	}
 	if !filepath.IsAbs(exe) || filepath.Base(exe) != "sandbox-exec" {
 		t.Fatalf("exe = %q, want an absolute sandbox-exec path", exe)
 	}

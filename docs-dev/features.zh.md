@@ -266,7 +266,7 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 - `pis_notebook`：列出、读取、编辑和插入 Jupyter notebook 单元格。读取和编辑需要明确传入非负整数 `index`。
 - `pis_ast_edit`：用 `ast-grep` 按语法形状搜索或替换代码。默认只预览；`apply: true` 才写入。匹配范围重叠的文件会被跳过。
 - `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。读取最多返回 64 KiB，并拒绝以 `-` 开头或包含 `..` 的成员。
-- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。`sqlite3` 使用 `-safe -noinit -readonly` 运行；`readfile()` 和 `writefile()` 不可用。
+- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。`sqlite3` 使用 `-safe -readonly` 运行；`readfile()` 和 `writefile()` 不可用。
 
 `internal/files/formats.go` 把 `Preview` 扩展到文本以外：
 
@@ -274,7 +274,7 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 - Office 文件读取 docx、xlsx 和 pptx 中的文本。
 - PDF 预览在 `pdftotext` 可用时使用它；没有文本层的 PDF 会提示可能为扫描件。
 - 压缩包列出条目；`archive.zip!member` 读取一个成员为文本。
-- Notebook 和 PDF 预览在预览大小限制处停止。SQLite 使用 `-safe -noinit -readonly` 打开，并列出表和样例行。
+- Notebook 和 PDF 预览在预览大小限制处停止。SQLite 使用 `-safe -readonly` 打开，并列出表和样例行。
 - `FetchURL` 读取 HTTP(S) 页面，只在 DNS 解析后访问公共地址，去掉标记，并返回文本和标题。
 
 测试：`internal/bridge/tools_extra.test.ts`、`internal/files/formats_test.go`。
