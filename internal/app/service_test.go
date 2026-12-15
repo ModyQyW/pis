@@ -129,6 +129,15 @@ func TestSetPreferencesValidatesRules(t *testing.T) {
 	if got := store.Snapshot().Permissions.Rules; got != good {
 		t.Fatalf("rules = %q, want %q", got, good)
 	}
+	// Case is normalized so the bridge matches every saved rule.
+	mixed := "ASK READ(src/**)\nDENY Bash(rm *)"
+	if err := svc.SetPreferences(Preferences{Rules: &mixed}); err != nil {
+		t.Fatal(err)
+	}
+	want := "ask read(src/**)\ndeny bash(rm *)"
+	if got := store.Snapshot().Permissions.Rules; got != want {
+		t.Fatalf("rules = %q, want %q", got, want)
+	}
 }
 
 func TestClearPermissionGrants(t *testing.T) {

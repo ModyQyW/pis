@@ -69,6 +69,8 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 ## Documentation
 
 - Code and docs change together. When you change behavior, settings, IPC, release steps, or user-facing copy, update the matching docs in the same change. Do not leave a claim that the code now contradicts.
+- Write documentation and code comments in ASD-STE100 style: short sentences, active voice, one instruction per sentence, and the same term for the same thing. Keep comments true to the code.
+- When you change code, update the comments in the changed functions and the matching `docs-dev/` and `docs-user/` pages. When you prepare a release, check that both languages match the code before you run `scripts/release.sh`.
 - `README.md` / `README.zh.md`: public overview and release status.
 - `AGENTS.md`: agent entry point; update it when commands, conventions, generated files, or release steps change.
 - `docs-dev/*.md` / `*.zh.md`: engineering record (architecture, development, testing, UX, design system, release).
@@ -78,7 +80,8 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 
 ## Release
 
-- `CHANGELOG.md` and `CHANGELOG.zh.md` are the release record. Add the same version section to both; `scripts/release.sh` refuses to publish without the Chinese section.
+- `CHANGELOG.md` and `CHANGELOG.zh.md` are the release record. Add the same version section to both; `scripts/release.sh` refuses to publish without the Chinese section. Write both sections in ASD-STE100 style.
+- Before you run `scripts/release.sh`, confirm that `docs-dev/`, `docs-user/`, and the code comments describe the code in this release. Do not describe a change that is not in the code.
 - `scripts/release.sh` runs the full check, commits `chore(release): prepare <version>`, pushes `main` and the tag, waits for the Release workflow, verifies the draft, and publishes with generated notes. Its `build` mode downloads the bundled pi for the target platforms before `mygo build`.
 - Release notes are `scripts/release-notes-header.md` followed by the CHANGELOG section. The header links each download row to its release asset. Use `PISVERSION` in link text and `__VERSION__` in URLs; `release.sh` replaces both. Keep the header's asset names, links, install commands, and first-launch notes in sync with the build.
 - Delta updates are off (`updates.deltas: 0`) and the draft check rejects `.delta` assets. Do not add them back without an explicit decision; updates download the full archive.

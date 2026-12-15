@@ -52,7 +52,7 @@ import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { api, insideShell } from "../lib/api";
 import { setLocale, t } from "../lib/i18n";
-import { buildTranscript } from "../lib/transcript";
+import { indexEntries, withLive } from "../lib/transcript";
 import type { Info as TrustInfo, Summary } from "../mygo";
 import { LAST_SESSION_KEY, useChat } from "../store/chat";
 import {
@@ -96,7 +96,11 @@ export function App() {
   const [deleteTargets, setDeleteTargets] = useState<string[]>([]);
   const [deleting, setDeleting] = useState(false);
   const [projectDelete, setProjectDelete] = useState<Workspace | null>(null);
-  const [planApproval, setPlanApproval] = useState<{ key: string; plan: string } | null>(null);
+  const [planApproval, setPlanApproval] = useState<{
+    id: string;
+    sessionKey: string;
+    plan: string;
+  } | null>(null);
   const [trustInfo, setTrustInfo] = useState<TrustInfo | null>(null);
   const trustResolver = useRef<((choice: { decided: boolean; trusted: boolean }) => void) | null>(
     null,
@@ -148,10 +152,16 @@ export function App() {
     setSelected(ws);
   }, []);
   const openSessions = useMemo(() => Object.values(sessions), [sessions]);
+  // Streaming text changes only the live tail. The recorded entries compile
+  // once per change to entries or tool runs, not once per delta.
+  const transcript = useMemo(
+    () => (active ? indexEntries(active.entries, active.runs) : null),
+    [active?.entries, active?.runs],
+  );
   const items = useMemo(
     () =>
-      active ? buildTranscript(active.entries, active.live, active.runs, active.truncated) : [],
-    [active],
+      transcript && active ? withLive(transcript, active.live, active.runs, active.truncated) : [],
+    [transcript, active?.live, active?.runs, active?.truncated],
   );
 
   // A completed plan is a hard boundary: PiS asks before anything runs it. It
@@ -202,8 +212,14 @@ export function App() {
     if (!completedPlan) return;
     if (askedPlans.current.has(completedPlan.id)) return;
     askedPlans.current.add(completedPlan.id);
-    setPlanApproval({ key: completedPlan.id, plan: completedPlan.plan });
-  }, [completedPlan]);
+    if (activeKey) {
+      setPlanApproval({
+        id: completedPlan.id,
+        sessionKey: activeKey,
+        plan: completedPlan.plan,
+      });
+    }
+  }, [completedPlan, activeKey]);
 
   const load = useCallback(async () => {
     try {
@@ -337,7 +353,7 @@ export function App() {
     const enabled = Boolean(boot?.settings.notifications);
     const next: Record<string, boolean> = {};
     for (const session of Object.values(sessions)) {
-      const busy = session.streaming || session.status === "loading";
+      const busy = session.streaming;
       next[session.key] = busy;
       const wasBusy = busySessions.current[session.key];
       if (enabled && wasBusy && !busy && session.status === "ready" && !document.hasFocus()) {
@@ -840,6 +856,7 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (e.defaultPrevented) return;
         if (
@@ -1604,7 +1621,7 @@ export function App() {
           const target = planApproval;
           setPlanApproval(null);
           if (!target) return;
-          const key = useChat.getState().activeKey;
+          const key = target.sessionKey;
           if (!key) return;
           const session = useChat.getState().sessions[key];
           try {

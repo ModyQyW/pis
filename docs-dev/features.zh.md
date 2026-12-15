@@ -9,7 +9,8 @@
 `Agent.Start` 验证工作目录，启动 `pi --mode rpc`，等待 `get_state`。
 
 - 新会话用生成的 app id 作为 `--session-id`。
-- 恢复会话使用 `--session <path>`，同时分配新的 app id。
+- 恢复会话使用 `--session <path>`，同时分配新的 app id。如果已有存活会话使用该文件，`Start` 返回该存活会话，不再启动第二个 pi 进程。
+- `CloseByFile` 关闭使用该文件的所有存活会话。
 - 项目信任后才加入 `--approve`。
 - bridge 通过 `-e <bridge>` 加载。
 - `fetchState` 填充模型、会话文件、会话名和运行状态。
@@ -45,6 +46,8 @@ manager 把 app id 映射到进程。进程持有 stdin、stdout、stderr、等�
 pi 把 token 增量作为 `message_update` 事件发送。Go coalescer 按会话、类型和内容索引，在 16 ms 窗口内合并。
 
 前端 store 保存 `live` 助手对象。`text` 和 `thinking` 事件更新实时块。`message_end` 追加完整条目，并清空实时对象。
+
+`indexEntries` 在条目或工具运行变化时编译一次已记录条目。`withLive` 追加实时助手条目和截断提示。流式增量只复制条目数组，不重建已记录条目。
 
 边界：
 
@@ -140,7 +143,10 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 
 - `tool_call` 处理程序检查策略和工具输入。
 - Smart 检查破坏性 shell、敏感文件、工作区外路径和修改类工具。破坏性 shell 包括 `-r`、`-R` 或 `--recursive` 的递归删除、强制 `git clean`、强制推送、镜像推送、删除远端引用、丢弃改动、删除分支、删除 stash，以及短格式的包安装和运行器（`npm i`、`npm ci`、`npx`）。敏感文件名带不带路径都会检查，因此 `cat id_rsa` 会询问。
-- Smart 还检查敏感路径和受保护路径的读取、工作区外的搜索、内联解释器代码、脚本解释器、命令替换、破坏性的 `find` 和 `fd` 操作，以及写入重定向。
+- Smart 还检查敏感路径和受保护路径的读取、工作区外的搜索、内联解释器代码、脚本解释器、命令替换、破坏性的 `find` 和 `fd` 操作，以及写入重定向。重定向运算符前没有空格时也会检查。
+- Smart 保护 pi 代理配置的读取，包括保存 provider API 密钥的 `models.json`。
+- 权限规则解析把动作和工具名规范为小写，`SetPreferences` 保存规范文本。bridge 匹配动作和工具时不区分大小写。
+- 路径规则匹配不区分字母大小写。
 - `internal/permissions` 解析 `permissions.rules` 中的逐行文本，拒绝未知动作、空匹配，以及给没有可匹配输入的工具加匹配。manager 把文本通过 `PIS_RULES` 传给 bridge。
 - bridge 按 deny、ask、allow 的顺序匹配规则。规则可写 shell 命令通配符或路径通配符。`allow` 跳过 Smart 和全部询问；`ask` 只提供「只允许这一次」和「拒绝」；`deny` 返回阻止原因。
 - 「总是允许」把一条精确授权写入 `<dataDir>/permission-grants.jsonl`；`PIS_GRANTS_FILE` 指向该文件。「设置 > 审批」列出授权并可清除。规则和授权只对新会话生效。
@@ -152,7 +158,7 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 - `plan_mode_complete({ plan })` 记录计划；退出计划模式后，PiS 在发送「Implement the plan.」前询问。
 - 计划状态保存在 `pis-plan` 条目中，并在会话启动时恢复。恢复只读取条目，不再写入新条目，因此重开的会话不会变长。
 - 「设置 > 计划模式」选择实现。`internal/guard/plan.go` 从 pi 的 `settings.json` 和 `node_modules` 检测 `pi-plan-mode` 与 `plannotator`；`PlanMode` 保存选择，扩展消失时回退到内置模式。
-- `internal/guard/guard.go` 按扩展对工具调用做什么分类。`approval` 包（`cc-safety-net`、`pi-permission-system`、`@juicesharp/rpiv-permissions`）自己负责询问，除非强制启用，PiS 审批关闭。`sandbox` 包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，PiS 审批保持开启。`Detected` 返回空切片而不是 nil，因为界面会读取它的长度。
+- `internal/guard/guard.go` 按扩展对工具调用做什么分类。`approval` 包（`cc-safety-net`、`pi-permission-system`、`@juicesharp/rpiv-permissions`）自己负责询问，除非强制启用，PiS 审批关闭。`sandbox` 包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，PiS 审批保持开启。`Detected` 只在 pi 会从该包加载资源时计数：`autoload: false` 且没有资源列表的条目跳过；安装在磁盘但 settings 未列出的包跳过。`Detected` 返回空切片而不是 nil，因为界面会读取它的长度。
 - 「设置 > 审批」列出每个来源，带「已启用」「已关闭」或「已安装」标记和文档链接。选择 PiS 会强制开启；选择审批扩展会关闭 PiS 审批。PiS 生效时显示智能、全部询问的策略行、规则字段和已保存的授权。规则或授权修改对新会话生效。
 - 「设置 > 计划模式」固定列出 PiS 内置、`pi-plan-mode` 和 Plannotator。未安装的选项禁用；每行链接到对应仓库或 PiS 审批说明页。
 - 「设置 > 目标」选择目标实现。`internal/guard/goal.go` 从 pi 的 `settings.json` 和 `node_modules` 检测 `pi-goal-x` 与 `pi-codex-goal`；`GoalMode` 保存选择，包消失时回退到 PiS，并接受 `off`。
@@ -183,6 +189,11 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 - `Status` 解析 `status --porcelain=v1 -z` 和 `diff --numstat -z`。
 - 重命名使用新路径匹配统计。
 - `Diff` 返回 `HEAD` 差异；未跟踪文件返回完整新增。
+- `Status` 在 `git status` 失败时向界面返回错误。
+- `Stage`、`Unstage`、`Commit`、`Diff`、`UnstagedDiff` 和 `Revert` 向 git 传入 `--literal-pathspecs`，因此含 `[`、`*` 或 `?` 的文件名只匹配该文件。
+- `countLines` 解析符号链接，检查仓库边界，并只统计普通文件。
+- 未跟踪文件的 diff 在拆分行前删除末尾换行。
+- `AddWorktree` 在分支名前加 `--`。
 - `Revert` 先读取完整状态再还原，因为带 pathspec 会隐藏重命名配对。重命名同时还原新旧两个路径；只还原新路径会把它删掉，因为 HEAD 中没有这个文件。
 - `readStderr` 走 `readRecords`，超长行被跳过，不再让读取器停止并导致子进程阻塞在写满的管道上。
 - 工作树列表、创建和移除封装 `git worktree`。
@@ -217,7 +228,7 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 
 `Agent.ApplyRole` 按顺序尝试每个模型。管理器在启动时应用 `default`，开启计划模式时应用 `plan`，具名代理应用 `task`，审查开始时应用 `review`。其他角色只保存，尚未路由。
 
-管理器把每次结算的运行写入应用数据目录的 `usage.jsonl`。`TodayUsage` 只汇总今天的条目。每条助手消息后检查费用上限；报告费用达到上限时，管理器中止运行并发出 `spend-cap`。pi 不提供套餐限制、速度等级或账号。
+管理器把每次结算的运行写入应用数据目录的 `usage.jsonl`。`TodayUsage` 只汇总今天的条目。每条助手消息后检查费用上限；报告费用达到上限时，管理器中止运行并发出 `spend-cap`。`agent_settled` 清除上限标志，因此每次运行都从新的上限开始。pi 不提供套餐限制、速度等级或账号。
 
 测试：`internal/settings/settings_test.go`、`internal/settings/settings_v6_test.go`、`internal/agent/usage_test.go`、`internal/agent/role_test.go`。
 
@@ -225,7 +236,7 @@ Markdown 按需加载。`Markdown.tsx` 配置 Streamdown 的 code、math、CJK �
 
 `internal/agents` 在应用数据目录保存定义和运行。定义包含名称、指令、工具列表和可选模型。`internal/app/agents_api.go` 用关闭审批的 `Agent.Start` 启动子会话，把事件写入运行记录，并通过带每进程 token 的本地 HTTP 服务提供启动、列表、读取、引导、停止和删除。
 
-bridge 的 `pis_agent` 工具调用同一个端点，因此子代理可以再启动子代理。运行记录状态、输出、错误和时间戳。`AgentsDialog` 定义代理，查看或引导运行。
+bridge 的 `pis_agent` 工具调用同一个端点，因此子代理可以再启动子代理。在 HTTP 路由上，调用者发送自己的会话 id，服务从该会话取得工作区。调用者不能选择其他工作区。运行记录状态、输出、错误和时间戳。运行结算时，服务关闭其 pi 进程；`Stop` 也关闭进程。运行列表移除旧记录时，服务也关闭对应进程。`AgentsDialog` 定义代理，查看或引导运行。
 
 测试：`internal/agents/agents_test.go`、`internal/app/agents_api_test.go`、`internal/bridge/bridge.test.ts`。
 
@@ -297,7 +308,7 @@ pi 发送 `extension_ui_request` 记录。Go 把它们作为 `extension-ui` 事�
 `internal/sessions.Search` 扫描最近会话和活动分支。
 
 - 先匹配标题。
-- 每个会话最多读取 2 MB。
+- 每个会话读取最新的 2 MB，并只遍历该窗口内的活动分支。
 - 摘要读取按路径、cwd、mtime 和 size 缓存。
 - `List` 按文件头 cwd 过滤共享会话目录。
 

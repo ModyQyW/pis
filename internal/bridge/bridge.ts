@@ -35,6 +35,7 @@ const MEMORY_PROMPT_MAX = 4000;
 const AGENTS_URL = process.env.PIS_AGENTS_URL || "";
 const AGENTS_TOKEN = process.env.PIS_AGENTS_TOKEN || "";
 const PARENT_SESSION = process.env.PIS_SESSION_ID || "";
+const AGENT_DIR = (process.env.PI_CODING_AGENT_DIR || "").replace(/\\/g, "/");
 
 // Desktop and browser control come from installed packages, not from PiS.
 // The names below are the tool surfaces of the known packages; PiS gates
@@ -495,7 +496,8 @@ const PROTECTED_WRITE =
   /(^|\/)(\.git|\.pi|\.agents|\.claude|\.codex|\.ssh|\.aws)(\/|$)|(^|\/)\.config\/(pis|fish)(\/|$)|(^|\/)(\.bashrc|\.bash_profile|\.zshrc|\.profile)(\/|$)/i;
 // Paths that hold credentials or agent configuration. Reads ask; ordinary
 // files outside the workspace do not, so a skill or a log stays readable.
-const PROTECTED_READ = /(^|\/)(\.ssh|\.aws)(\/|$)|(^|\/)\.config\/pis(\/|$)/i;
+// The pi agent directory holds provider API keys in models.json.
+const PROTECTED_READ = /(^|\/)(\.ssh|\.aws|\.pi)(\/|$)|(^|\/)\.config\/pis(\/|$)/i;
 
 type ApprovalContext = {
   hasUI: boolean;
@@ -544,6 +546,12 @@ const insideWorkspace = (p: string) => {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 };
 
+const insideAgentDir = (full: string) => {
+  if (!AGENT_DIR) return false;
+  const root = AGENT_DIR.replace(/\/+$/, "");
+  return full === root || full.startsWith(root + "/");
+};
+
 /** Turn a rule pattern into an anchored regular expression. */
 function globToRegExp(glob: string, pathMode: boolean): RegExp {
   let out = "";
@@ -562,7 +570,7 @@ function globToRegExp(glob: string, pathMode: boolean): RegExp {
       out += ch.replace(/[\\^$+?.()|{}[\]]/g, "\\$&");
     }
   }
-  return new RegExp(`^${out}$`);
+  return new RegExp(`^${out}$`, pathMode ? "i" : "");
 }
 
 /** A path rule without a slash matches a basename; other rules match a path. */
@@ -586,10 +594,10 @@ function parseRules(text: string): Rule[] {
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
-    const parsed = /^(allow|ask|deny)[ \t]+([A-Za-z0-9_.:-]+|\*)(?:\((.*)\))?$/.exec(line);
+    const parsed = /^(allow|ask|deny)[ \t]+([A-Za-z0-9_.:-]+|\*)(?:\((.*)\))?$/i.exec(line);
     if (!parsed) continue;
-    const action = parsed[1] as RuleAction;
-    const tool = parsed[2]!;
+    const action = parsed[1]!.toLowerCase() as RuleAction;
+    const tool = parsed[2]!.toLowerCase();
     const match = (parsed[3] ?? "").trim();
     if (line.includes("(") && !match) continue;
     if (tool === "*" && match) continue;
@@ -716,7 +724,7 @@ const SCRIPT_RUNTIME = /\b(python[0-9.]*|node|deno|ruby|perl|php)\s+(?!--)[^\s-]
 const EVAL_COMMAND = /(^|[;&|]\s*)eval\s/;
 const FIND_ACTION = /\bfind\b[^\n]*\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)\b/;
 const FD_ACTION = /\bfd\b[^\n]*\s(-x|--exec|-X|--exec-batch)\b/;
-const REDIRECT_TARGET = /(?:^|\s)(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
+const REDIRECT_TARGET = /(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
 const TEE_TARGET = /\btee\b(?:\s+-\S+)*\s+([^\s;|&]+)/;
 
 type MemoryEntry = {
@@ -882,7 +890,7 @@ export default function (pi: ExtensionAPI) {
     const full = resolve(WORKSPACE, expandPath(p));
     if (SENSITIVE.test(full)) return "path looks sensitive (credentials or secrets)";
     if (mode === "read" || mode === "search") {
-      if (PROTECTED_READ.test(full))
+      if (PROTECTED_READ.test(full) || insideAgentDir(full))
         return "path is protected (credentials or agent configuration)";
       if (mode === "search" && !insideWorkspace(p)) return "search reaches outside the workspace";
       return null;
@@ -1383,7 +1391,7 @@ export default function (pi: ExtensionAPI) {
             if (!agent || !task) return toolText("spawn needs agent and task.");
             const run = await agentsRequest("/spawn", {
               method: "POST",
-              body: { agent, task, workspace: WORKSPACE, parent: PARENT_SESSION },
+              body: { agent, task, parent: PARENT_SESSION },
             });
             const runId = asText(run.id);
             if (params?.wait === false) {

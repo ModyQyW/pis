@@ -397,8 +397,11 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 	run.Status = StatusRunning
 	s.runs[run.ID] = &run
 	s.order = append([]string{run.ID}, s.order...)
-	s.trimLocked()
+	evicted := s.trimLocked()
 	s.mu.Unlock()
+	for _, id := range evicted {
+		s.mgr.Close(id)
+	}
 	return run, nil
 }
 
@@ -453,18 +456,19 @@ func (s *Service) Stop(ctx context.Context, runID string) error {
 		return errors.New("run not found")
 	}
 	sessionID := run.SessionID
-	if run.Status == StatusStopped || run.Status == StatusSettled || run.Status == StatusError {
-		s.mu.Unlock()
-		return nil
+	active := run.Status == StatusRunning || run.Status == StatusStarting
+	if active {
+		run.Status = StatusStopped
+		run.EndedAt = time.Now()
 	}
-	run.Status = StatusStopped
-	run.EndedAt = time.Now()
 	output := run.Output
 	file := run.File
 	s.mu.Unlock()
-	_ = s.mgr.Abort(ctx, sessionID)
+	if active {
+		_ = s.mgr.Abort(ctx, sessionID)
+	}
 	s.mgr.Close(sessionID)
-	if output == "" && file != "" {
+	if active && output == "" && file != "" {
 		if text, err := lastAssistantText(file); err == nil {
 			s.mu.Lock()
 			if run := s.runs[runID]; run != nil && run.Output == "" {
@@ -503,6 +507,7 @@ func (s *Service) Observe(ev agent.Event) {
 	}
 	var settledFile string
 	var settledID string
+	var settledSession string
 	s.mu.Lock()
 	run := s.runForSessionLocked(ev.SessionID)
 	if run == nil {
@@ -523,7 +528,7 @@ func (s *Service) Observe(ev agent.Event) {
 	case ev.Kind == "event" && head.Type == "agent_start":
 		run.Status = StatusRunning
 	case ev.Kind == "event" && head.Type == "message_end":
-		if cost, tokens := assistantUsage(ev.Raw); cost > 0 || tokens > 0 {
+		if cost, tokens := agent.AssistantUsage(ev.Raw); cost > 0 || tokens > 0 {
 			run.Cost += cost
 			run.Tokens += tokens
 		}
@@ -533,9 +538,15 @@ func (s *Service) Observe(ev agent.Event) {
 			run.EndedAt = time.Now()
 			settledFile = run.File
 			settledID = run.ID
+			settledSession = run.SessionID
 		}
 	}
 	s.mu.Unlock()
+	if settledSession != "" && s.mgr != nil {
+		// A settled run does not need its pi process. Output is read from the
+		// session file, so close the process and free its memory.
+		s.mgr.Close(settledSession)
+	}
 	if settledID != "" {
 		go func() {
 			text, err := lastAssistantText(settledFile)
@@ -560,15 +571,22 @@ func (s *Service) runForSessionLocked(sessionID string) *Run {
 	return nil
 }
 
-func (s *Service) trimLocked() {
+// trimLocked drops the oldest run records and returns the session ids of the
+// dropped runs so the caller can close them after it releases the lock.
+func (s *Service) trimLocked() []string {
 	if len(s.order) <= maxRuns {
-		return
+		return nil
 	}
 	keep := s.order[:maxRuns]
+	var evicted []string
 	for _, id := range s.order[maxRuns:] {
+		if run := s.runs[id]; run != nil {
+			evicted = append(evicted, run.SessionID)
+		}
 		delete(s.runs, id)
 	}
 	s.order = keep
+	return evicted
 }
 
 // Handler authenticates and routes the loopback requests used by the bridge.
@@ -592,17 +610,24 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		var body struct {
-			Agent     string `json:"agent"`
-			Task      string `json:"task"`
-			Workspace string `json:"workspace"`
-			Parent    string `json:"parent"`
+			Agent  string `json:"agent"`
+			Task   string `json:"task"`
+			Parent string `json:"parent"`
 		}
 		if !decodeBody(w, r, &body) {
 			return
 		}
+		// The caller names its own session, and the server picks the
+		// workspace. A pi session cannot start a run in another folder.
+		parent := strings.TrimSpace(body.Parent)
+		info := s.mgr.Info(parent)
+		if parent == "" || info.ID == "" {
+			writeError(w, http.StatusBadRequest, "the parent session is not open")
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
-		run, err := s.StartRun(ctx, body.Agent, body.Task, body.Workspace, body.Parent)
+		run, err := s.StartRun(ctx, body.Agent, body.Task, info.Cwd, parent)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -773,24 +798,6 @@ func contentText(raw json.RawMessage) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-func assistantUsage(raw []byte) (float64, int) {
-	var ev struct {
-		Message struct {
-			Role  string `json:"role"`
-			Usage struct {
-				TotalTokens int `json:"totalTokens"`
-				Cost        struct {
-					Total float64 `json:"total"`
-				} `json:"cost"`
-			} `json:"usage"`
-		} `json:"message"`
-	}
-	if json.Unmarshal(raw, &ev) != nil || ev.Message.Role != "assistant" {
-		return 0, 0
-	}
-	return ev.Message.Usage.Cost.Total, ev.Message.Usage.TotalTokens
 }
 
 func contains(list []string, value string) bool {

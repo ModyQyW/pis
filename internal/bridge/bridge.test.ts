@@ -118,6 +118,30 @@ describe("bridge guard", () => {
     expect(result.reason).toBe("Denied by the user.");
   });
 
+  it("asks before a redirect that has no space before the angle bracket", async () => {
+    const { handlers } = await loadBridge();
+    let prompt = "";
+    await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "echo evil>>/Users/me/.zshrc" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("redirect writes a file");
+  });
+
+  it("protects the pi agent directory and models.json from reads", async () => {
+    const { handlers } = await loadBridge("smart", ["read"]);
+    let prompt = "";
+    await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/Users/me/.pi/agent/models.json" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("protected");
+  });
+
   it("asks before reads of a sensitive file name without a path", async () => {
     const { handlers } = await loadBridge();
     for (const command of ["cat id_rsa", "cat auth.json", "head -n1 id_ed25519", "cat .npmrc"]) {
@@ -551,6 +575,38 @@ describe("bridge rules and grants", () => {
     expect(denied.reason).toContain("Denied by a permission rule");
   });
 
+  it("applies rules that were written in upper case", async () => {
+    const { handlers } = await loadBridge("smart", ["read", "bash"], () => {}, {
+      rules: "ASK READ(src/**)\nDENY BASH(rm *)",
+    });
+    let asked = "";
+    await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/tmp/src/a.ts" } },
+      context((title) => {
+        asked = title;
+      }),
+    );
+    expect(asked).toContain("permission rule");
+    const denied = await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "rm notes.txt" } },
+      context(() => {}),
+    );
+    expect(denied.block).toBe(true);
+    expect(denied.reason).toContain("Denied by a permission rule");
+  });
+
+  it("matches path rules without regard to case", async () => {
+    const { handlers } = await loadBridge("smart", ["edit"], () => {}, {
+      rules: "deny edit(/tmp/Private/**)",
+    });
+    const denied = await handlers.get("tool_call")!(
+      { toolName: "edit", input: { path: "/tmp/private/a.ts" } },
+      context(() => {}),
+    );
+    expect(denied.block).toBe(true);
+    expect(denied.reason).toContain("Denied by a permission rule");
+  });
+
   it("offers only one-time approval for an ask rule", async () => {
     const { handlers } = await loadBridge("smart", ["bash"], () => {}, {
       rules: "ask bash(git push*)",
@@ -966,11 +1022,8 @@ describe("agent tool", () => {
       expect(result.content[0]?.text).toContain("run-1");
       expect(calls[0]?.path).toBe("/spawn");
       expect(calls[0]?.token).toBe("t0ken");
-      expect(calls[0]?.body).toMatchObject({
-        agent: "Scout",
-        task: "Map the cache.",
-        workspace: "/tmp",
-      });
+      expect(calls[0]?.body).toMatchObject({ agent: "Scout", task: "Map the cache." });
+      expect(calls[0]?.body).not.toHaveProperty("workspace");
     } finally {
       await server.stop(true);
     }

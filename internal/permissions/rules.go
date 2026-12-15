@@ -75,7 +75,7 @@ func Parse(text string) ([]Rule, error) {
 		if action != ActionAllow && action != ActionAsk && action != ActionDeny {
 			return nil, fmt.Errorf("line %d: unknown action %q", number+1, match[1])
 		}
-		tool := match[2]
+		tool := strings.ToLower(match[2])
 		pattern := strings.TrimSpace(match[3])
 		if strings.Contains(line, "(") && pattern == "" {
 			return nil, fmt.Errorf("line %d: empty match", number+1)

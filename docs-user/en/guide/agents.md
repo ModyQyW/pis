@@ -27,7 +27,7 @@ While a run is active:
 - Stop ends the run.
 - Refresh reads the run list again.
 
-A run starts in the current project folder. It has the same file access as pi. It does not open a second project or a second window.
+A run starts in the current project folder. It has the same file access as pi. It does not open a second project or a second window. The agent endpoint takes the folder from the parent session; a child cannot select another folder. When a run settles, PiS closes its pi process. The output stays in the run list.
 
 ## Definitions
 

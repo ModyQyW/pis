@@ -136,6 +136,25 @@ func TestListNewestFirst(t *testing.T) {
 	}
 }
 
+// A torn line at the end of the log must not merge with the next record.
+func TestAppendHealsTornTail(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "memory.jsonl")
+	if err := os.WriteFile(path, []byte(`{"op":"add","entry":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := Open(path)
+	if _, err := store.Add("note after a torn write", nil, false, "user"); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Text != "note after a torn write" {
+		t.Fatalf("entries = %+v", entries)
+	}
+}
+
 func TestMalformedLinesAreSkipped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "memory.jsonl")
 	store := Open(path)

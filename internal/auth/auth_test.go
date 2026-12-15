@@ -9,6 +9,26 @@ import (
 	"time"
 )
 
+func TestSplitCompleteUTF8(t *testing.T) {
+	// "ok│x": the box character is three bytes. Split it after two.
+	full := []byte("ok\u2502x")
+	complete, rest := splitCompleteUTF8(full[:4])
+	if string(complete) != "ok" || len(rest) != 2 {
+		t.Fatalf("complete=%q rest=%q", complete, rest)
+	}
+	joined := append([]byte(nil), rest...)
+	joined = append(joined, full[4:]...)
+	complete, rest = splitCompleteUTF8(joined)
+	if string(complete) != "\u2502x" || len(rest) != 0 {
+		t.Fatalf("complete=%q rest=%q", complete, rest)
+	}
+	// A complete string passes through unchanged.
+	complete, rest = splitCompleteUTF8([]byte("plain"))
+	if string(complete) != "plain" || len(rest) != 0 {
+		t.Fatalf("complete=%q rest=%q", complete, rest)
+	}
+}
+
 func TestLoginPtyRoundTrip(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("pty fixture")

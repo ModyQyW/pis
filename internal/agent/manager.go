@@ -239,6 +239,9 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		if _, err := os.Stat(path); err != nil {
 			return SessionInfo{}, fmt.Errorf("session file: %w", err)
 		}
+		if live, ok := m.liveSessionForFile(path); ok {
+			return live, nil
+		}
 		if cwd == "" {
 			cwd = readSessionCwd(path)
 		}
@@ -440,6 +443,35 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	return infoOut, nil
 }
 
+// liveSessionForFile returns the open session that already uses path. One pi
+// process must own a session file: a second process would append to the same
+// file and leave the first one unreachable.
+func (m *Manager) liveSessionForFile(path string) (SessionInfo, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, s := range m.sessions {
+		if s.proc != nil && sameFile(s.info.File, path) {
+			return s.info, true
+		}
+	}
+	return SessionInfo{}, false
+}
+
+// sameFile reports whether two paths name the same file. It compares the
+// cleaned text first and falls back to the file identity, so /tmp and
+// /private/tmp match on macOS.
+func sameFile(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
 // applyStartModel applies an explicit model, a requested role, or the
 // default role to a new session. A missing role leaves pi's model alone.
 func (m *Manager) applyStartModel(ctx context.Context, id string, req StartRequest) error {
@@ -491,7 +523,7 @@ func (m *Manager) fetchState(ctx context.Context, id string, timeout time.Durati
 	m.mu.Lock()
 	s := m.sessions[id]
 	m.mu.Unlock()
-	if s == nil {
+	if s == nil || s.proc == nil {
 		return SessionState{}, ErrNoSession
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
@@ -607,6 +639,7 @@ func (m *Manager) observe(id string, raw []byte) {
 		}
 		s.runCost = 0
 		s.runTokens = 0
+		s.capHit = false
 	case "compaction_start":
 		s.info.Compacting = true
 	case "compaction_end":
@@ -624,7 +657,7 @@ func (m *Manager) observe(id string, raw []byte) {
 			s.info.Model = &model
 		}
 	case "message_end":
-		cost, tokens := assistantUsage(raw)
+		cost, tokens := AssistantUsage(raw)
 		if cost > 0 || tokens > 0 {
 			s.runCost += cost
 			s.runTokens += tokens
@@ -702,9 +735,9 @@ func (m *Manager) TodayUsage() UsageToday {
 	return out
 }
 
-// assistantUsage reads the cost and total tokens from a message_end record.
+// AssistantUsage reads the cost and total tokens from a message_end record.
 // A non-assistant message or a missing usage block returns zeros.
-func assistantUsage(raw []byte) (float64, int) {
+func AssistantUsage(raw []byte) (float64, int) {
 	var ev struct {
 		Message struct {
 			Role  string `json:"role"`
@@ -1048,7 +1081,7 @@ func (m *Manager) call(ctx context.Context, id string, command map[string]any, t
 	m.mu.Lock()
 	s := m.sessions[id]
 	m.mu.Unlock()
-	if s == nil {
+	if s == nil || s.proc == nil {
 		return Response{}, ErrNoSession
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
@@ -1087,7 +1120,7 @@ func (m *Manager) RespondUI(ctx context.Context, sessionID string, resp UIRespon
 	m.mu.Lock()
 	s := m.sessions[sessionID]
 	m.mu.Unlock()
-	if s == nil {
+	if s == nil || s.proc == nil {
 		return ErrNoSession
 	}
 	command := map[string]any{"type": "extension_ui_response", "id": resp.ID}
@@ -1103,23 +1136,22 @@ func (m *Manager) RespondUI(ctx context.Context, sessionID string, resp UIRespon
 	return s.proc.write(command)
 }
 
-// CloseByFile stops the live process for a session file, if any.
+// CloseByFile stops every live process for a session file.
 func (m *Manager) CloseByFile(path string) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return
 	}
-	var target string
+	var targets []string
 	m.mu.Lock()
 	for id, s := range m.sessions {
-		if s.info.File == abs {
-			target = id
-			break
+		if sameFile(s.info.File, abs) {
+			targets = append(targets, id)
 		}
 	}
 	m.mu.Unlock()
-	if target != "" {
-		m.Close(target)
+	for _, id := range targets {
+		m.Close(id)
 	}
 }
 

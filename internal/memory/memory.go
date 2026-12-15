@@ -258,7 +258,7 @@ func (s *Store) appendLocked(op any) error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("memory: create directory: %w", err)
 	}
-	file, err := os.OpenFile(s.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	file, err := os.OpenFile(s.path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o600)
 	if err != nil {
 		return fmt.Errorf("memory: open %s: %w", s.path, err)
 	}
@@ -268,9 +268,25 @@ func (s *Store) appendLocked(op any) error {
 		return fmt.Errorf("memory: encode: %w", err)
 	}
 	data = append(data, '\n')
-	if _, err := file.Write(data); err != nil {
+	// A partial write leaves a line without its newline. Start the new record
+	// on a fresh line so a torn line cannot swallow the next record.
+	if info, err := file.Stat(); err == nil && info.Size() > 0 {
+		last := make([]byte, 1)
+		if _, err := file.ReadAt(last, info.Size()-1); err == nil && last[0] != '\n' {
+			if _, err := file.Write([]byte("\n")); err != nil {
+				file.Close()
+				return fmt.Errorf("memory: write %s: %w", s.path, err)
+			}
+		}
+	}
+	n, err := file.Write(data)
+	if err != nil {
 		file.Close()
 		return fmt.Errorf("memory: write %s: %w", s.path, err)
+	}
+	if n != len(data) {
+		file.Close()
+		return fmt.Errorf("memory: write %s: %w", s.path, io.ErrShortWrite)
 	}
 	if err := file.Sync(); err != nil {
 		file.Close()

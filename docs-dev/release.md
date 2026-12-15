@@ -4,12 +4,9 @@
 
 ## Current state
 
-- The current tag is `v0.0.29`.
-- `0.0.29` is the public release and the latest release.
-- The arm64 DMG is 40,483,840 bytes; the amd64 DMG is 45,871,616 bytes. The release has 23 assets and no delta files.
 - macOS uses an ad-hoc signature. The Windows installer is unsigned. Linux uses tar, deb, rpm, and `install.sh`.
 
-Before a release, confirm the state with `git tag` and `gh release list`.
+Before a release, confirm the tag, release list, and asset sizes with `git tag`, `gh release list`, and `gh release view`.
 
 ## Version and updates
 
@@ -305,6 +302,7 @@ Do not change the bundle ID or the update public key after a release. A bundle I
 - `bun run check` passes.
 - Version is correct.
 - The English and Chinese CHANGELOG files have the version section.
+- `docs-dev/`, `docs-user/`, and the changed code comments match the code. Both languages match. The text uses ASD-STE100 style.
 - Update keys and repository variables are set.
 - The tag points to the correct commit.
 - The Release workflow passes.

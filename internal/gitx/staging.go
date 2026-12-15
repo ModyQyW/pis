@@ -39,7 +39,7 @@ func (s *Service) Stage(ctx context.Context, workspace string, paths []string) e
 	if err != nil {
 		return err
 	}
-	_, err = run(ctx, dir, append([]string{"add", "-A", "--"}, paths...)...)
+	_, err = run(ctx, dir, append([]string{"--literal-pathspecs", "add", "-A", "--"}, paths...)...)
 	return err
 }
 
@@ -51,10 +51,10 @@ func (s *Service) Unstage(ctx context.Context, workspace string, paths []string)
 		return err
 	}
 	if hasHead(ctx, dir) {
-		_, err = run(ctx, dir, append([]string{"reset", "-q", "HEAD", "--"}, paths...)...)
+		_, err = run(ctx, dir, append([]string{"--literal-pathspecs", "reset", "-q", "HEAD", "--"}, paths...)...)
 		return err
 	}
-	_, err = run(ctx, dir, append([]string{"rm", "--cached", "-r", "--"}, paths...)...)
+	_, err = run(ctx, dir, append([]string{"--literal-pathspecs", "rm", "--cached", "-r", "--"}, paths...)...)
 	return err
 }
 
@@ -144,7 +144,7 @@ func (s *Service) Commit(ctx context.Context, workspace string, req CommitReques
 		return CommitResult{}, err
 	}
 	if len(paths) > 0 {
-		args := append([]string{"add", "-A", "--"}, paths...)
+		args := append([]string{"--literal-pathspecs", "add", "-A", "--"}, paths...)
 		if _, err := gitInput(ctx, dir, "", env, args...); err != nil {
 			return CommitResult{}, err
 		}

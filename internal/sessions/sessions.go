@@ -412,12 +412,13 @@ func Search(cwd, query string, limit int, allowProject bool) ([]SearchHit, error
 			break
 		}
 		spent += cost
-		tr, err := readAt(sum.Path, "", maxSearchBytes)
+		chain, err := readTailChain(sum.Path, maxSearchBytes)
 		if err != nil {
 			continue
 		}
-		for _, entry := range tr.Entries {
-			if entry.Role != "user" && entry.Role != "assistant" {
+		for _, re := range chain {
+			entry, ok := displayEntry(re)
+			if !ok || (entry.Role != "user" && entry.Role != "assistant") {
 				continue
 			}
 			text := textFromMessage(entry.Message)
@@ -433,6 +434,70 @@ func Search(cwd, query string, limit int, allowProject bool) ([]SearchHit, error
 		}
 	}
 	return hits, nil
+}
+
+// readTailChain returns the active branch inside the last maxBytes of a
+// session file, oldest entry first. A search reads this window, so a large
+// session still matches text from its newest messages.
+func readTailChain(path string, maxBytes int64) ([]rawEntry, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	start := int64(0)
+	if info.Size() > maxBytes {
+		start = info.Size() - maxBytes
+	}
+	if _, err := f.Seek(start, io.SeekStart); err != nil {
+		return nil, err
+	}
+	reader := bufio.NewReaderSize(f, 64*1024)
+	byID := map[string]rawEntry{}
+	var leaf string
+	partial := start > 0
+	for {
+		line, err := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			if partial {
+				// The window starts in the middle of a line. Drop it.
+				partial = false
+			} else if trimmed := bytes.TrimSpace(line); len(trimmed) > 0 {
+				var re rawEntry
+				if json.Unmarshal(trimmed, &re) == nil && re.ID != "" {
+					re.Raw = append(json.RawMessage(nil), trimmed...)
+					byID[re.ID] = re
+					leaf = re.ID
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	var chain []rawEntry
+	seen := map[string]bool{}
+	for id := leaf; id != "" && !seen[id]; {
+		re, ok := byID[id]
+		if !ok {
+			break
+		}
+		seen[id] = true
+		chain = append(chain, re)
+		id = re.ParentID
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	return chain, nil
 }
 
 func searchText(text, query string) (string, bool) {

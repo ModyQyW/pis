@@ -18,8 +18,8 @@ func TestConfineWrapsPiInSandboxExec(t *testing.T) {
 		t.Skipf("no sandbox here: %v", err)
 	}
 	defer cleanup()
-	if exe != "sandbox-exec" {
-		t.Fatalf("exe = %q", exe)
+	if !filepath.IsAbs(exe) || filepath.Base(exe) != "sandbox-exec" {
+		t.Fatalf("exe = %q, want an absolute sandbox-exec path", exe)
 	}
 	if len(args) < 3 || args[0] != "-f" || args[2] != "/bin/sh" {
 		t.Fatalf("args = %v", args)

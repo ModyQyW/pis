@@ -100,7 +100,7 @@ func (s *Service) AddWorktree(ctx context.Context, workspace, path, branch strin
 	} else {
 		args = append(args, abs)
 		if branch != "" {
-			args = append(args, branch)
+			args = append(args, "--", branch)
 		}
 	}
 	_, err = run(ctx, dir, args...)

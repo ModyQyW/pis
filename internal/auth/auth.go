@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/creack/pty"
 
@@ -121,15 +122,39 @@ func (m *Manager) Start(provider string, apiKey bool) (Info, error) {
 func (m *Manager) read(s *session) {
 	defer close(s.readDone)
 	buf := make([]byte, 4096)
+	var carry []byte
 	for {
 		n, err := s.ptmx.Read(buf)
 		if n > 0 {
-			m.emit(Output{ID: s.id, Data: string(buf[:n])})
+			complete, rest := splitCompleteUTF8(append(carry, buf[:n]...))
+			carry = append([]byte(nil), rest...)
+			if len(complete) > 0 {
+				m.emit(Output{ID: s.id, Data: string(complete)})
+			}
 		}
 		if err != nil {
+			if len(carry) > 0 {
+				m.emit(Output{ID: s.id, Data: string(carry)})
+			}
 			return
 		}
 	}
+}
+
+// splitCompleteUTF8 returns the complete prefix of b and an incomplete
+// trailing UTF-8 sequence. The sequence waits for the next read, so a chunk
+// boundary cannot create a replacement character in the renderer.
+func splitCompleteUTF8(b []byte) (complete, rest []byte) {
+	for i := len(b) - 1; i >= 0 && i >= len(b)-utf8.UTFMax; i-- {
+		if !utf8.RuneStart(b[i]) {
+			continue
+		}
+		if utf8.FullRune(b[i:]) {
+			return b, nil
+		}
+		return b[:i], b[i:]
+	}
+	return b, nil
 }
 
 func (m *Manager) wait(s *session) {

@@ -37,8 +37,11 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 	switch kind {
 	case "working":
 		out, err := run(ctx, dir, "diff", "HEAD", "--no-ext-diff", "--no-color")
-		if err != nil {
+		if err != nil && hasHead(ctx, dir) {
 			return ReviewDiff{}, err
+		}
+		if err != nil {
+			out = ""
 		}
 		extra := untrackedPatches(ctx, dir)
 		return finishReview("Working tree", out+extra), nil
@@ -142,5 +145,5 @@ func (s *Service) UnstagedDiff(ctx context.Context, workspace, path string) (str
 	if !safeRel(path) {
 		return "", errors.New("invalid path")
 	}
-	return run(ctx, dir, "diff", "--no-ext-diff", "--no-color", "--", path)
+	return run(ctx, dir, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-color", "--", path)
 }

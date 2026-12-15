@@ -55,7 +55,8 @@ cheap to resume but expensive to cold-start (1.5 s with many extensions).
 
 **Decision.** Spawn one pi process per open session. Keep it alive while the app
 runs. Switching chats never stops a run. A "Sleep" action stops one; closing the
-app stops all. Cap live sessions at 6 by default, with a clear warning.
+app stops all. A session file has one live process: a resume of an open file
+returns the live session.
 
 **Consequences.** Memory grows with open sessions (pi is the heavy part). Background
 completions and approvals work. We must handle process exit and resume carefully.
@@ -654,3 +655,22 @@ rely on another guard extension (not available to every user).
 **Consequences.** No new runtime or credential store. The features work offline except forge calls and model requests. The bridge grows, so its tests and tool names stay namespaced. Roles are not shared with the pi TUI. Spend tracking depends on pi's reported cost and starts from a local ledger. Named agents are powerful and bypass per-call approval; the UI and docs state this.
 
 **Alternatives.** A local daemon (new runtime and port); pi extensions for every feature (more install steps, and Git/forge need app state); hunk-level staging through a custom patch engine (rejected: `git apply` already provides it); storing roles in pi settings (not a documented pi schema).
+
+---
+
+## ADR-027 — Keep each safety boundary at its owner
+
+**Context.** The 0.0.30 review found paths where the write boundary, the guard, or a file owner could be bypassed: git pathspec matching, a sandbox rule that allowed writes to program folders, a spawn endpoint that accepted a workspace, a spend cap that stayed set after the first abort, and session files with two processes.
+
+**Decision.**
+
+- Git write commands use `--literal-pathspecs`. A file name is one file.
+- The sandbox adds deny rules after its allow list for folders that hold programs executed outside the sandbox, and starts `/usr/bin/sandbox-exec` by absolute path.
+- The agent HTTP endpoint takes the workspace from the parent session. The caller cannot send a workspace.
+- A session file has one live process. A settle or a run eviction closes the child process.
+- The spend cap resets at `agent_settled`. One run has one cap.
+- The bridge protects reads of the pi agent directory and matches permission rules without regard to case.
+
+**Consequences.** A user sees an error where a bypass used to succeed. The sandbox blocks builds that write into program folders; turn the sandbox off for those projects. A settled agent run can start again only as a new run. No new setting.
+
+**Alternatives.** Prefix each path with `:(literal)` at each call site (more edits and easy to forget); rely on git path validation (git applies wildcard matching to `--` paths); keep the global token and add a workspace check in the bridge (the bridge runs in the sandboxed process, so the check must stay in the server).

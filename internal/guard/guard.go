@@ -65,9 +65,29 @@ func guardMatch(source string) GuardPackage {
 	return GuardPackage{}
 }
 
-// Detected returns known guard packages configured or installed on this
-// machine. Detection is advisory; the app never disables a user package. The
-// result is never nil, so the UI can read its length.
+// resourceKeys are the package resource lists that pi reads from a package
+// entry. A package with autoload false loads only the resources its lists
+// name.
+var resourceKeys = []string{"extensions", "skills", "prompts", "themes"}
+
+// packageActive reports whether pi loads resources from a package entry.
+// An entry with autoload false and no resource lists loads nothing.
+func packageActive(entry map[string]any) bool {
+	autoload, ok := entry["autoload"].(bool)
+	if !ok || autoload {
+		return true
+	}
+	for _, key := range resourceKeys {
+		if list, ok := entry[key].([]any); ok && len(list) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Detected returns known guard packages that pi loads from its settings.
+// Detection is advisory; the app never disables a user package. The result
+// is never nil, so the UI can read its length.
 func Detected(agentDir string) []GuardPackage {
 	out := []GuardPackage{}
 	seen := map[string]bool{}
@@ -88,16 +108,14 @@ func Detected(agentDir string) []GuardPackage {
 				case string:
 					add(guardMatch(v))
 				case map[string]any:
+					if !packageActive(v) {
+						continue
+					}
 					if s, ok := v["source"].(string); ok {
 						add(guardMatch(s))
 					}
 				}
 			}
-		}
-	}
-	for _, spec := range guardSpecs {
-		if _, err := os.Stat(filepath.Join(agentDir, "npm", "node_modules", spec.dir)); err == nil {
-			add(spec.GuardPackage)
 		}
 	}
 	return out

@@ -515,10 +515,15 @@ func (s *Service) SetPreferences(p Preferences) error {
 			c.Permissions.Force = *p.GuardForce
 		}
 		if p.Rules != nil {
-			if _, err := permissions.Parse(*p.Rules); err != nil {
+			rules, err := permissions.Parse(*p.Rules)
+			if err != nil {
 				return err
 			}
-			c.Permissions.Rules = strings.TrimSpace(*p.Rules)
+			lines := make([]string, len(rules))
+			for i, rule := range rules {
+				lines[i] = rule.String()
+			}
+			c.Permissions.Rules = strings.Join(lines, "\n")
 		}
 		if p.PiConfigHash != nil {
 			c.PiConfigHash = *p.PiConfigHash

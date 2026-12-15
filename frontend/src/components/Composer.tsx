@@ -349,6 +349,9 @@ export function Composer({
             onFocus={() => setFocused(true)}
             onBlur={() => setTimeout(() => setFocused(false), 120)}
             onKeyDown={(e) => {
+              // An IME uses Enter, Escape, and the arrow keys for its own
+              // candidate list. Leave them to the input method.
+              if (e.nativeEvent.isComposing) return;
               if (suggestions.length > 0) {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();

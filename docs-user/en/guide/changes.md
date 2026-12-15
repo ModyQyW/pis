@@ -53,6 +53,7 @@ The Changes tab can compose a commit from part of the working tree.
 ### Stage a file or hunk
 
 - Move the mouse over a file row and click the stage button. A staged file shows a blue dot and the button unstages it.
+- PiS passes each file path to Git as a literal path. A file named `a[1].txt` does not also select `a1.txt`.
 - Click the file name to open the diff. The dialog lists the unstaged hunks with checkboxes.
 - Select one or more hunks, then click Stage selected. The hunks enter the index; the worktree is not changed.
 - Select Discard selected to remove the hunks from the worktree and the index. PiS asks for confirmation. This cannot be undone unless the lines are stored elsewhere.
@@ -106,7 +107,7 @@ The dialog reads 30 items. Use the CLI for a larger list, labels, assignees, com
 
 ## Revert a file
 
-Move the mouse over a file row, then click the revert button on the right.
+Move the mouse over a file row, then click the revert button on the right. PiS passes the path as a literal path, so a revert changes only the selected file.
 
 PiS shows a confirmation dialog. After you confirm:
 

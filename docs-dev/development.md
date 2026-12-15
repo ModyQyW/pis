@@ -211,6 +211,9 @@ The test starts pi, reads state and commands, then closes the session. It sends 
 - Implement the UI for a new setting, or delete the setting.
 - Delete bindings and generated files with the code.
 - Documentation: user pages cover user behavior; developer pages cover design and evidence.
+- Write docs and comments in ASD-STE100 style: short sentences, active voice, one instruction per sentence, and one term for one thing.
+- When you change code, update the comments in the changed functions and the matching `docs-dev/` and `docs-user/` pages in the same change. Update both languages.
+- Before a release, check that the docs and comments describe the code in the release.
 
 ## Build the local app
 

@@ -71,7 +71,7 @@ func (s *Service) Status(ctx context.Context, workspace string) (Status, error) 
 	}
 	statusOut, err := run(ctx, dir, "status", "--porcelain=v1", "-z")
 	if err != nil {
-		return out, nil
+		return out, fmt.Errorf("git status: %w", err)
 	}
 	out.Files = parseStatus(statusOut)
 	adds := numstat(ctx, dir)
@@ -80,7 +80,7 @@ func (s *Service) Status(ctx context.Context, workspace string) (Status, error) 
 		if stat, ok := adds[f.Path]; ok {
 			f.Additions, f.Deletions, f.Binary = stat[0], stat[1], stat[2] != 0
 		} else if f.Status == "??" {
-			f.Additions = countLines(filepath.Join(out.Root, f.Path))
+			f.Additions = countLines(filepath.Join(out.Root, f.Path), out.Root)
 		}
 	}
 	return out, nil
@@ -197,12 +197,20 @@ func numstat(ctx context.Context, dir string) map[string][3]int {
 	return res
 }
 
-func countLines(path string) int {
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() || info.Size() > 2<<20 {
+func countLines(path, root string) int {
+	realRoot := root
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		realRoot = resolved
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil || !withinDir(realRoot, resolved) {
 		return 0
 	}
-	data, err := os.ReadFile(path)
+	info, err := os.Stat(resolved)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 2<<20 {
+		return 0
+	}
+	data, err := os.ReadFile(resolved)
 	if err != nil {
 		return 0
 	}
@@ -226,7 +234,7 @@ func (s *Service) Diff(ctx context.Context, workspace, path string) (string, err
 	if !safeRel(path) {
 		return "", errors.New("invalid path")
 	}
-	out, err := run(ctx, dir, "diff", "HEAD", "--no-ext-diff", "--unified=3", "--", path)
+	out, err := run(ctx, dir, "--literal-pathspecs", "diff", "HEAD", "--no-ext-diff", "--unified=3", "--", path)
 	if err == nil && strings.TrimSpace(out) != "" {
 		return out, nil
 	}
@@ -248,7 +256,11 @@ func (s *Service) Diff(ctx context.Context, workspace, path string) (string, err
 	if readErr != nil || bytes.IndexByte(data, 0) >= 0 {
 		return out, nil
 	}
-	lines := strings.Split(string(data), "\n")
+	text := strings.TrimSuffix(string(data), "\n")
+	lines := strings.Split(text, "\n")
+	if text == "" {
+		lines = nil
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "@@ -0,0 +1,%d @@\n", len(lines))
 	for _, line := range lines {
@@ -299,7 +311,7 @@ func (s *Service) Revert(ctx context.Context, workspace, path string) error {
 		}
 		paths = append(paths, file.OldPath)
 	}
-	args := append([]string{"restore", "--source=HEAD", "--staged", "--worktree", "--"}, paths...)
+	args := append([]string{"--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--"}, paths...)
 	_, err = run(ctx, dir, args...)
 	return err
 }

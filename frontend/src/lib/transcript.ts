@@ -177,12 +177,21 @@ function assistantBlocks(
 /** Marks the note that says the transcript is a prefix of a longer session. */
 export const TRUNCATED_NOTE_ID = "truncated-transcript";
 
-export function buildTranscript(
+/** TranscriptIndex is the compiled form of the recorded entries. */
+export type TranscriptIndex = {
+  items: ChatItem[];
+  results: Map<string, ToolResultView>;
+};
+
+/**
+ * indexEntries compiles the recorded entries. Call it when entries or runs
+ * change, not when live text changes: a streaming delta must not rebuild
+ * the whole transcript.
+ */
+export function indexEntries(
   entries: Entry[],
-  live: LiveAssistant | null,
   runs: Record<string, ToolRunView> = {},
-  truncated = false,
-): ChatItem[] {
+): TranscriptIndex {
   const results = new Map<string, ToolResultView>();
   const paired = new Set<string>();
   for (const entry of entries) {
@@ -290,35 +299,66 @@ export function buildTranscript(
         break;
     }
   }
+  return { items, results };
+}
 
-  if (live && live.blocks.length > 0) {
-    const blocks: AssistantBlock[] = live.blocks
-      .filter((block): block is AssistantBlock => Boolean(block))
-      .map((block) => {
-        if (block.kind === "tool") {
-          return {
-            ...block,
-            result: results.get(block.id) ?? block.result,
-            run: runs[block.id] ?? block.run,
-          };
-        }
-        return block;
-      });
-    items.push({
-      kind: "assistant",
-      id: `live-${live.startedAt}`,
-      blocks,
-      model: live.model,
-      provider: live.provider,
-      usage: live.usage,
-      live: true,
-    });
-  }
+/**
+ * withLive appends the live assistant item and the truncation note to an
+ * indexed transcript. It copies only the item array, so a streaming delta
+ * costs O(items) references instead of a full rebuild.
+ */
+export function withLive(
+  index: TranscriptIndex,
+  live: LiveAssistant | null,
+  runs: Record<string, ToolRunView> = {},
+  truncated = false,
+): ChatItem[] {
+  const tail = live && live.blocks.length > 0 ? liveAssistantItem(live, index.results, runs) : null;
+  if (!tail && !truncated) return index.items;
+  const items = index.items.slice();
+  if (tail) items.push(tail);
   if (truncated) {
     // The renderer supplies the copy so the string stays translatable.
     items.push({ kind: "note", id: TRUNCATED_NOTE_ID, text: "" });
   }
   return items;
+}
+
+function liveAssistantItem(
+  live: LiveAssistant,
+  results: Map<string, ToolResultView>,
+  runs: Record<string, ToolRunView>,
+): ChatItem {
+  const blocks: AssistantBlock[] = live.blocks
+    .filter((block): block is AssistantBlock => Boolean(block))
+    .map((block) => {
+      if (block.kind === "tool") {
+        return {
+          ...block,
+          result: results.get(block.id) ?? block.result,
+          run: runs[block.id] ?? block.run,
+        };
+      }
+      return block;
+    });
+  return {
+    kind: "assistant",
+    id: `live-${live.startedAt}`,
+    blocks,
+    model: live.model,
+    provider: live.provider,
+    usage: live.usage,
+    live: true,
+  };
+}
+
+export function buildTranscript(
+  entries: Entry[],
+  live: LiveAssistant | null,
+  runs: Record<string, ToolRunView> = {},
+  truncated = false,
+): ChatItem[] {
+  return withLive(indexEntries(entries, runs), live, runs, truncated);
 }
 
 /** A short target for a tool row, derived from common argument shapes. */

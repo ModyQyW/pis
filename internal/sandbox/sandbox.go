@@ -6,7 +6,6 @@ package sandbox
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -16,12 +15,17 @@ import (
 // write, then re-allows the places pi must write: the project, its own
 // configuration and session folders, the plan file, and temporary storage.
 // Reads stay open, so pi still reads credentials and models from ~/.pi.
+// A deny rule comes after the allow list, so it wins for its subpaths.
 const profile = `(version 1)
 (allow default)
 (deny file-write*)
 (allow file-write*
 %s)
 `
+
+// sandboxExec is the system sandbox launcher. An absolute path keeps a
+// writable directory on PATH from replacing the launcher.
+const sandboxExec = "/usr/bin/sandbox-exec"
 
 // Writes are the places a sandboxed pi may write.
 type Writes struct {
@@ -36,7 +40,7 @@ func Supported() bool {
 	if runtime.GOOS != "darwin" {
 		return false
 	}
-	_, err := exec.LookPath("sandbox-exec")
+	_, err := os.Stat(sandboxExec)
 	return err == nil
 }
 
@@ -60,7 +64,7 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 	if !Supported() {
 		return "", nil, noop, fmt.Errorf("the PiS sandbox needs macOS with sandbox-exec")
 	}
-	for _, p := range writablePaths(w) {
+	for _, p := range append(writablePaths(w), deniedPaths(w)...) {
 		// The policy is an s-expression: a quote or backslash in a path
 		// could end the string early and change the rule.
 		if strings.ContainsAny(p, "\"\\") {
@@ -77,7 +81,7 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 		cleanup()
 		return "", nil, noop, err
 	}
-	return "sandbox-exec", append([]string{"-f", path, exe}, args...), cleanup, nil
+	return sandboxExec, append([]string{"-f", path, exe}, args...), cleanup, nil
 }
 
 // writablePaths lists every directory the policy allows a write in.
@@ -98,15 +102,53 @@ func writablePaths(w Writes) []string {
 	return paths
 }
 
-// renderProfile fills the policy with the writable paths.
+// deniedPaths lists the directories that hold programs executed outside the
+// sandbox: pi launchers, the global bun package store, and tool bin folders.
+// A sandboxed command must not replace a program that the app or the shell
+// runs later.
+func deniedPaths(w Writes) []string {
+	var out []string
+	if w.AgentDir != "" {
+		out = append(out, filepath.Join(w.AgentDir, "bin"))
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return out
+	}
+	return append(out,
+		filepath.Join(home, ".bun", "bin"),
+		filepath.Join(home, ".bun", "install", "global"),
+		filepath.Join(home, "go", "bin"),
+		filepath.Join(home, ".local", "bin"),
+		filepath.Join(home, "Library", "pnpm"),
+		filepath.Join(home, ".local", "share", "pnpm"),
+		filepath.Join(home, ".npm-global"),
+		filepath.Join(home, ".volta"),
+	)
+}
+
+// renderProfile fills the policy with the writable paths and the deny rules.
 func renderProfile(w Writes) string {
-	return fmt.Sprintf(profile, profileFor(w))
+	text := fmt.Sprintf(profile, profileFor(w))
+	if deny := denyProfileFor(w); deny != "" {
+		text += "(deny file-write*\n" + deny + ")\n"
+	}
+	return text
 }
 
 // profileFor renders the allow list. Paths are resolved, because the policy
 // matches real paths and /tmp is a symlink to /private/tmp.
 func profileFor(w Writes) string {
-	paths := writablePaths(w)
+	return subpathRules(writablePaths(w))
+}
+
+// denyProfileFor renders the deny list with the same normalization as the
+// allow list.
+func denyProfileFor(w Writes) string {
+	return subpathRules(deniedPaths(w))
+}
+
+func subpathRules(paths []string) string {
 	seen := map[string]bool{}
 	rules := make([]string, 0, len(paths))
 	for _, p := range paths {

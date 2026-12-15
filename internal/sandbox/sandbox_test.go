@@ -74,3 +74,38 @@ func TestWrapRejectsQuotesInAPath(t *testing.T) {
 		t.Fatal("want an error for a quoted path")
 	}
 }
+
+// The sandbox allows build caches, but a command must not replace a program
+// that the app or the shell runs outside the sandbox.
+func TestWrapDeniesLauncherWrites(t *testing.T) {
+	if !Supported() {
+		t.Skip("no sandbox on this platform")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	bin := filepath.Join(home, ".bun", "bin")
+	cache := filepath.Join(home, ".bun", "install", "cache")
+	for _, dir := range []string{bin, cache} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	project := t.TempDir()
+	exe, args, cleanup, err := Wrap("/bin/sh", nil, Writes{Project: project})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	run := func(script string) error {
+		return exec.Command(exe, append(args, "-c", script)...).Run()
+	}
+	if err := run("echo ok > " + filepath.Join(cache, "x")); err != nil {
+		t.Fatalf("cache write failed: %v", err)
+	}
+	if err := run("echo no > " + filepath.Join(bin, "pi")); err == nil {
+		t.Fatal("write to ~/.bun/bin was allowed")
+	}
+	if _, err := os.Stat(filepath.Join(bin, "pi")); err == nil {
+		t.Fatal("launcher file exists")
+	}
+}

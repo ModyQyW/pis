@@ -30,6 +30,22 @@ func TestStripJSONCRemovesCommentsAndTrailingCommas(t *testing.T) {
 	}
 }
 
+// A project can commit a symlink to a device or a pipe. ReadFile must refuse
+// it instead of blocking on a read with no end.
+func TestReadFileRejectsNonRegularFile(t *testing.T) {
+	dir := t.TempDir()
+	link := dir + "/mcp.json"
+	if err := os.Symlink("/dev/null", link); err != nil {
+		t.Skip("symlinks not supported")
+	}
+	if _, _, err := ReadFile(link, 1024); err == nil {
+		t.Fatal("device file was accepted")
+	}
+	if _, _, err := ReadFile(dir, 1024); err == nil {
+		t.Fatal("directory was accepted")
+	}
+}
+
 func TestReadFileTrimsBOM(t *testing.T) {
 	path := t.TempDir() + "/settings.json"
 	data := append([]byte{0xef, 0xbb, 0xbf}, []byte(`{"a":1}`)...)

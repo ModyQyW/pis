@@ -59,13 +59,13 @@ Smart checks these cases unless a rule decides first:
 - Paths outside the workspace in shell commands, edits, writes, and searches, including absolute paths, `../` paths, and `$HOME` paths. Smart does not ask before reading an ordinary file outside the project.
 - Sensitive files, for example `.env`, SSH private keys, npm and PyPI credentials, and `auth.json`. A name is checked with or without a path, so `cat id_rsa` asks too.
 - Edits or writes to files outside the workspace.
-- Reads of a sensitive file, or of agent configuration such as SSH and cloud credentials.
+- Reads of a sensitive file, or of agent configuration such as SSH, cloud credentials, and pi's agent folder, including `models.json` that holds provider API keys.
 - Writes to protected paths, for example `.git`, `.pi`, `.agents`, `.claude`, `.codex`, and shell startup files.
 - Searches that start outside the workspace.
 - Extension tools whose names look like tools that change files.
 - Calls from a detected computer-control or browser-control package that change
   the screen or a browser.
-- Inline interpreter code (`python3 -c`, `node -e`, `sh -c`), script files, shell command substitution, destructive `find` and `fd` actions, and writes outside the workspace through a redirect or `tee`.
+- Inline interpreter code (`python3 -c`, `node -e`, `sh -c`), script files, shell command substitution, destructive `find` and `fd` actions, and writes outside the workspace through a redirect or `tee`. A redirect matches with or without a space before `>`.
 
 Smart uses heuristics. It does not parse every shell construct, and an approved script can write files. Use a container, a VM, a restricted user, or pi's own isolation when you need a hard boundary.
 
@@ -111,7 +111,8 @@ PiS checks rules in this order: deny, ask, allow. The first action that matches 
 
 - A rule without a match covers the whole tool. `allow *` covers every tool.
 - A shell match is a glob on the full command. `*` matches any text.
-- A path match is a glob. `*` matches inside one path segment. `**` matches across segments. A pattern without a slash matches the file name. `~` is the home folder. A relative path starts at the project.
+- A path match is a glob. `*` matches inside one path segment. `**` matches across segments. A pattern without a slash matches the file name. `~` is the home folder. A relative path starts at the project. A path match ignores letter case.
+- PiS stores actions and tool names in lowercase. The bridge matches them without regard to case.
 - Rules apply to new sessions. They apply only while PiS approvals are on. Allow all and another approval extension turn them off.
 
 A rule is a match, not a sandbox. A rule can name a tool that PiS does not know, but a match works only for shell tools and file tools.

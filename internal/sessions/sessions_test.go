@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -309,5 +310,35 @@ func TestSearchFindsActiveBranchText(t *testing.T) {
 	}
 	if !strings.Contains(hits[0].Snippet, "watcher rename") {
 		t.Fatalf("snippet = %q", hits[0].Snippet)
+	}
+}
+
+// A session larger than the search window must still match its newest
+// messages, not only its oldest bytes.
+func TestSearchReadsTailOfLargeSession(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", base)
+	cwd := t.TempDir()
+	dir := filepath.Join(base, EncodeWorkspace(cwd))
+	lines := []map[string]any{
+		{"type": "session", "version": 3, "id": "big-1", "timestamp": "2026-01-01T00:00:00Z", "cwd": cwd},
+		msg("a", "", "user", "start"),
+	}
+	prev := "a"
+	filler := strings.Repeat("x", 60000)
+	for i := 0; i < 40; i++ {
+		id := "f" + strconv.Itoa(i)
+		lines = append(lines, msg(id, prev, "assistant", filler))
+		prev = id
+	}
+	lines = append(lines, msg("last", prev, "user", "the redis timeout is back"))
+	writeSession(t, dir, "big.jsonl", lines, cwd)
+
+	hits, err := Search(cwd, "redis timeout", 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].ID != "big-1" || !strings.Contains(hits[0].Snippet, "redis timeout") {
+		t.Fatalf("hits = %+v", hits)
 	}
 }

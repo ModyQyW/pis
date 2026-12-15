@@ -71,13 +71,31 @@ func TestDetectedDedupesForks(t *testing.T) {
 	}
 }
 
-func TestDetectedFromNodeModules(t *testing.T) {
+// A package installed but not listed in settings is not loaded by pi.
+func TestDetectedIgnoresInstalledOnlyPackage(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "npm", "node_modules", "@gotgenes", "pi-permission-system"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	got := names(Detected(dir))
-	if len(got) != 1 || got[0] != "pi-permission-system" {
+	if got := names(Detected(dir)); len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// An entry with autoload false loads no resources, so it must not turn the
+// built-in approvals off.
+func TestDetectedSkipsAutoloadFalse(t *testing.T) {
+	dir := t.TempDir()
+	writeSettings(t, dir, `{"packages":[{"source":"npm:@gotgenes/pi-permission-system","autoload":false}]}`)
+	if got := names(Detected(dir)); len(got) != 0 {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestDetectedCountsExplicitResources(t *testing.T) {
+	dir := t.TempDir()
+	writeSettings(t, dir, `{"packages":[{"source":"npm:@gotgenes/pi-permission-system","autoload":false,"extensions":["index.ts"]}]}`)
+	if got := names(Detected(dir)); len(got) != 1 || got[0] != "pi-permission-system" {
 		t.Fatalf("got %v", got)
 	}
 }

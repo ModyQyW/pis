@@ -9,7 +9,8 @@ This page maps each user feature to its code path, data source, and tests. Read 
 `Agent.Start` validates the working directory, starts `pi --mode rpc`, and waits for `get_state`.
 
 - A new session uses a generated app id as `--session-id`.
-- A resume uses `--session <path>` and still gets a new app id.
+- A resume uses `--session <path>` and gets a new app id. If a live session already uses that file, `Start` returns the live session and does not start a second pi process.
+- `CloseByFile` closes every live session that uses the file.
 - `--approve` is added only after project trust.
 - The bridge loads with `-e <bridge>`.
 - `fetchState` fills the model, session file, session name, and run state.
@@ -45,6 +46,8 @@ A 5,000-entry mock tree rendered 24–25 rows at a time and reached the leaf aft
 pi emits token deltas as `message_update` events. The Go coalescer merges them in a 16 ms window by session, type, and content index.
 
 The frontend store keeps a `live` assistant object. `text` and `thinking` events update live blocks. `message_end` appends a full entry and clears the live object.
+
+`indexEntries` compiles the recorded entries once per change to entries or tool runs. `withLive` appends the live assistant item and the truncation note. A streaming delta copies only the item array and does not rebuild the recorded items.
 
 Edge cases:
 
@@ -143,8 +146,10 @@ Tests: `internal/trust/trust_test.go`.
 
 - The `tool_call` handler checks the policy and the tool input.
 - Smart checks destructive shell, sensitive files, outside-workspace paths, and change tools. Destructive shell covers recursive removal with `-r`, `-R`, or `--recursive`, forced `git clean`, forced, mirror, and deleting pushes, discarded changes, branch deletion, stash deletion, and package installs and runners in their short forms (`npm i`, `npm ci`, `npx`). A sensitive name is checked with or without a path, so `cat id_rsa` asks.
-- Smart also checks reads of sensitive and protected paths, searches outside the workspace, inline interpreter code, script interpreters, command substitution, destructive `find` and `fd` actions, and write redirects.
-- `internal/permissions` parses the one-rule-per-line text in `permissions.rules` and rejects unknown actions, empty matches, and a match on a tool without matchable input. The manager passes the text to the bridge as `PIS_RULES`.
+- Smart also checks reads of sensitive and protected paths, searches outside the workspace, inline interpreter code, script interpreters, command substitution, destructive `find` and `fd` actions, and write redirects. A redirect matches with or without a space before the operator.
+- Smart protects reads of pi agent configuration, including `models.json`, which holds provider API keys.
+- `internal/permissions` parses the one-rule-per-line text in `permissions.rules` and rejects unknown actions, empty matches, and a match on a tool without matchable input. `Parse` normalizes actions and tool names to lowercase, and `SetPreferences` stores the canonical text. The manager passes the text to the bridge as `PIS_RULES`. The bridge matches actions and tools without regard to case.
+- Path rules match without regard to letter case.
 - The bridge matches rules in this order: deny, ask, allow. A rule can name a shell command glob or a path glob. `allow` skips Smart and Ask all; `ask` offers only Allow once and Deny; `deny` returns a block.
 - Always allow writes one exact grant to `<dataDir>/permission-grants.jsonl`, and `PIS_GRANTS_FILE` points the bridge at it. Settings lists the grants and can clear them. Rules and grants apply to new sessions.
 - A session grant key is `tool + command or path`; a saved grant uses the same key.
@@ -155,7 +160,7 @@ Tests: `internal/trust/trust_test.go`.
 - `plan_mode_complete({ plan })` records the plan, and PiS asks before sending `Implement the plan.` after leaving plan mode.
 - Plan state is stored in a `pis-plan` entry and restored on session start. A restore reads the entry and does not write a new one, so a resumed session does not grow.
 - Settings → Plan mode picks the implementation. `internal/guard/plan.go` detects `pi-plan-mode` and `plannotator` in pi `settings.json` and in `node_modules`; `PlanMode` persists the choice, and a package that disappears falls back to the built-in mode.
-- `internal/guard/guard.go` classifies other extensions by what they do to a tool call. An `approval` package (`cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions`) owns the prompt, so PiS approvals go off unless forced. A `sandbox` package (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`) only limits reach, so PiS approvals stay on. `Detected` returns an empty slice, never nil, because the UI reads its length.
+- `internal/guard/guard.go` classifies other extensions by what they do to a tool call. An `approval` package (`cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions`) owns the prompt, so PiS approvals go off unless forced. A `sandbox` package (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`) only limits reach, so PiS approvals stay on. `Detected` counts a package only when pi loads resources from it: an entry with `autoload: false` and no resource list is skipped, and an installed package that settings do not list is skipped. `Detected` returns an empty slice, never nil, because the UI reads its length.
 - Settings → Approvals lists every source with an Active, Off, or Installed badge and a documentation link. Selecting PiS forces the guard on; selecting an approval extension turns PiS approvals off. The policy row (Smart, Ask all), the Rules field, and the saved grants appear while PiS is active. A rule or grant edit applies to new sessions.
 - Settings → Plan mode always lists PiS built-in, `pi-plan-mode`, and Plannotator. An uninstalled option is disabled; each row links to its repository or the PiS approvals page.
 - Settings → Goal selects the goal source. `internal/guard/goal.go` detects `pi-goal-x` and `pi-codex-goal` in the pi `settings.json` files and in `node_modules`. `GoalMode` stores the selection. If the package is absent, the mode falls back to Pis. The `off` mode hides the button.
@@ -172,6 +177,8 @@ Tests: `internal/bridge/bridge.test.ts`, `internal/permissions/*_test.go`, `inte
 `internal/sandbox` wraps a pi process in a macOS seatbelt profile when the Sandbox setting is on.
 
 - The profile allows everything, denies `file-write*`, then allows the project, pi's agent directory, the session directories, the plan file, `TMPDIR`, `/dev`, `~/Library/Caches`, `~/.bun`, and `~/go`.
+- After the allow list, a deny rule blocks program folders that run outside the sandbox: `<agent-dir>/bin`, `~/.bun/bin`, `~/.bun/install/global`, `~/go/bin`, `~/.local/bin`, `~/Library/pnpm`, `~/.local/share/pnpm`, `~/.npm-global`, and `~/.volta`. A sandboxed command cannot replace a program that the app or the shell runs later.
+- The profile runs `/usr/bin/sandbox-exec` by its absolute path.
 - Paths are resolved before they enter the policy, because the policy matches real paths and `/tmp` is a symlink to `/private/tmp`.
 - Reads, credentials, and the network stay open. `Supported()` is false outside macOS or without `sandbox-exec`; `SetPreferences` rejects the setting there.
 - `Manager.confine` wraps the command for each new session and runs the temp profile's cleanup when the process exits or fails to start. Open sessions keep the boundary they started with.
@@ -183,7 +190,11 @@ Tests: `internal/sandbox/sandbox_test.go` runs a real `/bin/sh` write inside and
 
 `internal/gitx` reads Git state with fixed timeouts.
 
-- `Status` parses `status --porcelain=v1 -z` and `diff --numstat -z`.
+- `Status` parses `status --porcelain=v1 -z` and `diff --numstat -z`. A failed `git status` returns an error to the page.
+- `Stage`, `Unstage`, `Commit`, `Diff`, `UnstagedDiff`, and `Revert` pass `--literal-pathspecs` to git, so a name with `[`, `*`, or `?` matches only that file.
+- `countLines` resolves symlinks, checks the repository boundary, and counts only regular files.
+- An untracked diff removes the final newline before it splits lines.
+- `AddWorktree` puts `--` before the branch name.
 - A rename uses the new path for its stat.
 - `Diff` returns the `HEAD` diff or a full addition for an untracked file.
 - `Revert` reads the full status before restoring, because a pathspec hides the rename pairing. A rename restores both the old and new path; restoring only the new one deletes it, since HEAD has no such file.
@@ -192,7 +203,7 @@ Tests: `internal/sandbox/sandbox_test.go` runs a real `/bin/sh` write inside and
 - `Stage` runs `git add -- <path>`; `Unstage` restores the index entry from `HEAD`; `Discard` restores tracked files.
 - `StagePatch` applies selected hunks from the unstaged diff to the index with `git apply --cached --unidiff-zero`. `DiscardPatch` reverses the patch in the index and worktree. `DiffDialog` splits the unstaged diff, selects hunks, and calls these methods.
 - `Commit` either commits the real index or builds a temporary index from `HEAD` plus the selected paths, so unselected staged and unstaged work stays put.
-- Review targets run `git diff HEAD` for the working tree, `git show` for one commit, or `git diff base...HEAD` for a branch range. A PR/MR diff comes from `internal/forge`.
+- Review targets run `git diff HEAD` for the working tree, `git show` for one commit, or `git diff base...HEAD` for a branch range. On a repository with no commit, the working-tree review has no tracked diff and still includes untracked files. A PR/MR diff comes from `internal/forge`.
 - No code records which lines the agent wrote; hunk selection is manual.
 
 `internal/files` lists Git files or walks the workspace, caches the list for 20 seconds, and previews files with a size limit. Preview and untracked diff resolve symlinks and check the workspace boundary.
@@ -220,7 +231,7 @@ Tests: `internal/forge/forge_test.go`, `internal/bridge/bridge.test.ts`.
 
 `Agent.ApplyRole` tries each model in order. The manager applies `default` at start, `plan` when plan mode turns on, `task` to named agents, and `review` when a review starts. Other roles are stored but not routed.
 
-The manager writes each settled run to `usage.jsonl` in the app data folder. `TodayUsage` sums only today's entries. The spend cap is checked after each assistant message; when the reported cost reaches the cap, the manager aborts the run and emits `spend-cap`. pi does not expose plan limits, speed tiers, or accounts.
+The manager writes each settled run to `usage.jsonl` in the app data folder. `TodayUsage` sums only today's entries. The spend cap is checked after each assistant message; when the reported cost reaches the cap, the manager aborts the run and emits `spend-cap`. `agent_settled` clears the cap flag, so each run starts with a fresh cap. pi does not expose plan limits, speed tiers, or accounts.
 
 Tests: `internal/settings/settings_test.go`, `internal/settings/settings_v6_test.go`, `internal/agent/usage_test.go`, `internal/agent/role_test.go`.
 
@@ -228,7 +239,7 @@ Tests: `internal/settings/settings_test.go`, `internal/settings/settings_v6_test
 
 `internal/agents` stores definitions and runs in the app data folder. Definitions hold a name, instructions, a tool list, and an optional model. `internal/app/agents_api.go` starts a child `Agent.Start` with approvals off, streams events into a run record, and exposes start, list, get, steer, stop, and delete over a loopback HTTP server with a per-process token in the environment.
 
-The bridge's `pis_agent` tool calls the same endpoint, so a child can start its own child. A run records status, output, error, and timestamps. `AgentsDialog` defines agents and watches or steers runs.
+The bridge's `pis_agent` tool calls the same endpoint, so a child can start its own child. On the HTTP route, the caller sends its session id and the server takes the workspace from that session. A caller cannot choose another workspace. A run records status, output, error, and timestamps. When a run settles, the service closes its pi process; `Stop` also closes the process. When the run list drops an old run, the service closes that process too. `AgentsDialog` defines agents and watches or steers runs.
 
 Tests: `internal/agents/agents_test.go`, `internal/app/agents_api_test.go`, `internal/bridge/bridge.test.ts`.
 
@@ -300,7 +311,7 @@ Tests: `frontend/src/store/chat.test.ts`.
 `internal/sessions.Search` scans recent sessions and the active branch.
 
 - It matches the title first.
-- It reads at most 2 MB per session for a query.
+- It reads the newest 2 MB of each session for a query and walks the active branch inside that window.
 - Summary reads cache by path, cwd, mtime, and size.
 - `List` filters a shared session directory by the header cwd.
 

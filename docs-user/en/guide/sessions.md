@@ -40,7 +40,7 @@ The palette searches:
 
 Results appear as rows. Click a result to open the session.
 
-Search reads session files. It does not change them.
+Search reads session files. It does not change them. For each session, search reads the newest 2 MB of the file.
 
 ## Rename a session
 

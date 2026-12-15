@@ -206,6 +206,7 @@ The PiS sandbox confines each new pi process to the project folder.
 
 - A command that writes outside the project fails.
 - pi can still write its own configuration and sessions, the plan file, and temporary storage.
+- A command cannot write to program folders that run outside the sandbox: `~/.bun/bin`, `~/.bun/install/global`, `~/go/bin`, `~/.local/bin`, package-manager bin folders, and `<pi-agent-dir>/bin`. The sandbox runs `/usr/bin/sandbox-exec` by its absolute path.
 - Reads, credentials, and the network stay open.
 - The setting applies to new chats. An open chat keeps the boundary it started with.
 - A build that writes a cache outside these folders fails. Turn the sandbox off for that project.

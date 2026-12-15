@@ -2,6 +2,31 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.31 (2026-12-15)
+
+- Stage, unstage, commit, and revert now treat each file name as a literal path. Before this, a name with `[`, `*`, or `?` could select another file.
+- The Sandbox now blocks writes to folders that hold programs outside the sandbox, such as `~/.bun/bin` and the pi launcher folder. The sandbox starts `/usr/bin/sandbox-exec` by absolute path.
+- The agent endpoint now takes the workspace from the parent session. A pi session cannot start an agent in another folder.
+- PiS now closes the pi process of an agent run when the run settles, stops, or leaves the run list.
+- The spend cap now applies to each run. Before this, the cap stopped working after it aborted one run.
+- A resume of a session that is already open now returns the open session. Before this, a reload started a second pi process on the same session file.
+- Permission rules now apply with any letter case, and PiS stores actions and tool names in lowercase. Path rules ignore letter case.
+- A detected approval package now turns PiS approvals off only when pi loads resources from it.
+- Smart approvals now ask before a redirect with no space before `>`, and before reads of `~/.pi/agent/models.json`. Protected reads also include the configured pi agent folder.
+- Session search now reads the newest 2 MB of a session file. Before this, a large session matched only text in its first 2 MB.
+- The composer and the Escape key now ignore keys during an IME composition. Before this, Enter could replace composed text with a suggestion, and Escape could stop the run.
+- "Implement plan" now sends the message to the chat that owns the plan.
+- A chat that only opened no longer sends a "Run finished" notification.
+- Streaming text now updates only the live tail. PiS compiles the recorded transcript once per change to entries or tool runs.
+- A failed `git status` now shows an error instead of "No changes".
+- Review of a working tree now works in a repository with no commit.
+- An untracked file diff no longer adds an empty last line.
+- Add worktree now puts the branch name after `--`.
+- Untracked file line counts and previews no longer follow symbolic links outside the repository.
+- The login terminal no longer splits a UTF-8 character across chunks.
+- The memory log now starts a new line after a torn last line.
+- Reading a non-regular file such as a device through a project config path now fails instead of blocking.
+
 ## 0.0.30 (2026-12-14)
 
 - Add Review mode. Start it from Changes or from a pull or merge request. It reviews a working tree, one commit, changes since a branch, or a PR/MR diff, reports only bugs the change introduces, ties each finding to a path and line, and asks for a verdict. The session cannot edit files while review mode is on; it turns off after the verdict.
