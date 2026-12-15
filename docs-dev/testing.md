@@ -186,6 +186,13 @@ Browser mode uses mock data. It does not replace a real pi test.
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
 
+### 0.0.34 (2026-12-15)
+
+- `bun run check`: pass. Go format, build, vet, and tests; Vite+ 134 files formatted and 122 linted; i18n coverage and 480 docs links; bridge 89 tests in 5 files; Vitest 58 tests in 12 files; frontend and docs builds (38 pages).
+- New tests cover Vibe workers and follow-up, repository settings trust and roots, security scans and reports, diagnostics bundle redaction, collaboration recording and share auth, session paging and index cache limits, declared-tool package modes, auth status, and session search budgets.
+- Release workflow `49489844482`: all jobs passed (draft, quality, macOS, Windows, Linux, verify). Release `v0.0.34` is published and latest with 23 assets and no delta files.
+- Update from 0.0.33, manual Windows/Linux desktop QA, and packaged desktop QA: skipped. No installed previous version or test machines.
+
 ### 0.0.33 (2026-12-15)
 
 - `bun run check`: pass. Go format, build, vet, and tests; Vite+ 126 files formatted and 114 linted; bridge 89 tests in 5 files; Vitest 58 tests in 12 files; frontend and docs builds (38 pages).

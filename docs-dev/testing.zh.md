@@ -186,6 +186,13 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 
 每次发布时，在这里和发布检查清单中记录完整检查结果和跳过的检查。旧记录保留在 Git 历史中。
 
+### 0.0.34（2026-12-15）
+
+- `bun run check`：通过。Go 格式、构建、vet 和测试；Vite+ 检查 134 个格式文件和 122 个 lint 文件；翻译覆盖率和 480 个文档链接；bridge 5 个文件 89 项测试；Vitest 12 个文件 58 项测试；前端和文档构建（38 页）。
+- 新测试覆盖 Vibe worker 和追问、仓库设置信任和根目录、安全扫描和报告、诊断包脱敏、协作录制和分享鉴权、会话分页和索引缓存上限、声明工具的包模式、登录状态和会话搜索读取预算。
+- 发布工作流 `49489844482`：所有任务通过（draft、quality、macOS、Windows、Linux、verify）。`v0.0.34` 已发布且为最新版本，有 23 个资源，无增量文件。
+- 从 0.0.33 升级、手动 Windows/Linux 桌面检查和打包桌面检查：跳过。没有旧版安装环境或测试机。
+
 ### 0.0.33（2026-12-15）
 
 - `bun run check`：通过。Go 格式、构建、vet 和测试；Vite+ 检查 126 个格式文件和 114 个 lint 文件；bridge 5 个文件 89 项测试；Vitest 12 个文件 58 项测试；前端和文档构建（38 页）。
