@@ -186,6 +186,14 @@ Browser mode uses mock data. It does not replace a real pi test.
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
 
+### 0.0.36 (2026-12-16)
+
+- `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 135 files and lints 123 files; bridge 91 tests in 5 files; Vitest 59 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
+- New tests cover review metadata defaults, Codex multiline MCP strings, diagnostics credential redaction, embedded bridge imports, guard and sandbox detection, symlinked project settings rejection, and reloaded security scan metadata.
+- Release workflow `49684985173`: all jobs passed (draft, quality, macOS, Linux, Windows, verify). Release `v0.0.36` is published and latest with 23 assets and no delta files.
+- Manual check: `bun run dev:web` opened Settings, Worktrees, and Agents; field labels connect to their controls, the agent cost input accepts intermediate decimal text, and the layouts render. `bun run dev` opened the PiS window with the new frontend build. The Settings dialog click-through in the desktop window was not run; the mock web preview covered it.
+- Update from 0.0.35, manual Windows/Linux desktop QA, and packaged desktop QA: skipped. No installed previous version or test machines.
+
 ### 0.0.35 (2026-12-16)
 
 - `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 135 files and lints 123 files; bridge 91 tests in 5 files; Vitest 58 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
