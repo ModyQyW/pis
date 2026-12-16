@@ -38,7 +38,7 @@ export function Checkbox({
   );
 }
 
-/** A checkbox with its label in one row; a click anywhere in the row toggles it. */
+/** Show a checkbox and its label in one row. A click on the row toggles the checkbox. */
 export function CheckboxField({
   checked,
   onCheckedChange,

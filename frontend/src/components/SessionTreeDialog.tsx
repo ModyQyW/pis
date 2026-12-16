@@ -190,7 +190,7 @@ function TreeRowView({
   const entry = node.entry;
   const active = leafId === entry.id;
   const title = entryTitle(entry);
-  // Long sessions are linear chains; cap the indent so deep rows keep a readable title.
+  // Long sessions are linear chains. Limit the indent so deep rows keep a readable title.
   return (
     <button
       type="button"

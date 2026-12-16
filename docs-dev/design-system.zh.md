@@ -70,13 +70,13 @@
 
 | 组件 | 位置 | 说明 |
 |---|---|---|
-| `Button` | `components/ui/button.tsx` | 变体：primary、secondary、outline、ghost、brand、destructive、quiet。尺寸：xs、sm、md、lg、icon、icon-xs、icon-sm、icon-lg。 |
-| `DialogSurface` / `DialogHeader` | `components/ui/dialog-shell.tsx` | 宽度 440、600、720、900。共用边框、标题栏、关闭按钮、正文和底部节奏。 |
+| `Button` | `components/ui/button.tsx` | 变体有 primary、secondary、outline、ghost、destructive 和 quiet。尺寸有 xs、sm、md、lg、icon、icon-xs、icon-sm 和 icon-lg。 |
+| `DialogSurface` / `DialogHeader` / `DialogFooter` | `components/ui/dialog-shell.tsx` | 宽度为 440（sm）、600（md）、720（lg）和 900 px（xl）。所有对话框使用同一表面、标题栏、关闭按钮、正文间距和底部间距。 |
 | `DialogOverlay` | `components/ui/dialog-shell.tsx` | 唯一的遮罩实现。 |
 | `Field`、`TextInput`、`Textarea` | `components/ui/field.tsx` | 通过 `htmlFor` 关联标签，控件边界 3:1，品牌色焦点。 |
 | `Select` | `components/ui/select.tsx` | Base UI 单选下拉。不要使用原生 `<select>`。 |
 | `Combobox` | `components/ui/combobox.tsx` | Base UI 可搜索单选下拉。弹窗支持侧栏。 |
-| `Checkbox` | `components/ui/checkbox.tsx` | Base UI 复选框。不要使用原生 `type="checkbox"`。 |
+| `Checkbox` | `components/ui/checkbox.tsx` | Base UI 复选框。用 `CheckboxField` 让复选框和标签显示在同一行。不要使用原生复选框。 |
 | `Tooltip` | `components/ui/tooltip.tsx` | Base UI 工具提示，共用延迟和弹窗表面。不要使用原生 `title=`。 |
 | `Popover` | `components/ui/popover.tsx` | Base UI 浮层，用于可交互面板；从触发器定位，共用弹窗表面。 |
 | `SectionLabel` | `components/ui/section-label.tsx` | 11 px 大写分组标签。 |

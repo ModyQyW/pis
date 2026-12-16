@@ -179,6 +179,7 @@ PIS_WORKSPACE=/path/to/project go test ./internal/sessions -run TestListRealWork
 5. 每种配色的明暗模式；焦点环可见；文本对比度 4.5:1。
 6. 900 px 及以下侧边栏覆盖并带遮罩；1100 px 及以下右侧面板变为抽屉。
 7. 中文界面没有明显的英文残留。
+8. 复选框与多行标签的第一行对齐。对话框主体滚动时，底部操作保持可见。
 
 浏览器模式使用模拟数据，不替代真实 pi 测试。
 

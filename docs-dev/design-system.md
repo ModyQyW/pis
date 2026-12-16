@@ -70,13 +70,13 @@ The desktop body size is intentionally below the 16 px web baseline. Do not intr
 
 | Component | Location | Notes |
 |---|---|---|
-| `Button` | `components/ui/button.tsx` | Variants: primary, secondary, outline, ghost, brand, destructive, quiet. Sizes: xs, sm, md, lg, icon, icon-xs, icon-sm, icon-lg. |
-| `DialogSurface` / `DialogHeader` | `components/ui/dialog-shell.tsx` | Widths 440, 600, 720, 900. Shared border, header, close button, body and footer rhythm. |
+| `Button` | `components/ui/button.tsx` | The variants are primary, secondary, outline, ghost, destructive, and quiet. The sizes are xs, sm, md, lg, icon, icon-xs, icon-sm, and icon-lg. |
+| `DialogSurface` / `DialogHeader` / `DialogFooter` | `components/ui/dialog-shell.tsx` | The widths are 440 (sm), 600 (md), 720 (lg), and 900 px (xl). All dialogs use the same surface, header, close button, body spacing, and footer spacing. |
 | `DialogOverlay` | `components/ui/dialog-shell.tsx` | The only scrim implementation. |
 | `Field`, `TextInput`, `Textarea` | `components/ui/field.tsx` | Linked label via `htmlFor`, 3:1 control border, brand focus. |
 | `Select` | `components/ui/select.tsx` | Base UI single select. Do not use native `<select>`. |
 | `Combobox` | `components/ui/combobox.tsx` | Base UI searchable single select. Supports a side rail in the popup. |
-| `Checkbox` | `components/ui/checkbox.tsx` | Base UI checkbox. Do not use native `type="checkbox"`. |
+| `Checkbox` | `components/ui/checkbox.tsx` | Base UI checkbox. Use `CheckboxField` to show the checkbox and label in one row. Do not use a native checkbox. |
 | `Tooltip` | `components/ui/tooltip.tsx` | Base UI tooltip with the shared delay and popup surface. Do not use native `title=`. |
 | `Popover` | `components/ui/popover.tsx` | Base UI popover for interactive panels; positions from the trigger and shares the popover surface. |
 | `SectionLabel` | `components/ui/section-label.tsx` | 11 px uppercase grouping label. |

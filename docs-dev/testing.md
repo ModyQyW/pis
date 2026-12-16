@@ -179,6 +179,7 @@ For frontend-only changes, use `bun run dev:web`:
 5. Dark and light modes for each palette; focus rings visible; 4.5:1 text contrast.
 6. At 900 px and below the sidebar overlays with a scrim; at 1100 px and below the right panel becomes a sheet.
 7. Chinese interface has no obvious English leftovers.
+8. Each checkbox aligns with the first line of its multiline label. Dialog footers stay visible while the body scrolls.
 
 Browser mode uses mock data. It does not replace a real pi test.
 

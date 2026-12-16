@@ -49,8 +49,8 @@ PiS 是安静、快速、原生感的 Coding Agent。它不是 IDE，也不是�
 ## 组件
 
 - Base UI 原语，配 shadcn 风格组件表面。
-- 按钮有 primary、secondary、outline、ghost、brand、destructive、quiet 七种变体，xs 到 large 五档尺寸，另有图标尺寸。
-- 对话框共用同一套表面和标题栏。宽度为 440、600、720、900 px；主体滚动，底部操作固定。
+- 按钮变体有 primary、secondary、outline、ghost、destructive 和 quiet。按钮尺寸有 xs、sm、md、lg、icon、icon-xs、icon-sm 和 icon-lg。
+- 对话框共用同一表面、标题栏和底部操作。宽度为 440、600、720 和 900 px。主体滚动，底部操作保持固定。
 - 表单控件共用一种样式，标签与输入框关联，边界保持 3:1。状态胶囊、分组标签和快捷键键帽也是共享组件，状态在各处读起来一致。
 - 单选控件暴露 `aria-pressed`；输入框标签与占位文字保持区分。
 - 产品专用表面保持定制：工具卡片、diff、审批坞、扩展状态栏、更改面板。

@@ -33,7 +33,7 @@ export function DialogDock({
       setResponding(false);
     });
   };
-  // pi resolves a dialog with a timeout on its own; the dock must not linger.
+  // pi resolves a dialog with its own timeout. The dock closes after the same timeout.
   const expired = useRef(onTimeout);
   useEffect(() => {
     expired.current = onTimeout;

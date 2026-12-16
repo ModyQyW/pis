@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.38 (2026-12-16)
+
+- Show each checkbox and its label in one row. Align the checkbox with the first line of multiline labels. Replace the native checkbox in the security scan dialog with the shared checkbox component.
+- Use the primary button style for main actions in Settings, sign-in, the composer goal popover, the dialog dock, and error screens. Remove the brand button variant.
+- Add a shared dialog footer. Keep dialog actions in the footer and use consistent sizes. Move the plan review actions out of the scrolling body.
+- Align stream rule rows. Use section labels in the Worktrees and MCP dialogs. Remove the invalid shadow class from the onboarding card.
+- Update UI docs and comments in ASD-STE100 style.
+
 ## 0.0.37 (2026-12-16)
 
 - Keep the active debug session when a new `start` request is invalid or cannot resolve its adapter. Project `.pis/dap.json` needs project trust. The approval prompt shows the adapter command.

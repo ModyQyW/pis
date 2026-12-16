@@ -5,7 +5,7 @@ import { t } from "../lib/i18n";
 
 type State = { error: Error | null };
 
-/** Keeps one render failure from unmounting the whole desktop window. */
+/** Stop one render failure from unmounting the whole desktop window. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   state: State = { error: null };
 

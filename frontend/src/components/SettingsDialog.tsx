@@ -601,8 +601,7 @@ export function SettingsDialog({
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const active = SECTIONS.find((entry) => entry.id === section) ?? SECTIONS[0]!;
-  // Only an approval package replaces PiS's own prompts; a sandbox can sit
-  // next to them.
+  // Only an approval package replaces PiS's own prompts. A sandbox can also be active.
   const detected = boot.guard.detected ?? [];
   const approvals = detected.filter((pkg) => pkg.kind === "approval").map((pkg) => pkg.name);
   const sandboxes = detected.filter((pkg) => pkg.kind === "sandbox").map((pkg) => pkg.name);
@@ -1006,7 +1005,7 @@ export function SettingsDialog({
                         <CheckboxField
                           checked={boot.settings.showWidgets}
                           onCheckedChange={(checked) => {
-                            // A raw TUI widget can draw over the app or throw.
+                            // A raw TUI widget can draw over the app or cause an error.
                             // Enabling it is a deliberate second step.
                             if (checked) {
                               setWidgetConfirm(true);
