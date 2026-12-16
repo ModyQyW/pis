@@ -186,6 +186,14 @@ Browser mode uses mock data. It does not replace a real pi test.
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
 
+### 0.0.37 (2026-12-16)
+
+- `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 136 files and lints 124 files; bridge 116 tests in 6 files; Vitest 59 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
+- New tests cover bridge shutdown and plan guards, DAP trust and start validation, LSP custom mappings and restart, memory prompt order and torn tails, archive and SQL boundaries, web output caps, and goal, loop, prewalk, advisor, and stream rule behavior.
+- Release workflow `49701243051`: all jobs passed (draft, quality, macOS, Linux, Windows, verify). Release `v0.0.37` is published and latest with 23 assets and no delta files. CI workflow `49701238518` for `bfb7fd6` passed.
+- Manual desktop check: not run; no UI changed. The docs build and frontend tests passed.
+- Update from 0.0.36, manual Windows/Linux desktop QA, and packaged desktop QA: skipped. No installed previous version or test machines.
+
 ### 0.0.36 (2026-12-16)
 
 - `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 135 files and lints 123 files; bridge 91 tests in 5 files; Vitest 59 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
