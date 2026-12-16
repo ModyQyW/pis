@@ -143,7 +143,7 @@ Git writes, forge calls, LSP, DAP, and agent runs do not enter the pi RPC stream
 - `internal/collab` records agent events under `<data>/recordings/` and serves a read-only viewer from a local HTTP listener. The viewer URL contains a random token. Loopback is the default; local-network sharing needs the user choice.
 - `internal/security` scans a workspace with local patterns and stores findings in `<data>/security-findings.json`.
 - `internal/settings` reads `.pis/settings.json` in a workspace, merges its overrides with user settings, and records each field source. Cosmetic fields merge for any project. Sandbox, approvals, and extra roots apply only after the user trusts the project. The app applies these values to new sessions and the active workspace view.
-- A child agent and a Vibe worker session are normal pi processes with `PIS_GUARD=off`. They have no approval surface, so they must run only trusted work.
+- A child agent and a Vibe worker session are normal pi processes with `PIS_GUARD=off` and `PIS_ENFORCE_RULES=1`. They have no approval surface, so deny, ask, and protected-path checks still apply. Start them only on trusted work.
 
 ## Delta coalescing
 
@@ -216,7 +216,7 @@ PiS owns:
 - `settings.json`, `window-state.json`, local drafts, and the last-session key.
 - The bundled bridge extension and its generated version folder.
  - Agent definitions and runs, the memory log, the usage ledger, saved permission grants, and session schedules.
-- The session search index (`session-index.json`), security findings, collaboration recordings, diagnostics logs, and Vibe run state.
+- The session search index (`session-index.json`), security findings and scan metadata (`security-scan-meta.json`), collaboration recordings, diagnostics logs, and Vibe run state.
 - Named profile folders at `<data>/profiles/<name>/agent/`. Each `agent` folder is a pi agent directory: pi stores its sessions, credentials, and settings there.
 
 PiS writes pi's `mcp.json`, `settings.json`, and `models.json` only after an explicit user action in the app. Writes are atomic and keep fields PiS does not edit. When you delete a session, PiS moves the file to the system Trash.

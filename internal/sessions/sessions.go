@@ -977,6 +977,12 @@ func readCwd(path string) string {
 // directory. allowProject decides whether a project sessionDir may be used;
 // pass nil to allow only user-level and standard pi directories.
 func AllowedPath(path string, allowProject func(cwd string) bool) bool {
+	return AllowedPathWithAgentDirs(path, allowProject, nil)
+}
+
+// AllowedPathWithAgentDirs also allows session files under the given agent
+// directories, so open sessions stay usable after a profile switch.
+func AllowedPathWithAgentDirs(path string, allowProject func(cwd string) bool, agentDirs []string) bool {
 	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
 		return false
 	}
@@ -994,6 +1000,11 @@ func AllowedPath(path string, allowProject func(cwd string) bool) bool {
 	}
 	if agent := AgentDir(); agent != "" {
 		roots = append(roots, filepath.Join(agent, "sessions"))
+	}
+	for _, agent := range agentDirs {
+		if agent != "" {
+			roots = append(roots, filepath.Join(agent, "sessions"))
+		}
 	}
 	if cwd := readCwd(abs); cwd != "" {
 		roots = append(roots, SessionDirs(cwd, allowProject != nil && allowProject(cwd))...)

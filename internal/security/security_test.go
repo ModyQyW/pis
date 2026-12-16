@@ -65,6 +65,9 @@ func TestScanFindsAndMasksSecretsAndTracksDismissal(t *testing.T) {
 	if got.Dismissed != 1 {
 		t.Fatalf("dismissal was not saved: %+v", got)
 	}
+	if got.Files != result.Files || !got.ScannedAt.Equal(result.ScannedAt) || got.Truncated != result.Truncated {
+		t.Fatalf("reloaded metadata = %+v, want files=%d scanned=%v", got, result.Files, result.ScannedAt)
+	}
 }
 
 func TestIngestModelFindingsKeepsDismissedFindings(t *testing.T) {

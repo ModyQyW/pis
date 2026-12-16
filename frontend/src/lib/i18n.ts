@@ -1296,6 +1296,12 @@ const zh: Record<string, string> = {
   Command: "命令",
   Arguments: "参数",
   URL: "URL",
+  "{name} is larger than 10 MB": "{name} 大于 10 MB",
+  "{name} is larger than 512 KB": "{name} 大于 512 KB",
+  "{name} looks binary": "{name} 看起来是二进制文件",
+  "Assistant image": "助手图片",
+  "Tool result": "工具结果",
+  "{count}k tokens": "{count}k token",
 };
 
 /** The Chinese translation map; the coverage check imports it. */

@@ -122,7 +122,7 @@ func (s *SessionsService) Schedules() []Schedule {
 // after the session is open; a closed session waits until it opens again.
 func (s *SessionsService) AddSchedule(sessionFile, workspace, message, dueAt string) (Schedule, error) {
 	sessionFile = strings.TrimSpace(sessionFile)
-	if !sessions.AllowedPath(sessionFile, s.trusted) {
+	if !s.allowedPath(sessionFile) {
 		return Schedule{}, errors.New("not a pi session file")
 	}
 	if info, err := os.Stat(sessionFile); err != nil || info.IsDir() {
@@ -284,7 +284,7 @@ func (s *SessionsService) removeScheduleLocked(id string) {
 
 // Pack writes a session file to a tar.gz archive chosen in a save dialog.
 func (s *SessionsService) Pack(path string) (string, error) {
-	if !sessions.AllowedPath(path, s.trusted) {
+	if !s.allowedPath(path) {
 		return "", errors.New("not a pi session file")
 	}
 	chosen, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
@@ -334,7 +334,7 @@ func (s *SessionsService) Import(cwd string) (string, error) {
 // Redact writes a copy of a session with secrets and email addresses masked.
 // The destination always comes from a save dialog.
 func (s *SessionsService) Redact(path string) (string, error) {
-	if !sessions.AllowedPath(path, s.trusted) {
+	if !s.allowedPath(path) {
 		return "", errors.New("not a pi session file")
 	}
 	base := strings.TrimSuffix(filepath.Base(path), ".jsonl") + ".redacted.jsonl"

@@ -36,8 +36,13 @@ export function ToolCard({ tool }: { tool: ToolBlock }) {
   const running = !result && (!run || run.running);
   const failed = result?.isError || run?.isError;
   const output = result?.text || run?.text || "";
-  const details = result?.details as { diff?: string; patch?: string } | undefined;
-  const diff = details?.diff || details?.patch || "";
+  const details = result?.details as { diff?: unknown; patch?: unknown } | undefined;
+  const diff =
+    typeof details?.diff === "string"
+      ? details.diff
+      : typeof details?.patch === "string"
+        ? details.patch
+        : "";
   const target = toolTarget(tool.name, tool.args);
   const Icon = iconFor(tool.name);
   const hasBody = Boolean(output || diff || result?.images.length || Object.keys(tool.args).length);
@@ -114,7 +119,7 @@ export function ToolCard({ tool }: { tool: ToolBlock }) {
                 <img
                   key={i}
                   src={`data:${img.mimeType};base64,${img.data}`}
-                  alt="Tool result"
+                  alt={t("Tool result")}
                   className="max-h-[260px] w-full rounded-md border border-border object-contain"
                 />
               ))}

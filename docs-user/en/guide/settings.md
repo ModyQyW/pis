@@ -420,7 +420,7 @@ Diagnostics shows:
 - pi path and version.
 - Settings load error, if any.
 
-Save diagnostics bundle… saves one zip file with app and pi versions, paths, redacted logs, settings, and live pi stderr tails. Diagnostics does not contain prompts, credentials, or session content.
+Save diagnostics bundle… saves one zip file with app and pi versions, paths, redacted logs, settings, and live pi stderr tails. Logs redact common token, JWT, Authorization, bearer, credential assignment, and URL credential shapes. Diagnostics does not contain prompts, credentials, or session content.
 
 Buttons:
 

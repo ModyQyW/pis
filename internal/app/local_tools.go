@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"pis/internal/files"
 )
@@ -173,6 +174,9 @@ func (a *LocalTools) workspaceFor(r *http.Request) (string, error) {
 func clipLocalText(text string, max int) (string, bool) {
 	if len(text) <= max {
 		return text, false
+	}
+	for max > 0 && !utf8.RuneStart(text[max]) {
+		max--
 	}
 	return text[:max], true
 }

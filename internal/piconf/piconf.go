@@ -151,9 +151,11 @@ func (s *Service) Inspect(workspace string) (Snapshot, error) {
 	var project map[string]any
 	trusted := false
 	if ws != "" {
-		abs, err := filepath.Abs(ws)
-		if err == nil {
+		if abs, err := filepath.Abs(ws); err == nil {
 			ws = abs
+			if resolved, err := filepath.EvalSymlinks(ws); err == nil {
+				ws = resolved
+			}
 			var decisions map[string]settings.TrustDecision
 			var fingerprints map[string]string
 			if s.store != nil {
@@ -201,6 +203,9 @@ func (s *Service) SetResourceEnabled(workspace, kind, path string, project, enab
 	trusted := false
 	if ws := strings.TrimSpace(workspace); ws != "" {
 		if normalized, err := filepath.Abs(ws); err == nil {
+			if resolved, err := filepath.EvalSymlinks(normalized); err == nil {
+				normalized = resolved
+			}
 			abs = normalized
 			var decisions map[string]settings.TrustDecision
 			var fingerprints map[string]string
@@ -543,19 +548,24 @@ func DisablePackage(agentDir, workspace string, trusted bool, source string) (bo
 	if source == "" || len(source) > 1024 || strings.ContainsAny(source, "\r\n") {
 		return false, errors.New("invalid package source")
 	}
-	paths := []string{filepath.Join(agentDir, "settings.json")}
-	if workspace != "" && trusted {
-		paths = append([]string{filepath.Join(workspace, ".pi", "settings.json")}, paths...)
-	}
 	changedAny := false
-	for _, path := range paths {
-		changed, err := disableInSettings(path, source)
+	if workspace != "" && trusted {
+		ws := canonicalWorkspace(workspace)
+		if err := rejectProjectConfigSymlinks(ws); err != nil {
+			return false, err
+		}
+		changed, err := disableInSettings(filepath.Join(ws, ".pi", "settings.json"), source, false)
 		if err != nil {
 			return false, err
 		}
-		if changed {
-			changedAny = true
-		}
+		changedAny = changed
+	}
+	changed, err := disableInSettings(filepath.Join(agentDir, "settings.json"), source, true)
+	if err != nil {
+		return false, err
+	}
+	if changed {
+		changedAny = true
 	}
 	if !changedAny {
 		return false, errors.New("package is not configured in pi settings")
@@ -590,6 +600,10 @@ func SetResourceEnabled(agentDir, workspace string, trusted bool, kind, path str
 	if project {
 		if strings.TrimSpace(workspace) == "" || !trusted {
 			return false, errors.New("trust the project before changing its resources")
+		}
+		workspace = canonicalWorkspace(workspace)
+		if err := rejectProjectConfigSymlinks(workspace); err != nil {
+			return false, err
 		}
 		base = filepath.Join(workspace, ".pi")
 		target = filepath.Join(base, "settings.json")
@@ -683,6 +697,9 @@ func SetResourceEnabled(agentDir, workspace string, trusted bool, kind, path str
 			return nil
 		}
 		setResourcePaths(root, kind, next)
+		if project {
+			return writeObjectAt(target, root, false)
+		}
 		return writeObject(target, root)
 	})
 	return changed, err
@@ -758,7 +775,41 @@ func pathWithin(root, target string) bool {
 	return rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-func disableInSettings(path, source string) (bool, error) {
+func canonicalWorkspace(workspace string) string {
+	abs, err := filepath.Abs(workspace)
+	if err != nil {
+		return filepath.Clean(workspace)
+	}
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		return resolved
+	}
+	return abs
+}
+
+func rejectProjectConfigSymlinks(workspace string) error {
+	dir := filepath.Join(workspace, ".pi")
+	for _, path := range []string{dir, filepath.Join(dir, "settings.json")} {
+		info, err := os.Lstat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%s must not be a symbolic link", filepath.Base(path))
+		}
+		if path == dir && !info.IsDir() {
+			return fmt.Errorf("%s is not a directory", filepath.Base(path))
+		}
+		if path != dir && !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file", filepath.Base(path))
+		}
+	}
+	return nil
+}
+
+func disableInSettings(path, source string, followSymlink bool) (bool, error) {
 	changed := false
 	err := withFileLock(path, func() error {
 		root, exists, err := readObjectStrict(path)
@@ -797,7 +848,7 @@ func disableInSettings(path, source string) (bool, error) {
 			return nil
 		}
 		root["packages"] = next
-		return writeObject(path, root)
+		return writeObjectAt(path, root, followSymlink)
 	})
 	return changed, err
 }
@@ -958,7 +1009,7 @@ func discoverSkills(user, project map[string]any, agentDir, ws string, trusted b
 		agentsDir := filepath.Join(home, ".agents", "skills")
 		dirs = append(dirs, sourceDir{
 			path: agentsDir, source: "agents", active: true,
-			base: filepath.Dir(agentsDir), overrides: userPatterns,
+			base: agentDir, overrides: userPatterns,
 		})
 	}
 	var unresolved []Resource
@@ -973,7 +1024,7 @@ func discoverSkills(user, project map[string]any, agentDir, ws string, trusted b
 				agentsDir := filepath.Join(current, ".agents", "skills")
 				dirs = append(dirs, sourceDir{
 					path: agentsDir, source: "project", active: true, project: true,
-					base: filepath.Dir(agentsDir), overrides: projectPatterns,
+					base: projectBase, overrides: projectPatterns,
 				})
 				if _, err := os.Stat(filepath.Join(current, ".git")); err == nil {
 					break
@@ -1836,9 +1887,15 @@ func readObjectStrict(path string) (map[string]any, bool, error) {
 }
 
 func writeObject(path string, root map[string]any) error {
-	// Dotfile setups often symlink the config into a repository. Replace the
-	// target, not the link, so the link keeps working even when it dangles.
-	path = jsonx.ResolvePath(path)
+	return writeObjectAt(path, root, true)
+}
+
+func writeObjectAt(path string, root map[string]any, followSymlink bool) error {
+	if followSymlink {
+		// Dotfile setups often symlink the config into a repository. Replace the
+		// target, not the link, so the link keeps working even when it dangles.
+		path = jsonx.ResolvePath(path)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}

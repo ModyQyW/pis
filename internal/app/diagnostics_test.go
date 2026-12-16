@@ -58,3 +58,28 @@ func TestDiagnosticsBundleContainsReportAndRedactedLogs(t *testing.T) {
 		t.Fatalf("report = %q", files["report.txt"])
 	}
 }
+
+func TestRedactLogCoversCommonSecretShapes(t *testing.T) {
+	input := strings.Join([]string{
+		"Authorization: Bearer abcdef1234567890",
+		"token=supersecretvalue123",
+		"https://user:password@example.com/path",
+		"AIza" + strings.Repeat("a", 35),
+		"eyJabcdefghij.abcdefghij.abcdefghij",
+	}, "\n")
+	got := redactLog(input)
+	for _, secret := range []string{
+		"abcdef1234567890",
+		"supersecretvalue123",
+		"user:password",
+		strings.Repeat("a", 35),
+		"eyJabcdefghij",
+	} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("secret %q leaked in %q", secret, got)
+		}
+	}
+	if !strings.Contains(got, "https://[REDACTED]@example.com/path") {
+		t.Fatalf("URL shape changed: %q", got)
+	}
+}

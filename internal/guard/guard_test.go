@@ -24,7 +24,7 @@ func names(pkgs []GuardPackage) []string {
 func TestDetectedFromSettings(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"packages":["npm:pi-subagents","npm:cc-safety-net"]}`)
-	got := names(Detected(dir))
+	got := names(Detected(dir, "", false))
 	if len(got) != 1 || got[0] != "cc-safety-net" {
 		t.Fatalf("got %v", got)
 	}
@@ -33,7 +33,7 @@ func TestDetectedFromSettings(t *testing.T) {
 func TestDetectedNamesPermissionSystemAndSandbox(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"packages":["npm:@gotgenes/pi-permission-system@46.1.0","npm:pi-sandbox","npm:pi-agent-sandbox","npm:pi-deltabox"]}`)
-	got := Detected(dir)
+	got := Detected(dir, "", false)
 	want := []GuardPackage{
 		{Name: "pi-permission-system", Kind: KindApproval},
 		{Name: "pi-sandbox", Kind: KindSandbox},
@@ -53,7 +53,7 @@ func TestDetectedNamesPermissionSystemAndSandbox(t *testing.T) {
 // The ids feed a length check in the UI, so an absent guard must be an empty
 // array and never nil.
 func TestDetectedIsNeverNil(t *testing.T) {
-	got := Detected(t.TempDir())
+	got := Detected(t.TempDir(), "", false)
 	if got == nil {
 		t.Fatal("nil slice serializes to null")
 	}
@@ -66,7 +66,7 @@ func TestDetectedIsNeverNil(t *testing.T) {
 func TestDetectedDedupesForks(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"packages":[{"source":"npm:@gotgenes/pi-permission-system"},"pi-permission-system"]}`)
-	if got := Detected(dir); len(got) != 1 {
+	if got := Detected(dir, "", false); len(got) != 1 {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -77,7 +77,7 @@ func TestDetectedIgnoresInstalledOnlyPackage(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dir, "npm", "node_modules", "@gotgenes", "pi-permission-system"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if got := names(Detected(dir)); len(got) != 0 {
+	if got := names(Detected(dir, "", false)); len(got) != 0 {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -87,7 +87,7 @@ func TestDetectedIgnoresInstalledOnlyPackage(t *testing.T) {
 func TestDetectedSkipsAutoloadFalse(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"packages":[{"source":"npm:@gotgenes/pi-permission-system","autoload":false}]}`)
-	if got := names(Detected(dir)); len(got) != 0 {
+	if got := names(Detected(dir, "", false)); len(got) != 0 {
 		t.Fatalf("got %v", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestDetectedSkipsAutoloadFalse(t *testing.T) {
 func TestDetectedCountsExplicitResources(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"packages":[{"source":"npm:@gotgenes/pi-permission-system","autoload":false,"extensions":["index.ts"]}]}`)
-	if got := names(Detected(dir)); len(got) != 1 || got[0] != "pi-permission-system" {
+	if got := names(Detected(dir, "", false)); len(got) != 1 || got[0] != "pi-permission-system" {
 		t.Fatalf("got %v", got)
 	}
 }

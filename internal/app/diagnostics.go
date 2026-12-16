@@ -26,7 +26,13 @@ type diagnosticsReport struct {
 	SessionLogs int         `json:"sessionLogs"`
 }
 
-var secretShape = regexp.MustCompile(`(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})`)
+var (
+	secretShape  = regexp.MustCompile(`sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)
+	secretAuth   = regexp.MustCompile(`(?i)(authorization\s*:\s*(?:bearer|basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}`)
+	secretBearer = regexp.MustCompile(`(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{12,}`)
+	secretAssign = regexp.MustCompile(`(?i)\b((?:api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|secret|password|passwd|token|private[_-]?key)\\?["']?\s*[=:]\s*\\?["']?)[^\s"'\\&,;]+`)
+	secretURL    = regexp.MustCompile(`(https?://)[^/\s:@]+:[^/\s@]+@`)
+)
 
 // CollectDiagnostics saves a zip bundle with versions, configuration, and
 // operational logs. It asks for a destination with a save dialog.
@@ -75,7 +81,7 @@ func (s *Service) writeDiagnosticsBundle(dest string) error {
 	if entries, err := os.ReadDir(logDir); err == nil {
 		names := []string{}
 		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".log") {
+			if !entry.Type().IsRegular() || !strings.HasSuffix(entry.Name(), ".log") {
 				continue
 			}
 			names = append(names, entry.Name())
@@ -167,7 +173,7 @@ func (s *Service) writeDiagnosticsBundle(dest string) error {
 }
 
 func readLogFile(path string, limit int64) ([]byte, error) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, errors.New("log is not a regular file")
 	}
@@ -185,6 +191,10 @@ func readLogFile(path string, limit int64) ([]byte, error) {
 }
 
 func redactLog(text string) string {
+	text = secretAuth.ReplaceAllString(text, "${1}[REDACTED]")
+	text = secretBearer.ReplaceAllString(text, "${1}[REDACTED]")
+	text = secretURL.ReplaceAllString(text, "${1}[REDACTED]@")
+	text = secretAssign.ReplaceAllString(text, "${1}[REDACTED]")
 	return secretShape.ReplaceAllString(text, "[REDACTED]")
 }
 

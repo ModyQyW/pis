@@ -4,6 +4,7 @@
 package sandbox
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -84,7 +85,10 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 		return "", nil, noop, fmt.Errorf("the PiS sandbox needs macOS with sandbox-exec or Linux with bubblewrap (bwrap)")
 	}
 	if runtime.GOOS == "linux" {
-		bexe, bargs := wrapBwrap(launcherPath, exe, args, w)
+		bexe, bargs, err := wrapBwrap(launcherPath, exe, args, w)
+		if err != nil {
+			return "", nil, noop, err
+		}
 		return bexe, bargs, noop, nil
 	}
 	for _, p := range append(writablePaths(w), deniedPaths(w)...) {
@@ -111,7 +115,7 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 // directories from the policy are bind-mounted read-write, then launcher
 // folders are mounted read-only again so a sandboxed command cannot replace
 // programs that run outside the sandbox. Network and reads stay open.
-func wrapBwrap(launcherPath, exe string, args []string, w Writes) (string, []string) {
+func wrapBwrap(launcherPath, exe string, args []string, w Writes) (string, []string, error) {
 	var out []string
 	out = append(out,
 		"--die-with-parent",
@@ -122,6 +126,7 @@ func wrapBwrap(launcherPath, exe string, args []string, w Writes) (string, []str
 	}
 	out = append(out, "--dev", "/dev")
 	seen := map[string]bool{"/": true, "/dev": true}
+	var writable []string
 	for _, p := range writablePaths(w) {
 		if p == "" {
 			continue
@@ -134,6 +139,7 @@ func wrapBwrap(launcherPath, exe string, args []string, w Writes) (string, []str
 			continue
 		}
 		seen[real] = true
+		writable = append(writable, real)
 		out = append(out, "--bind", real, real)
 	}
 	for _, p := range deniedPaths(w) {
@@ -142,12 +148,33 @@ func wrapBwrap(launcherPath, exe string, args []string, w Writes) (string, []str
 			continue
 		}
 		if _, err := os.Stat(real); err != nil {
-			continue
+			if !errors.Is(err, os.ErrNotExist) {
+				return "", nil, err
+			}
+			// A missing launcher folder inside a writable bind would let the
+			// sandbox create and fill it. Create the empty folder first so the
+			// read-only bind below protects it.
+			if !insideAny(real, writable) {
+				continue
+			}
+			if err := os.MkdirAll(real, 0o755); err != nil {
+				return "", nil, fmt.Errorf("sandbox: create denied path %s: %w", real, err)
+			}
 		}
 		out = append(out, "--ro-bind", real, real)
 	}
 	out = append(out, "--", exe)
-	return launcherPath, append(out, args...)
+	return launcherPath, append(out, args...), nil
+}
+
+func insideAny(path string, roots []string) bool {
+	for _, root := range roots {
+		rel, err := filepath.Rel(root, path)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
 }
 
 // writablePaths lists every directory the policy allows a write in.

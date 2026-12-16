@@ -239,7 +239,7 @@ func (s *Service) goalStatus(cfg settings.Settings) GoalStatus {
 }
 
 func (s *Service) guardStatus(cfg settings.Settings) GuardStatus {
-	detected := guard.Detected(sessions.AgentDir())
+	detected := DetectedGuards(cfg)
 	policy := EffectiveGuardPolicy(cfg, detected)
 	status := GuardStatus{
 		Policy:           policy,
@@ -296,7 +296,7 @@ func (s *Service) refreshAgentPolicy() {
 		return
 	}
 	cfg := s.store.Snapshot()
-	s.agent.SetGuardPolicy(EffectiveGuardPolicy(cfg, guard.Detected(sessions.AgentDir())))
+	s.agent.SetGuardPolicy(EffectiveGuardPolicy(cfg, DetectedGuards(cfg)))
 	s.agent.SetPermissionRules(cfg.Permissions.Rules)
 	s.agent.SetGrantsPath(s.grantsPath())
 	s.agent.SetSandbox(cfg.Sandbox)
@@ -760,6 +760,7 @@ func bridgeFeatures(cfg settings.Settings) agent.RuntimeFeatures {
 			}
 			payload, _ := json.Marshal(map[string]any{
 				"model":    choice,
+				"role":     role,
 				"mode":     mode,
 				"interval": interval,
 				"watch":    cfg.Advisor.Watch,

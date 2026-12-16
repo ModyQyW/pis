@@ -52,15 +52,31 @@ func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout tim
 	}
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	workspace = strings.TrimSpace(workspace)
+	action := ""
+	if len(args) > 1 {
+		action = args[1]
+	}
+	trusted := workspace != "" && s.trusted != nil && s.trusted(workspace)
+	if !trusted && len(args) > 0 {
+		args = append([]string{"--no-approve"}, args...)
+	}
 	cmd := exec.CommandContext(cctx, exe, args...)
-	if strings.TrimSpace(workspace) != "" {
+	if workspace != "" {
 		cmd.Dir = workspace
+	} else {
+		neutral, err := os.MkdirTemp("", "pis-mcp-cwd-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(neutral)
+		cmd.Dir = neutral
 	}
 	env := append([]string(nil), os.Environ()...)
 	env = append(env, "PIS=1")
 	agentDir := sessions.AgentDir()
 	tempDir := ""
-	if strings.TrimSpace(workspace) != "" && s.trusted != nil && s.trusted(workspace) {
+	if trusted {
 		if agentDir == "" {
 			return "", errors.New("pi agent directory is unavailable")
 		}
@@ -94,7 +110,7 @@ func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout tim
 		if len(detail) > 4000 {
 			detail = detail[:4000]
 		}
-		return "", fmt.Errorf("pi mcp %s: %s", strings.Join(args[1:2], " "), detail)
+		return "", fmt.Errorf("pi mcp %s: %s", action, detail)
 	}
 	if syncErr != nil {
 		return "", fmt.Errorf("save MCP credentials: %w", syncErr)
@@ -171,6 +187,9 @@ func syncMCPAuth(tempDir, agentDir string) error {
 	dst := filepath.Join(agentDir, "mcp-auth.json")
 	if current, err := os.ReadFile(dst); err == nil && bytes.Equal(current, data) {
 		return nil
+	}
+	if err := os.MkdirAll(agentDir, 0o700); err != nil {
+		return err
 	}
 	file, err := os.CreateTemp(agentDir, ".mcp-auth-*.tmp")
 	if err != nil {

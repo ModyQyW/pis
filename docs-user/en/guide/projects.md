@@ -72,7 +72,7 @@ See [Worktrees](/guide/worktrees) for the full use.
 
 ## Project files
 
-PiS reads project files. It writes `.pis/settings.json` only when you save repository settings. It writes `.pi/settings.json` when you enable or disable a project resource in Pi configuration. Import from other agents copies project skills and MCP servers from Claude Code, Codex, and OpenCode, and commands from Claude Code and OpenCode, into `.pi`. PiS does not change other project files.
+PiS reads project files. It writes `.pis/settings.json` only when you save repository settings. It writes `.pi/settings.json` when you enable or disable a project resource in Pi configuration. Import from other agents copies project skills and MCP servers from Claude Code, Codex, and OpenCode, and commands from Claude Code and OpenCode, into `.pi`. PiS refuses a config folder or settings file that is a symbolic link. PiS does not change other project files.
 
 pi can run commands and change files in the project. The result depends on the tools you allow and the approval policy.
 

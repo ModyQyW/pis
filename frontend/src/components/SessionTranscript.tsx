@@ -30,6 +30,7 @@ export function SessionTranscript({
   const stickToBottom = useRef(true);
   const previousCount = useRef(items.length);
   const [atBottom, setAtBottom] = useState(true);
+  const hasItems = items.length > 0;
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: items.length,
     enabled: items.length > 0,
@@ -88,7 +89,7 @@ export function SessionTranscript({
     });
     observer.observe(content);
     return () => observer.disconnect();
-  }, [atBottom, session.key]);
+  }, [atBottom, hasItems, session.key]);
 
   if (items.length === 0) {
     return (

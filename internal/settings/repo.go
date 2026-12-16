@@ -78,6 +78,9 @@ func LoadRepo(workspace string) (RepoConfig, bool, error) {
 	if err != nil {
 		return RepoConfig{}, false, err
 	}
+	if err := rejectRepoLinks(abs); err != nil {
+		return RepoConfig{}, false, err
+	}
 	path := RepoPath(abs)
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -190,6 +193,9 @@ func SaveRepo(workspace string, cfg RepoConfig) (RepoConfig, error) {
 	if err := ValidateRepo(clean); err != nil {
 		return RepoConfig{}, err
 	}
+	if err := rejectRepoLinks(abs); err != nil {
+		return RepoConfig{}, err
+	}
 	dir := filepath.Join(abs, ".pis")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return RepoConfig{}, err
@@ -223,6 +229,36 @@ func SaveRepo(workspace string, cfg RepoConfig) (RepoConfig, error) {
 		return RepoConfig{}, err
 	}
 	return clean, nil
+}
+
+// rejectRepoLinks rejects a symlinked .pis directory or settings file so a
+// repository cannot redirect PiS writes outside the workspace.
+func rejectRepoLinks(workspace string) error {
+	dir := filepath.Join(workspace, ".pis")
+	info, err := os.Lstat(dir)
+	if err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("repository settings directory must not be a symbolic link")
+		}
+		if !info.IsDir() {
+			return errors.New("repository settings path is not a directory")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	path := RepoPath(workspace)
+	info, err = os.Lstat(path)
+	if err == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("repository settings must not be a symbolic link")
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("repository settings must be a regular file")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // cleanRepo trims roots and reports invalid optional fields. A malformed

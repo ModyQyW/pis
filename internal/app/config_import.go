@@ -185,6 +185,7 @@ func importSkills(source, destRoot string, seen map[string]bool) ([]string, erro
 		}
 		files := 0
 		if err := copyTree(srcDir, dst, &files); err != nil {
+			_ = os.RemoveAll(dst)
 			return added, err
 		}
 		added = append(added, item.Name())
@@ -470,8 +471,10 @@ func collectCodexMCP(path string, entries map[string]json.RawMessage) {
 	}
 	current := ""
 	sub := ""
-	for _, rawLine := range strings.Split(string(data), "\n") {
-		line := stripTOMLComment(rawLine)
+	lines := strings.Split(string(data), "\n")
+	stripper := &tomlValueStripper{}
+	for lineIndex := 0; lineIndex < len(lines); lineIndex++ {
+		line := stripper.strip(lines[lineIndex])
 		if line == "" {
 			continue
 		}
@@ -512,6 +515,11 @@ func collectCodexMCP(path string, entries map[string]json.RawMessage) {
 		if key == "" || value == "" {
 			continue
 		}
+		for !tomlValueComplete(value) && lineIndex+1 < len(lines) {
+			lineIndex++
+			value += "\n" + stripper.strip(lines[lineIndex])
+		}
+		value = strings.TrimSpace(value)
 		server := get(current)
 		if sub != "" {
 			text, ok := parseTOMLString(value)
@@ -670,6 +678,129 @@ func validEnvName(name string) bool {
 	return true
 }
 
+type tomlValueStripper struct {
+	quote   byte
+	triple  bool
+	escaped bool
+}
+
+// strip removes a comment outside strings and keeps quote state across lines
+// so multi-line strings stay intact.
+func (s *tomlValueStripper) strip(line string) string {
+	var out strings.Builder
+	for i := 0; i < len(line); i++ {
+		ch := line[i]
+		if s.quote != 0 {
+			if s.triple {
+				if ch == s.quote && i+2 < len(line) && line[i+1] == s.quote && line[i+2] == s.quote {
+					out.WriteString(line[i : i+3])
+					i += 2
+					s.quote = 0
+					s.triple = false
+					continue
+				}
+				if s.quote == '"' && ch == '\\' && i+1 < len(line) {
+					out.WriteByte(ch)
+					i++
+					out.WriteByte(line[i])
+					continue
+				}
+				out.WriteByte(ch)
+				continue
+			}
+			if s.quote == '"' && s.escaped {
+				s.escaped = false
+				out.WriteByte(ch)
+				continue
+			}
+			if s.quote == '"' && ch == '\\' {
+				s.escaped = true
+				out.WriteByte(ch)
+				continue
+			}
+			if ch == s.quote {
+				s.quote = 0
+			}
+			out.WriteByte(ch)
+			continue
+		}
+		if ch == '#' {
+			break
+		}
+		if ch == '"' || ch == '\'' {
+			if i+2 < len(line) && line[i+1] == ch && line[i+2] == ch {
+				s.quote = ch
+				s.triple = true
+				out.WriteString(line[i : i+3])
+				i += 2
+				continue
+			}
+			s.quote = ch
+		}
+		out.WriteByte(ch)
+	}
+	return strings.TrimSpace(out.String())
+}
+
+func tomlValueComplete(value string) bool {
+	depth := 0
+	for i := 0; i < len(value); i++ {
+		ch := value[i]
+		if ch == '"' || ch == '\'' {
+			quote := ch
+			if i+2 < len(value) && value[i+1] == quote && value[i+2] == quote {
+				i += 3
+				closed := false
+				for i < len(value) {
+					if quote == '"' && value[i] == '\\' {
+						i += 2
+						continue
+					}
+					if value[i] == quote && i+2 < len(value) && value[i+1] == quote && value[i+2] == quote {
+						i += 2
+						closed = true
+						break
+					}
+					i++
+				}
+				if !closed {
+					return false
+				}
+				continue
+			}
+			i++
+			closed := false
+			for i < len(value) {
+				if value[i] == '\n' || value[i] == '\r' {
+					return false
+				}
+				if quote == '"' && value[i] == '\\' {
+					i += 2
+					continue
+				}
+				if value[i] == quote {
+					closed = true
+					break
+				}
+				i++
+			}
+			if !closed {
+				return false
+			}
+			continue
+		}
+		switch ch {
+		case '[':
+			depth++
+		case ']':
+			if depth > 0 {
+				depth--
+			}
+		}
+	}
+	return depth == 0
+}
+
 func stripTOMLComment(line string) string {
 	var quote byte
 	escaped := false
@@ -747,6 +878,20 @@ func parseTOMLString(value string) (string, bool) {
 	if len(value) < 2 {
 		return "", false
 	}
+	if len(value) >= 6 && (strings.HasPrefix(value, `"""`) || strings.HasPrefix(value, `'''`)) {
+		quote := value[:3]
+		if !strings.HasSuffix(value, quote) {
+			return "", false
+		}
+		body := value[3 : len(value)-3]
+		body = strings.ReplaceAll(body, "\r\n", "\n")
+		body = strings.TrimPrefix(body, "\n")
+		if quote == `'''` {
+			return body, true
+		}
+		body = strings.ReplaceAll(body, "\\\n", "")
+		return unescapeTOMLBasic(body)
+	}
 	switch value[0] {
 	case '"':
 		if value[len(value)-1] != '"' {
@@ -762,6 +907,53 @@ func parseTOMLString(value string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+func unescapeTOMLBasic(s string) (string, bool) {
+	var out strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] != '\\' {
+			out.WriteByte(s[i])
+			continue
+		}
+		i++
+		if i >= len(s) {
+			return "", false
+		}
+		switch s[i] {
+		case 'b':
+			out.WriteByte('\b')
+		case 't':
+			out.WriteByte('\t')
+		case 'n':
+			out.WriteByte('\n')
+		case 'f':
+			out.WriteByte('\f')
+		case 'r':
+			out.WriteByte('\r')
+		case '"':
+			out.WriteByte('"')
+		case '\\':
+			out.WriteByte('\\')
+		case 'u', 'U':
+			digits := 4
+			if s[i] == 'U' {
+				digits = 8
+			}
+			if i+digits >= len(s) {
+				return "", false
+			}
+			code, err := strconv.ParseUint(s[i+1:i+1+digits], 16, 32)
+			if err != nil {
+				return "", false
+			}
+			out.WriteRune(rune(code))
+			i += digits
+		default:
+			return "", false
+		}
+	}
+	return out.String(), true
 }
 
 func parseTOMLKey(key string) string {

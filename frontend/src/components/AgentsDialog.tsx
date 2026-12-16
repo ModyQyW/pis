@@ -15,7 +15,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useId, useState } from "react";
 
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -48,6 +48,8 @@ export function AgentsDialog({
   const [defs, setDefs] = useState<Definition[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
   const [draft, setDraft] = useState<Definition>(BLANK);
+  const [maxCostInput, setMaxCostInput] = useState("0");
+  const costId = useId();
   const [tools, setTools] = useState("");
   const [task, setTask] = useState("");
   const [defId, setDefId] = useState("");
@@ -107,6 +109,7 @@ export function AgentsDialog({
 
   const edit = (def: Definition) => {
     setDraft(def);
+    setMaxCostInput(String(def.maxCost ?? 0));
     setTools(def.tools.join(", "));
     setTab("definitions");
   };
@@ -114,14 +117,17 @@ export function AgentsDialog({
   const save = async () => {
     setBusy("save");
     try {
+      const parsedCost = Number(maxCostInput.trim() || "0");
       const saved = await api.agentSaveDefinition({
         ...draft,
+        maxCost: Number.isFinite(parsedCost) ? parsedCost : 0,
         tools: tools
           .split(",")
           .map((name) => name.trim())
           .filter(Boolean),
       });
       setDraft(saved);
+      setMaxCostInput(String(saved.maxCost ?? 0));
       setTools(saved.tools.join(", "));
       await load();
       toast.success(t("Agent saved"));
@@ -458,24 +464,20 @@ export function AgentsDialog({
                     <div className="flex flex-wrap items-end gap-4">
                       <Field
                         label={t("Cost limit (USD)")}
+                        htmlFor={costId}
                         hint={t(
                           "Stop the run when the reported cost reaches this amount. 0 turns the limit off.",
                         )}
                         className="w-48"
                       >
                         <TextInput
+                          id={costId}
                           type="number"
                           min="0"
                           max="10000"
                           step="0.01"
-                          value={String(draft.maxCost ?? 0)}
-                          onChange={(event) => {
-                            const value = Number(event.target.value);
-                            setDraft({
-                              ...draft,
-                              maxCost: Number.isFinite(value) ? value : 0,
-                            });
-                          }}
+                          value={maxCostInput}
+                          onChange={(event) => setMaxCostInput(event.target.value)}
                         />
                       </Field>
                       <CheckboxField
@@ -587,6 +589,7 @@ export function AgentsDialog({
             await api.agentRemoveDefinition(deleting.id);
             setDeleting(null);
             setDraft(BLANK);
+            setMaxCostInput("0");
             setTools(BLANK.tools.join(", "));
             await load();
           } catch (err) {

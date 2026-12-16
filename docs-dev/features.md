@@ -131,10 +131,10 @@ Tests: `internal/sandbox/sandbox_test.go`.
 - `Diff` returns the `HEAD` diff or a full addition for an untracked file. `Revert` reads the full status first because a pathspec hides rename pairing; a rename restores both old and new paths.
 - `Stage` runs `git add -- <path>`. `Unstage` restores the index entry from `HEAD`. `StagePatch` applies selected unstaged hunks with `git apply --cached --unidiff-zero`; `DiscardPatch` reverses the patch in index and worktree. `DiffDialog` splits the diff and calls these methods.
 - `Commit` commits the real index or builds a temporary index from `HEAD` plus selected paths, so unselected staged and unstaged work stays put. PiS does not record which lines the agent wrote.
-- Worktree list, add, and remove wrap `git worktree`.
+- Worktree list, add, and remove wrap `git worktree`. `CopyWorkingChanges` lists untracked files from the repository top for the workspace subdirectory, copies untracked symbolic links as links, and does not follow them.
 - `ReviewDiff` runs `git diff HEAD` for the working tree, `git show` for one commit, or `git diff base...HEAD` for a branch range. A repository with no commit has no tracked diff and still includes untracked files. PR/MR diffs come from `internal/forge`.
 
-`internal/files` lists Git files or walks the workspace, caches the list for 20 seconds, and previews files with a size limit. Preview and untracked diff resolve symlinks and check the workspace boundary.
+`internal/files` lists Git files or walks the workspace, caches the list for 20 seconds, and previews files with a size limit. Preview and untracked diff resolve symlinks and check the workspace boundary. `gitFiles` stops at 50,000 entries or 16 MB and times out after 5 seconds. Document previews cap each ZIP entry, stop after 2,000 EPUB HTML members, and report truncation. SQLite preview uses one 10-second deadline. Web search clips titles to 200 characters and snippets to 400 characters at rune boundaries and pairs each snippet with the next anchor.
 
 Tests: `internal/gitx/gitx_test.go`, `integration_test.go`, `staging_test.go`, `review_test.go`, `safety_test.go`, `internal/files/files_test.go`, `files_fifo_test.go`.
 
@@ -169,7 +169,7 @@ Tests: `internal/settings/settings_v6_test.go`, `internal/agent/usage_test.go`.
 
 `internal/agents` stores definitions and runs in the app data folder. Definitions hold a name, instructions, a tool list, an optional model, an optional cost limit, and an optional worktree switch. A worktree run starts on a new `pis-agent/<id>` branch. The linked worktree and branch stay after the run ends for review; remove the worktree in the Worktrees dialog when it is not needed. When start or prompt fails, PiS removes the linked worktree and branch. `internal/app/agents_api.go` starts child sessions with approvals off (`PIS_GUARD=off`) and `PIS_ENFORCE_RULES=1`, streams events into run records, and serves start, list, get, steer, stop, and delete over a loopback HTTP server with a per-process token in `PIS_AGENTS_TOKEN`. Child sessions inherit deny and ask rules and protected-path checks. Their tool list also includes `pis_agent`, `pis_web_fetch`, and `pis_read_document`; `pis_web_search` is included when web search is on. Child sessions use the workspace trust decision.
 
-The bridge's `pis_agent` tool calls the same endpoint, so a child can start its own child. The HTTP route takes the workspace from the caller's parent session; a caller cannot choose another workspace. Runs record status, output, error, and timestamps. When a run settles, `Stop` runs, or the run list evicts an old run, the service closes that pi process. `AgentsDialog` defines agents and watches or steers runs.
+The bridge's `pis_agent` tool calls the same endpoint, so a child can start its own child. The HTTP route takes the workspace from the caller's parent session; a caller cannot choose another workspace. Runs record status, output, error, and timestamps. When a run settles, `Stop` runs, or the run list evicts an old run, the service closes that pi process. `AgentsDialog` defines agents and watches or steers runs. The cost field keeps the typed text until save, and a run stops after a message pushes the reported cost to the limit.
 
 `internal/app/local_tools.go` serves the bridge's web and document tools on a token-protected loopback endpoint. `PIS_TOOLS_URL` and `PIS_TOOLS_TOKEN` point the bridge at this endpoint. Every route requires an open session in `X-Pis-Session`; the server resolves the workspace from that session and ignores workspace fields in the request body. `pis_web_fetch` reads a public HTTP(S) page through `internal/files.FetchURL`. `pis_web_search` is registered only when the `webSearch` setting is on, searches DuckDuckGo HTML results, and the server refuses it when the setting is off. `pis_read_document` reads PDF, Word, PowerPoint, Excel, and EPUB text through `files.ReadDocument` inside the workspace.
 
@@ -185,7 +185,7 @@ Tests: `internal/memory/memory_test.go`, `internal/bridge/bridge.test.ts`.
 
 ## Code intelligence
 
-`internal/bridge/lsp.ts` starts a language server on demand over stdio, initializes it for the workspace, and registers `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, and `pis_lsp_diagnostics`. It maps common file extensions and project markers to `gopls`, `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, and `clangd` for C and C++. `PIS_LSP_SERVERS` overrides the map.
+`internal/bridge/lsp.ts` starts a language server on demand over stdio, initializes it for the workspace, and registers `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, and `pis_lsp_diagnostics`. It maps common file extensions and project markers to `gopls`, `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, and `clangd` for C and C++. `PIS_LSP_SERVERS` overrides the map. `pis_lsp_rename` checks every affected path with the write policy before it sends edits, so protected paths and paths outside approved roots stay unchanged.
 
 `internal/bridge/dap.ts` registers one `pis_debug` tool. It starts a DAP adapter over stdio or TCP, sets breakpoints, continues, reads stack frames and variables, and stops. `PIS_DAP` or `<workspace>/.pis/dap.json` supplies a custom adapter command. Without either, PiS uses `dlv dap` when `dlv` is installed; `debugpy`, `lldb-dap`, and `node` work through explicit configuration.
 
@@ -202,7 +202,7 @@ Tests: `internal/bridge/lsp.test.ts`, `internal/bridge/dap.test.ts`.
 - `Models` runs `pi --list-models` and parses provider and model columns.
 - `SetDefaults`, `SaveProvider`, `RemoveProvider`, `AddPath`, `RemovePath`, `AddPackage`, and `RemovePackage` write pi's `settings.json` or `models.json` atomically under `<file>.lock`. The file is read inside the lock. Unknown fields and per-model fields are preserved.
 - `SetResourceEnabled` adds or removes an exact `-path` exclusion or `+path` inclusion for a discovered skill, extension, prompt, or theme. A project change needs trust. It preserves glob exclusions and other entries.
-- `ImportAgentConfig` copies project skills from `.claude`, `.codex`, and `.opencode` into `.pi/skills`, commands from `.claude` and `.opencode` into `.pi/prompts`, and MCP servers from Claude, Codex, and OpenCode into `.pi/mcp.json`. The Codex MCP import keeps command, args, cwd, env, env_vars, URL, bearer token, HTTP header, and environment header fields. It escapes literal Codex values so pi does not run them as commands. Existing files and names stay unchanged. It requires a trusted workspace and rejects symlinks.
+- `ImportAgentConfig` copies project skills from `.claude`, `.codex`, and `.opencode` into `.pi/skills`, commands from `.claude` and `.opencode` into `.pi/prompts`, and MCP servers from Claude, Codex, and OpenCode into `.pi/mcp.json`. The Codex MCP import keeps command, args, cwd, env, env_vars, URL, bearer token, HTTP header, and environment header fields. The Codex reader joins multiline basic and literal strings and keeps `#` inside strings. It escapes literal Codex values so pi does not run them as commands. Existing files and names stay unchanged. It requires a trusted workspace and rejects symlinks.
 - `Inspect` returns only `apiKeySet` and `apiKeyEnv`; a stored key never reaches the page. A saved key goes to `models.json`, and the input stays blank on the next edit.
 - `InstallPackage`, `UninstallPackage`, and `UpdatePackages` run `pi install`, `pi remove`, and `pi update` from a neutral temporary directory after an explicit user action.
 
@@ -247,8 +247,8 @@ Tests: `internal/sessions/sessions_test.go`.
 - `Pack` writes a tar.gz archive with the session JSONL and its header. `Unpack` reads an archive and writes a new session file with a fresh UUID in the session directory; files over 128 MB fail. `Redact` writes a copy with known secret shapes and sensitive JSON keys replaced by `[REDACTED]`. `Import` reads a Claude or Codex session file and converts its messages into a new pi session.
 - `Collect` moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` under the active pi agent folder, except the newest five sessions of the workspace and open sessions.
 - `Pinned` and `SetPinned` keep pinned session paths in `<data>/session-pins.json`; missing files are omitted and the sidebar lists pinned chats first.
-- `MoveToWorktree` creates a branch and linked worktree, copies uncommitted and untracked changes, and writes a copied session for the new workspace. The original worktree and session stay unchanged. `Clear context` calls `Agent.NewSession`, which starts a fresh pi session for the same app session.
-- `SessionsService` requires a known workspace for unpack and import. The new session file uses a generated UUID name in the active session directory.
+- `MoveToWorktree` creates a branch and linked worktree, copies uncommitted and untracked changes, and writes a copied session for the new workspace. The copy keeps untracked symbolic links as links. The original worktree and session stay unchanged. `Clear context` calls `Agent.NewSession`, which starts a fresh pi session for the same app session.
+- `SessionsService` requires a known workspace for unpack and import. The new session file uses a generated UUID name in the active session directory. Allowed session paths include every named profile agent directory, so open sessions stay usable after a profile switch.
 - `Profiles` lists the default profile and the profile folders under `<data>/profiles/`. `SetProfile` validates the name, creates `<data>/profiles/<name>/agent/` when needed, saves the setting, and sets `PI_CODING_AGENT_DIR` for new pi processes.
 
 Tests: `internal/sessions/ops_test.go`, `internal/app/session_ops_test.go`.
@@ -276,7 +276,7 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 - `pis_archive`: list zip and tar entries and read one text member. Reads stop at 64 KiB and reject members that start with `-` or contain `..`.
 - `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -readonly`; `readfile()` and `writefile()` are unavailable.
 
-`internal/bridge/tools_web.ts` registers `pis_web_fetch`, the opt-in `pis_web_search`, and `pis_read_document`. These tools call the local tool endpoint and cap returned text at 20,000 characters. The document tool reads PDF, Word, PowerPoint, Excel, and EPUB files inside the session workspace.
+`internal/bridge/tools_web.ts` registers `pis_web_fetch`, the opt-in `pis_web_search`, and `pis_read_document`. These tools call the local tool endpoint and cap returned text at 20,000 characters. Each request combines the tool abort signal with a 30-second deadline and clears the timer when the request ends. The document tool reads PDF, Word, PowerPoint, Excel, and EPUB files inside the session workspace.
 
 `internal/files/formats.go` extends `Preview` beyond text:
 
@@ -303,7 +303,7 @@ Tests: `internal/vibe/vibe_test.go`.
 
 ## Multi-root workspaces and repository settings
 
-`internal/settings/repo.go` defines `.pis/settings.json` with optional overrides for theme, palette, language, send key, sandbox, permissions, extra roots, model roles, prewalk, compaction, and stream rules. Cosmetic overrides merge for every project. Sandbox, permissions, extra roots, and workflow overrides apply only when the project is trusted. Relative extra roots resolve from the workspace. Missing folders are omitted, duplicates collapse, and at most 16 roots are accepted. The file must be a regular file, not a symlink, and at most 256 KB. `SaveRepo` writes atomically after an explicit user action.
+`internal/settings/repo.go` defines `.pis/settings.json` with optional overrides for theme, palette, language, send key, sandbox, permissions, extra roots, model roles, prewalk, compaction, and stream rules. Cosmetic overrides merge for every project. Sandbox, permissions, extra roots, and workflow overrides apply only when the project is trusted. Relative extra roots resolve from the workspace. Missing folders are omitted, duplicates collapse, and at most 16 roots are accepted. The `.pis` folder and settings file must be regular entries, not symbolic links, and the file is at most 256 KB. Project `.pi/settings.json` writes also reject a symlinked folder or file. `SaveRepo` writes atomically after an explicit user action.
 
 `internal/app/repo.go` binds `EffectiveSettings`, `SetRepoConfig`, `ChooseWorkspaceRoot`, `SetWorkspaceRoots`, `RemoveWorkspaceRoot`, and `DisableGuardPackage`. The manager applies repository overrides at session start only when the project is trusted. A repository approval override follows the same detected-guard rule as user settings. The manager resolves repository roots, writes a per-session roots file, and passes it as `PIS_ROOTS_FILE`. `SetWorkspaceRoots` resolves relative input from the workspace and checks that a session belongs to the workspace. It calls `agent.SetSessionRoots` only for a trusted, unconfined live session. A sandboxed session keeps its start roots. The bridge reads the file on the next check, and the sandbox gets the roots at process start. `RepositorySettings` and `WorkspaceRootsDialog` show and edit these values and warn when the project is untrusted.
 
@@ -315,13 +315,13 @@ Tests: `internal/settings/repo_test.go`, `internal/agent/roots_test.go`, `intern
 
 `modelSecurityFindings` runs a one-shot headless pi request with the `review` role on the working diff, parses a JSON array, drops paths outside the requested scope and generated or vendored paths, and caps the result at 50 findings. `IngestModelFindings` merges the findings into the saved result and keeps dismissed model findings in scope.
 
-`Service.Scan` saves and merges findings in `<data>/security-findings.json`. `Dismiss` marks one finding dismissed and keeps the last scan metadata (scope, time, file count, and truncation) for the open dialog. `Findings` returns the saved result. `Export` writes JSON, SARIF, or Markdown through a native save dialog. The dialog starts a scan, lists findings, and can export the report. The scan is not a dependency audit, binary scanner, or hosted service.
+`Service.Scan` saves and merges findings in `<data>/security-findings.json`. Scan metadata (scope, time, file count, and truncation) is saved in `<data>/security-scan-meta.json`, so `Findings` restores the last result after a restart. `Dismiss` keeps this metadata. `Export` writes JSON, SARIF, or Markdown through a native save dialog, and a model finding adds the `model` rule to SARIF. The dialog starts a scan, lists findings, and can export the report. The scan is not a dependency audit, binary scanner, or hosted service.
 
 Tests: `internal/security/security_test.go`.
 
 ## Diagnostics
 
-`Service.CollectDiagnostics` asks for a save path and writes one zip atomically. It contains `diagnostics.json` with app version, platform, paths, and pi path/version, `report.txt`, `settings.json`, the last 10 log files (up to 512 KB each), and `logs/agent-stderr.txt` with live pi stderr tails. Known secret shapes are redacted from logs. The zip does not include prompts or session history.
+`Service.CollectDiagnostics` asks for a save path and writes one zip atomically. It contains `diagnostics.json` with app version, platform, paths, and pi path/version, `report.txt`, `settings.json`, the last 10 log files (up to 512 KB each), and `logs/agent-stderr.txt` with live pi stderr tails. Log readers accept only regular files and do not follow symbolic links. Logs redact token, JWT, Authorization, bearer, credential assignment, and URL userinfo shapes. The zip does not include prompts or session history.
 
 `main.go` writes `pis.log` under `<data>/logs/`. Settings can copy the short diagnostics report or save the zip bundle.
 
@@ -339,7 +339,7 @@ Tests: `internal/collab/collab_test.go`.
 
 `internal/piconf/auth_status.go` adds `AuthReady`, which runs `pi auth check --provider <id> --json` and falls back to plain `ready` output for older pi builds. PiS never reads `auth.json`. The first-launch checklist shows project open and pi sign-in steps in the empty state and stores dismissal in `settings.json`.
 
-`main.go --self-check` runs settings, bridge, session index, security, collab, and diagnostics checks without opening a window. CI runs it on macOS, Windows, and Linux. `scripts/check-pi-version.sh --strict` checks the pinned pi version before release. `scripts/test-installed-update.sh` builds a signed local update and runs the installed update self-check. `scripts/check-i18n.mjs` checks literal Chinese key coverage and stale translation entries. `scripts/check-docs-links.mjs` checks relative and site-absolute Markdown link targets and anchors.
+`main.go --self-check` runs settings, bridge, session index, security, collab, and diagnostics checks without opening a window. CI runs it on macOS, Windows, and Linux. `scripts/check-pi-version.sh --strict` checks the pinned pi version before release. `scripts/test-installed-update.sh` builds a signed local update and runs the installed update self-check. `scripts/check-i18n.mjs` checks literal and conditional translation keys, verifies allowlisted dynamic expressions, and checks stale translation entries. `scripts/check-docs-links.mjs` checks relative and site-absolute Markdown link targets and anchors.
 
 Tests: `internal/piconf/auth_status.go` callers, `selfcheck.go`, and the scripts listed above.
 

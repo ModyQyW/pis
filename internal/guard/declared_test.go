@@ -107,7 +107,7 @@ export default function (pi) {
   pi.on("tool_call", async () => undefined);
 }
 `)
-	got := Detected(dir)
+	got := Detected(dir, "", false)
 	if len(got) != 1 || got[0].Kind != KindApproval || got[0].Name != "npm:my-safety" {
 		t.Fatalf("detected = %#v", got)
 	}

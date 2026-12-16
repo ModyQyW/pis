@@ -406,11 +406,12 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	roles := cloneRoles(m.roles)
 	m.mu.Unlock()
 	guardPolicy, permissionRules, confined, repoRoots := applyRepoConfig(
-		cwd, req.Trusted, guardPolicy, permissionRules, confined, guard.Detected(sessions.AgentDir()),
+		cwd, req.Trusted, guardPolicy, permissionRules, confined,
+		guard.Detected(sessions.AgentDir(), cwd, req.Trusted),
 	)
 	var sessionRoles map[string]settings.Role
 	if req.Trusted {
-		if repo, _, err := settings.LoadRepo(cwd); err == nil {
+		if repo, exists, _ := settings.LoadRepo(cwd); exists {
 			if repo.Roles != nil {
 				merged := cloneRoles(roles)
 				for id, role := range repo.Roles {
@@ -427,9 +428,6 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	}
 	roots := mergeRoots(cwd, repoRoots)
 	rootsFile := m.rootsPath(id)
-	if err := writeRootsFile(rootsFile, roots); err != nil {
-		return SessionInfo{}, err
-	}
 	if guardPolicy == "" {
 		guardPolicy = "off"
 	}
@@ -507,16 +505,23 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		m.mu.Unlock()
 		return SessionInfo{}, fmt.Errorf("session id %q is already in use", id)
 	}
+	if err := writeRootsFile(rootsFile, roots); err != nil {
+		m.mu.Unlock()
+		return SessionInfo{}, err
+	}
 	m.sessions[id] = s
 	m.mu.Unlock()
-
 	exe, args, cleanup, err := m.confine(confined, exe, args, cwd, req.Trusted, planFile, roots)
 	if err != nil {
 		m.mu.Lock()
-		if m.sessions[id] == s {
+		owned := m.sessions[id] == s
+		if owned {
 			delete(m.sessions, id)
 		}
 		m.mu.Unlock()
+		if owned {
+			_ = os.Remove(rootsFile)
+		}
 		return SessionInfo{}, err
 	}
 	proc, err := startProcess(processOptions{
@@ -534,11 +539,14 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		},
 		onExit: func(err error, tail string) {
 			m.mu.Lock()
-			if m.sessions[id] == s {
+			owned := m.sessions[id] == s
+			if owned {
 				delete(m.sessions, id)
 			}
 			m.mu.Unlock()
-			_ = os.Remove(s.rootsFile)
+			if owned {
+				_ = os.Remove(s.rootsFile)
+			}
 			msg := ""
 			if err != nil {
 				msg = err.Error()
@@ -573,10 +581,14 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	if err != nil {
 		proc.close()
 		m.mu.Lock()
-		if m.sessions[id] == s {
+		owned := m.sessions[id] == s
+		if owned {
 			delete(m.sessions, id)
 		}
 		m.mu.Unlock()
+		if owned {
+			_ = os.Remove(rootsFile)
+		}
 		return SessionInfo{}, err
 	}
 	m.mu.Lock()
@@ -785,6 +797,25 @@ func applyRepoFeatures(base RuntimeFeatures, repo settings.RepoConfig, roles map
 			}
 		} else {
 			out.RoleModels = ""
+		}
+		if out.Advisor != "" {
+			var payload map[string]any
+			if json.Unmarshal([]byte(out.Advisor), &payload) == nil {
+				role, _ := payload["role"].(string)
+				if role == "" {
+					role = "advisor"
+				}
+				choice, ok := resolveRoleModel(roles, role)
+				if !ok {
+					choice, ok = resolveRoleModel(roles, "slow")
+				}
+				if ok {
+					payload["model"] = choice
+					if data, err := json.Marshal(payload); err == nil {
+						out.Advisor = string(data)
+					}
+				}
+			}
 		}
 	}
 	enabled, into := base.PrewalkEnabled, base.PrewalkInto
@@ -1718,7 +1749,7 @@ func (m *Manager) ExportHtml(ctx context.Context, path string) (string, error) {
 	m.mu.Lock()
 	var target string
 	for id, s := range m.sessions {
-		if s.info.File == abs {
+		if sameFile(s.info.File, abs) {
 			target = id
 			break
 		}

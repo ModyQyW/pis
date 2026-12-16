@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 
+	"pis/internal/guard"
 	"pis/internal/sessions"
 	"pis/internal/settings"
 	"pis/internal/trust"
@@ -25,6 +26,11 @@ func workspaceTrusted(cfg settings.Settings, workspace string) bool {
 		return false
 	}
 	return trust.Inspect(workspace, sessions.AgentDir(), cfg.Trust, cfg.TrustResources).Effective
+}
+
+// DetectedGuards returns guard packages visible to pi for the last workspace.
+func DetectedGuards(cfg settings.Settings) []guard.GuardPackage {
+	return guard.Detected(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace))
 }
 
 // SetTrust persists the app's trust decision for one workspace. Pi's own

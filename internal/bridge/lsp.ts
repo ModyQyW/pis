@@ -527,7 +527,11 @@ class LspClient {
  * Register the four `pis_lsp_*` tools on a pi extension API. Servers are
  * started lazily and shared by every registration in this process.
  */
-export function registerLspTools(pi: any, workspace: string): void {
+export function registerLspTools(
+  pi: any,
+  workspace: string,
+  canWrite?: (absolutePath: string) => boolean,
+): void {
   const root = resolve(workspace);
   // The published extension API declares only the methods PiS calls; the
   // registrar type narrows the tool spec used here.
@@ -599,7 +603,7 @@ export function registerLspTools(pi: any, workspace: string): void {
       },
     },
     execute: async (_toolCallId, params) => ({
-      content: [{ type: "text", text: await runRename(root, params) }],
+      content: [{ type: "text", text: await runRename(root, params, canWrite) }],
     }),
   });
 
@@ -689,7 +693,11 @@ async function runReferences(root: string, params: Record<string, unknown>): Pro
   });
 }
 
-async function runRename(root: string, params: Record<string, unknown>): Promise<string> {
+async function runRename(
+  root: string,
+  params: Record<string, unknown>,
+  canWrite?: (absolutePath: string) => boolean,
+): Promise<string> {
   const target = prepareTarget(root, params.path);
   if (typeof target === "string") return target;
   const position = readPosition(params);
@@ -721,6 +729,9 @@ async function runRename(root: string, params: Record<string, unknown>): Promise
       if (!absolutePath || !insideRoot(root, absolutePath)) {
         const shown = absolutePath ?? uri;
         return `Rename would edit ${shown}, which is outside the workspace. No files were changed.`;
+      }
+      if (canWrite && !canWrite(absolutePath)) {
+        return `Rename would edit ${displayPath(root, absolutePath)}, which is protected or outside the approved roots. No files were changed.`;
       }
       targets.push({ absolutePath, uri, edits });
     }

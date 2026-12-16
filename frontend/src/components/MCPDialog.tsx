@@ -1,5 +1,5 @@
 import { Loader2, LogIn, Plus, RefreshCw, Server, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,11 @@ export function MCPDialog({
   const [remove, setRemove] = useState<MCPServer | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [output, setOutput] = useState<string | null>(null);
+  const nameId = useId();
+  const descriptionId = useId();
+  const commandId = useId();
+  const argsId = useId();
+  const urlId = useId();
 
   const load = async () => {
     const root = workspace ?? "";
@@ -272,38 +277,43 @@ export function MCPDialog({
                 {t("Add a server")}
               </h3>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <Field label={t("Name")}>
+                <Field label={t("Name")} htmlFor={nameId}>
                   <TextInput
+                    id={nameId}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder={t("server name")}
                   />
                 </Field>
-                <Field label={t("Description")}>
+                <Field label={t("Description")} htmlFor={descriptionId}>
                   <TextInput
+                    id={descriptionId}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder={t("description (optional)")}
                   />
                 </Field>
-                <Field label={t("Command")}>
+                <Field label={t("Command")} htmlFor={commandId}>
                   <TextInput
+                    id={commandId}
                     value={command}
                     onChange={(e) => setCommand(e.target.value)}
                     placeholder={t("command (stdio)")}
                     className="font-mono"
                   />
                 </Field>
-                <Field label={t("Arguments")}>
+                <Field label={t("Arguments")} htmlFor={argsId}>
                   <TextInput
+                    id={argsId}
                     value={args}
                     onChange={(e) => setArgs(e.target.value)}
                     placeholder={t("arguments")}
                     className="font-mono"
                   />
                 </Field>
-                <Field label={t("URL")} className="col-span-2">
+                <Field label={t("URL")} htmlFor={urlId} className="col-span-2">
                   <TextInput
+                    id={urlId}
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder={t("or URL (http)")}

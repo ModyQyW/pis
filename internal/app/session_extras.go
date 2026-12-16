@@ -109,7 +109,7 @@ func (s *SessionsService) Pinned() []string {
 
 // SetPinned adds or removes one session path from the pinned list.
 func (s *SessionsService) SetPinned(path string, pinned bool) error {
-	if !sessions.AllowedPath(path, s.trusted) {
+	if !s.allowedPath(path) {
 		return errors.New("not a pi session file")
 	}
 	abs, err := filepath.Abs(path)
@@ -157,7 +157,7 @@ func (s *SessionsService) MoveToWorktree(
 	ctx context.Context,
 	sessionPath, workspace, branch, path string,
 ) (MoveResult, error) {
-	if !sessions.AllowedPath(sessionPath, s.trusted) {
+	if !s.allowedPath(sessionPath) {
 		return MoveResult{}, errors.New("not a pi session file")
 	}
 	if err := s.requireWorkspace(workspace); err != nil {
@@ -194,7 +194,7 @@ func (s *SessionsService) MoveToWorktree(
 		cleanup()
 		return MoveResult{}, err
 	}
-	copied, err := sessions.CloneToWorkspace(sessionPath, target, s.allowProject(target))
+	copied, err := sessions.CloneToWorkspace(sessionPath, target, s.allowProject(abs) || s.allowProject(target))
 	if err != nil {
 		cleanup()
 		return MoveResult{}, err

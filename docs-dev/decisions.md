@@ -720,4 +720,22 @@ rely on another guard extension (not available to every user).
 
 **Consequences.** A deny rule still holds in child sessions. A user who wants a child exception adds an allow rule, which also applies to the parent chat. Web and document tools need a loopback connection to PiS; a pi process started outside the app does not get these tools. Search sends query text to DuckDuckGo.
 
-**Alternatives.** Allow all child calls (a deny bypass); send the workspace in the request body (the sandboxed process could choose another folder); parse documents inside the bridge (larger extension code and no shared boundary checks); store MCP tokens in PiS (duplicates pi).
+ **Alternatives.** Allow all child calls (a deny bypass); send the workspace in the request body (the sandboxed process could choose another folder); parse documents inside the bridge (larger extension code and no shared boundary checks); store MCP tokens in PiS (duplicates pi).
+
+---
+
+## ADR-030 — Review fixes enforce boundaries at real paths and owners
+
+**Context.** The 0.0.36 review found bypasses and state bugs across shell path checks, LSP rename, plan files, project settings writes, MCP runs, diagnostics, file previews, session paths, and frontend session state. Many checks compared text, not the path the tool used, and several operations crossed a symlink or kept stale state.
+
+**Decision.**
+
+- The bridge splits shell text into quoted words, checks environment assignments, rejects process substitution, and covers destructive Git flags. `pis_lsp_rename` uses the same write policy as other edits. Plan mode permits only the plan file.
+- Project `.pis` and `.pi` settings writes reject symbolic links. Diagnostics read only regular log files and redact token, JWT, Authorization, bearer, credential assignment, and URL userinfo shapes.
+- Untrusted MCP runs use a neutral folder and `--no-approve`. Worktree copies keep untracked symbolic links as links and do not follow them.
+- Allowed session paths include every profile agent directory. `Collect` counts only sessions for the target workspace. Security scan metadata persists across restarts. File previews, web search, and SQLite use fixed limits and timeouts.
+- The frontend keeps drafts and attachments across failed sends, gives each session start a unique key, preserves removed attachments on retry, and validates labels and translated text.
+
+**Consequences.** A symlink or quoted shell token can no longer redirect a path check to another file. Open sessions stay usable after a profile switch. Some malformed config files now return an error instead of being updated through a link. The bridge version increments because its source changes.
+
+**Alternatives.** Keep text-only checks and add more patterns (still bypassable by quoting or links); allow project config symlinks (lets a repository write outside the workspace); store scan metadata only in memory (loses scope and counts after restart).

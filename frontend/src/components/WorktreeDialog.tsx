@@ -1,5 +1,5 @@
 import { FolderGit2, GitBranch, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ export function WorktreeDialog({
   onOpen: (path: string) => void;
   sessionPath?: string;
   sessionWorkspace?: string;
-  onMoved?: (result: MoveResult) => void | Promise<void>;
+  onMoved?: (result: MoveResult) => boolean | void | Promise<boolean | void>;
 }) {
   const [list, setList] = useState<Worktree[]>([]);
   const [loading, setLoading] = useState(false);
@@ -41,6 +41,10 @@ export function WorktreeDialog({
   const [moveBranch, setMoveBranch] = useState("");
   const [movePath, setMovePath] = useState("");
   const [moving, setMoving] = useState(false);
+  const moveBranchId = useId();
+  const movePathId = useId();
+  const pathId = useId();
+  const branchId = useId();
 
   const load = async () => {
     if (!workspace) return;
@@ -72,8 +76,9 @@ export function WorktreeDialog({
       );
       setMoveBranch("");
       setMovePath("");
+      const opened = await onMoved?.(result);
+      if (opened === false) return;
       toast.success(t("Session moved to {branch}", { branch: result.branch }));
-      await onMoved?.(result);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -119,8 +124,9 @@ export function WorktreeDialog({
                     )}
                   </p>
                   <div className="grid grid-cols-2 gap-2">
-                    <Field label={t("Branch")}>
+                    <Field label={t("Branch")} htmlFor={moveBranchId}>
                       <TextInput
+                        id={moveBranchId}
                         value={moveBranch}
                         onChange={(event) => setMoveBranch(event.target.value)}
                         placeholder={t("new branch")}
@@ -128,8 +134,9 @@ export function WorktreeDialog({
                         className="font-mono"
                       />
                     </Field>
-                    <Field label={t("Worktree path (optional)")}>
+                    <Field label={t("Worktree path (optional)")} htmlFor={movePathId}>
                       <TextInput
+                        id={movePathId}
                         value={movePath}
                         onChange={(event) => setMovePath(event.target.value)}
                         placeholder={t("Absolute path")}
@@ -203,16 +210,18 @@ export function WorktreeDialog({
                     {t("New worktree")}
                   </h3>
                   <div className="mt-2 flex items-end gap-2">
-                    <Field label={t("Worktree path")} className="min-w-0 flex-1">
+                    <Field label={t("Worktree path")} htmlFor={pathId} className="min-w-0 flex-1">
                       <TextInput
+                        id={pathId}
                         value={path}
                         onChange={(e) => setPath(e.target.value)}
                         placeholder={t("Absolute path")}
                         className="font-mono"
                       />
                     </Field>
-                    <Field label={t("Branch")} className="w-[180px]">
+                    <Field label={t("Branch")} htmlFor={branchId} className="w-[180px]">
                       <TextInput
+                        id={branchId}
                         value={branch}
                         onChange={(e) => setBranch(e.target.value)}
                         placeholder={createBranch ? t("new branch") : t("branch (optional)")}

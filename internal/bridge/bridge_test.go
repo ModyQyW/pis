@@ -3,6 +3,7 @@ package bridge
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -16,7 +17,7 @@ func TestEnsureWritesVersionedExtension(t *testing.T) {
 	if !strings.HasSuffix(path, filepath.Join("pis-bridge-"+Version, "index.ts")) {
 		t.Fatalf("path = %s", path)
 	}
-	for _, name := range []string{"index.ts", "lsp.ts", "dap.ts"} {
+	for _, name := range []string{"index.ts", "lsp.ts", "dap.ts", "tools_web.ts"} {
 		if _, err := os.Stat(filepath.Join(filepath.Dir(path), name)); err != nil {
 			t.Fatalf("%s missing: %v", name, err)
 		}
@@ -58,6 +59,21 @@ func TestEnsureWritesVersionedExtension(t *testing.T) {
 	}
 	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
 		t.Fatal("old bridge directory was not removed")
+	}
+}
+
+func TestEmbeddedFilesCoverLocalImports(t *testing.T) {
+	localImport := regexp.MustCompile(`from\s+"\./([^"]+)"`)
+	for name, source := range files {
+		for _, match := range localImport.FindAllStringSubmatch(source, -1) {
+			dep := match[1]
+			if !strings.HasSuffix(dep, ".ts") {
+				dep += ".ts"
+			}
+			if _, ok := files[dep]; !ok {
+				t.Fatalf("%s imports %s, which is not embedded", name, dep)
+			}
+		}
 	}
 }
 

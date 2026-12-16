@@ -117,9 +117,17 @@ bearer_token_env_var = "DOCS_TOKEN"
 http_headers = { "X-Client" = "cli", "X-Command" = "!touch /tmp/x" }
 env_http_headers = { "X-Org" = "ORG_ID" }
 
-[mcp_servers.disabled]
-command = "off"
-enabled = false
+ [mcp_servers.disabled]
+ command = "off"
+ enabled = false
+
+ [mcp_servers.multi]
+ command = "multi-mcp"
+
+ [mcp_servers.multi.env]
+ TEXT = """
+ # not a comment
+ two"""
 `)
 	store, err := settings.Open(t.TempDir())
 	if err != nil {
@@ -133,7 +141,7 @@ enabled = false
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.MCPServers) != 2 || result.MCPServers[0] != "docs" || result.MCPServers[1] != "search" {
+	if len(result.MCPServers) != 3 || result.MCPServers[0] != "docs" || result.MCPServers[1] != "multi" || result.MCPServers[2] != "search" {
 		t.Fatalf("mcp = %#v", result.MCPServers)
 	}
 	data, err := os.ReadFile(filepath.Join(workspace, ".pi", "mcp.json"))
@@ -172,6 +180,10 @@ enabled = false
 		if env[key] != want {
 			t.Fatalf("search env[%q] = %#v, want %q", key, env[key], want)
 		}
+	}
+	multiEnv, _ := root.MCPServers["multi"]["env"].(map[string]any)
+	if multiEnv["TEXT"] != "# not a comment\ntwo" {
+		t.Fatalf("multi env = %#v", multiEnv)
 	}
 	docs := root.MCPServers["docs"]
 	if docs["url"] != "https://example.com/mcp" {

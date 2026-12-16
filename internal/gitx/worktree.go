@@ -157,7 +157,23 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 			return errors.New("copy working changes: " + msg)
 		}
 	}
-	untracked, err := run(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
+	top, err := run(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return err
+	}
+	top = strings.TrimSpace(top)
+	if top == "" {
+		top = dir
+	}
+	relDir, err := filepath.Rel(top, dir)
+	if err != nil {
+		return err
+	}
+	args := []string{"ls-files", "--others", "--exclude-standard", "-z"}
+	if relDir != "." && relDir != "" {
+		args = append(args, "--", filepath.ToSlash(relDir))
+	}
+	untracked, err := run(ctx, top, args...)
 	if err != nil {
 		return err
 	}
@@ -165,12 +181,32 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 		if rel == "" || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			continue
 		}
-		src := filepath.Join(dir, rel)
+		cleanRel := filepath.Clean(filepath.FromSlash(rel))
+		src := filepath.Join(top, cleanRel)
 		info, err := os.Lstat(src)
-		if err != nil || !info.Mode().IsRegular() {
+		if err != nil {
 			continue
 		}
-		dst := filepath.Join(targetAbs, rel)
+		dst := filepath.Join(targetAbs, cleanRel)
+		if info.Mode()&os.ModeSymlink != 0 {
+			link, err := os.Readlink(src)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				return err
+			}
+			if _, err := os.Lstat(dst); err == nil {
+				continue
+			}
+			if err := os.Symlink(link, dst); err != nil {
+				return err
+			}
+			continue
+		}
+		if !info.Mode().IsRegular() {
+			continue
+		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
 		}

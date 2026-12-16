@@ -734,7 +734,10 @@ export function App() {
         return null;
       }
       if (!key) return null;
-      if (!preserveDraft) setDraft("");
+      if (!preserveDraft) {
+        if (draft) useChat.getState().setDraft(key, draft);
+        setDraft("");
+      }
       if (pendingAttachments.length > 0) {
         for (const attachment of pendingAttachments) {
           useChat.getState().addAttachment(key, attachment);
@@ -744,7 +747,7 @@ export function App() {
       void refreshProjectSessions();
       return key;
     },
-    [ensureTrust, pendingAttachments, refreshProjectSessions],
+    [draft, ensureTrust, pendingAttachments, refreshProjectSessions],
   );
 
   const ensureSession = useCallback(async () => {
@@ -855,6 +858,7 @@ export function App() {
           cwd,
           trusted: choice.trusted,
         });
+        setPendingAttachments([]);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : String(err));
       }
@@ -2063,18 +2067,13 @@ export function App() {
         sessionWorkspace={active?.cwd}
         onMoved={async (result) => {
           setWorktreeOpen(false);
-          const ws =
-            boot.recents.find((item) => item.path === result.worktree) ??
-            ({
-              path: result.worktree,
-              name: result.worktree.split("/").pop() ?? result.worktree,
-              lastOpened: new Date().toISOString(),
-            } satisfies Workspace);
-          const oldKey = useChat.getState().activeKey;
-          const choice = await ensureTrust(ws);
-          if (!choice.decided) return;
-          setSelected(ws);
           try {
+            const ws = await api.openProject(result.worktree);
+            await load();
+            const oldKey = useChat.getState().activeKey;
+            const choice = await ensureTrust(ws);
+            if (!choice.decided) return false;
+            setSelected(ws);
             const summary = await api.summarySession(result.session);
             await useChat.getState().openSummary({
               path: result.session,
@@ -2089,8 +2088,10 @@ export function App() {
                 .catch(() => {});
             }
             await refreshProjectSessions();
+            return true;
           } catch (err) {
             toast.error(err instanceof Error ? err.message : String(err));
+            return false;
           }
         }}
       />

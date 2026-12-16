@@ -3,7 +3,9 @@
 package files
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -129,20 +131,42 @@ func (s *Service) list(workspace string) ([]string, error) {
 const maxCachedWorkspaces = 16
 
 func gitFiles(workspace string) ([]string, error) {
-	cmd := exec.Command("git", "-C", workspace, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
-	out, err := cmd.Output()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", "-C", workspace, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
 	}
-	parts := strings.Split(string(out), "\x00")
-	files := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p != "" {
-			files = append(files, p)
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	reader := bufio.NewReaderSize(stdout, 64<<10)
+	files := make([]string, 0, 256)
+	total := 0
+	capped := false
+	for len(files) < 50000 && total < 16<<20 {
+		part, err := reader.ReadString(0)
+		total += len(part)
+		part = strings.TrimSuffix(part, "\x00")
+		if part != "" {
+			files = append(files, part)
 		}
-		if len(files) >= 50000 {
-			break
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			_ = cmd.Wait()
+			return nil, err
 		}
+	}
+	if len(files) >= 50000 || total >= 16<<20 {
+		capped = true
+		cancel()
+	}
+	waitErr := cmd.Wait()
+	if !capped && waitErr != nil {
+		return nil, waitErr
 	}
 	if len(files) == 0 {
 		return nil, errors.New("no files")

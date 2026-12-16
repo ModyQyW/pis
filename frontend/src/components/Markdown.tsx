@@ -53,6 +53,7 @@ function MarkdownText({ text, streaming }: { text: string; streaming?: boolean }
       plugins={plugins}
       shikiTheme={["github-light", "github-dark"]}
       codeBlockMaxHeight={420}
+      linkSafety={{ enabled: false }}
       parseIncompleteMarkdown
     >
       {value}

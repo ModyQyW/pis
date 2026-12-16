@@ -72,7 +72,7 @@ PiS 可以列出、创建、打开和移除工作树。工作树目录可以作�
 
 ## 项目文件
 
-PiS 读取项目文件。只有保存仓库设置时，它才写入 `.pis/settings.json`。在 pi 配置中启用或停用项目资源时，它写入 `.pi/settings.json`。「从其他代理导入」从 Claude Code、Codex 和 OpenCode 复制项目技能和 MCP 服务器，从 Claude Code 和 OpenCode 复制命令，并写入 `.pi`。PiS 不修改其他项目文件。
+PiS 读取项目文件。只有保存仓库设置时，它才写入 `.pis/settings.json`。在 pi 配置中启用或停用项目资源时，它写入 `.pi/settings.json`。「从其他代理导入」从 Claude Code、Codex 和 OpenCode 复制项目技能和 MCP 服务器，从 Claude Code 和 OpenCode 复制命令，并写入 `.pi`。PiS 拒绝符号链接形式的配置目录或设置文件。PiS 不修改其他项目文件。
 
 pi 可以在项目里执行命令和修改文件。具体行为取决于你允许的工具和审批策略。
 

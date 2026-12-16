@@ -12,7 +12,7 @@ import (
 )
 
 // Version changes whenever the extension source changes.
-const Version = "11"
+const Version = "12"
 
 const (
 	extensionPrefix = "pis-bridge-"
@@ -32,6 +32,8 @@ var (
 	workflowsSource string
 	//go:embed tools_extra.ts
 	toolsExtraSource string
+	//go:embed tools_web.ts
+	toolsWebSource string
 )
 
 var files = map[string]string{
@@ -40,6 +42,7 @@ var files = map[string]string{
 	"dap.ts":         dapSource,
 	"workflows.ts":   workflowsSource,
 	"tools_extra.ts": toolsExtraSource,
+	"tools_web.ts":   toolsWebSource,
 }
 
 // Ensure writes the bridge extension under dir/extensions and returns its

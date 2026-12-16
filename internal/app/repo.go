@@ -118,10 +118,7 @@ func (s *Service) SetWorkspaceRoots(workspace string, roots []string, sessionID 
 		cleaned = append(cleaned, normalized)
 	}
 	repo.ExtraRoots = cleaned
-	if _, err := settings.SaveRepo(abs, repo); err != nil {
-		return nil, err
-	}
-	resolved := settings.ResolveRoots(abs, repo.ExtraRoots)
+	var live *agent.SessionInfo
 	sessionID = strings.TrimSpace(sessionID)
 	if sessionID != "" && s.agent != nil {
 		info := s.agent.Info(sessionID)
@@ -129,12 +126,19 @@ func (s *Service) SetWorkspaceRoots(workspace string, roots []string, sessionID 
 			if canonicalPath(info.Cwd) != abs {
 				return nil, errors.New("session is not in this workspace")
 			}
-			trusted := workspaceTrusted(s.store.Snapshot(), abs)
-			if trusted && !info.Sandboxed {
-				if _, err := agent.SetSessionRoots(s.agent, sessionID, resolved); err != nil &&
-					!errors.Is(err, agent.ErrNoSession) {
-					return nil, err
-				}
+			live = &info
+		}
+	}
+	if _, err := settings.SaveRepo(abs, repo); err != nil {
+		return nil, err
+	}
+	resolved := settings.ResolveRoots(abs, repo.ExtraRoots)
+	if live != nil {
+		trusted := workspaceTrusted(s.store.Snapshot(), abs)
+		if trusted && !live.Sandboxed {
+			if _, err := agent.SetSessionRoots(s.agent, sessionID, resolved); err != nil &&
+				!errors.Is(err, agent.ErrNoSession) {
+				return nil, err
 			}
 		}
 	}

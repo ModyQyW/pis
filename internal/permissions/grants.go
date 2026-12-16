@@ -55,7 +55,7 @@ func ReadGrants(path string) ([]Grant, error) {
 	out := []Grant{}
 	seen := map[string]bool{}
 	scanner := bufio.NewScanner(io.LimitReader(file, MaxGrantSize))
-	scanner.Buffer(make([]byte, 0, 64<<10), 64<<10)
+	scanner.Buffer(make([]byte, 0, 64<<10), MaxGrantSize+1)
 	for scanner.Scan() {
 		var grant Grant
 		if json.Unmarshal(scanner.Bytes(), &grant) != nil {

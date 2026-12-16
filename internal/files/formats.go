@@ -171,35 +171,55 @@ func previewOffice(path, full string, size int64, ext string, maxBytes int) (Fil
 		return FileView{}, fmt.Errorf("open %s: %w", ext, err)
 	}
 	defer reader.Close()
+	files := make(map[string]*zip.File, len(reader.File))
 	var names []string
 	for _, f := range reader.File {
+		if _, exists := files[f.Name]; !exists {
+			files[f.Name] = f
+		}
 		names = append(names, f.Name)
 	}
 	sort.Strings(names)
 	var b strings.Builder
+	anyTruncated := false
 	switch ext {
 	case ".docx":
-		if err := appendZipText(&b, &reader.Reader, "word/document.xml", "w:t", "w:p", maxBytes); err != nil {
+		truncated, err := appendZipText(&b, files, "word/document.xml", "w:t", "w:p", maxBytes)
+		if err != nil {
 			return FileView{}, err
 		}
+		anyTruncated = anyTruncated || truncated
 	case ".pptx":
 		for _, name := range names {
 			if strings.HasPrefix(name, "ppt/slides/slide") && strings.HasSuffix(name, ".xml") {
 				if b.Len() > 0 {
 					b.WriteString("\n\n")
 				}
-				_ = appendZipText(&b, &reader.Reader, name, "a:t", "a:p", maxBytes-b.Len())
+				truncated, _ := appendZipText(&b, files, name, "a:t", "a:p", maxBytes-b.Len())
+				anyTruncated = anyTruncated || truncated
 			}
 		}
 	case ".xlsx":
-		if err := appendXLSX(&b, &reader.Reader, names, maxBytes); err != nil {
+		truncated, err := appendXLSX(&b, files, names, maxBytes)
+		if err != nil {
 			return FileView{}, err
 		}
+		anyTruncated = anyTruncated || truncated
 	case ".epub":
+		const maxHTML = 2000
+		htmlCount := 0
 		for _, name := range names {
 			lower := strings.ToLower(name)
 			if strings.HasSuffix(lower, ".xhtml") || strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm") {
-				text, err := readZipFile(&reader.Reader, name, maxBytes)
+				if htmlCount >= maxHTML {
+					anyTruncated = true
+					break
+				}
+				htmlCount++
+				text, truncated, err := readZipFileFromMap(files, name, maxBytes)
+				if truncated {
+					anyTruncated = true
+				}
 				if err == nil {
 					_, body := extractHTML(string(text))
 					b.WriteString(body)
@@ -207,12 +227,14 @@ func previewOffice(path, full string, size int64, ext string, maxBytes int) (Fil
 				}
 			}
 			if b.Len() > maxBytes {
+				anyTruncated = true
 				break
 			}
 		}
 	}
 	view := FileView{Path: path, Size: size, Kind: "document"}
 	view.Text, view.Truncated = clipText(b.String(), maxBytes)
+	view.Truncated = view.Truncated || anyTruncated
 	if strings.TrimSpace(view.Text) == "" {
 		view.Notice = "no-text"
 	}
@@ -221,28 +243,50 @@ func previewOffice(path, full string, size int64, ext string, maxBytes int) (Fil
 
 func readZipFile(r *zip.Reader, name string, max int) ([]byte, error) {
 	for _, f := range r.File {
-		if f.Name != name {
-			continue
+		if f.Name == name {
+			data, _, err := readZipEntry(f, max)
+			return data, err
 		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, err
-		}
-		defer rc.Close()
-		if max <= 0 {
-			max = 512 << 10
-		}
-		return io.ReadAll(io.LimitReader(rc, int64(max)))
 	}
 	return nil, errors.New("entry not found")
 }
 
+func readZipFileFromMap(files map[string]*zip.File, name string, max int) ([]byte, bool, error) {
+	f := files[name]
+	if f == nil {
+		return nil, false, errors.New("entry not found")
+	}
+	return readZipEntry(f, max)
+}
+
+func readZipEntry(f *zip.File, max int) ([]byte, bool, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return nil, false, err
+	}
+	defer rc.Close()
+	if max <= 0 {
+		max = 512 << 10
+	}
+	data, err := io.ReadAll(io.LimitReader(rc, int64(max)+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if len(data) > max {
+		return data[:max], true, nil
+	}
+	return data, false, nil
+}
+
 // appendZipText collects text inside wantTag elements, starts a new line on
 // each endTag with namespace prefix. The local tag names replace the prefix.
-func appendZipText(b *strings.Builder, r *zip.Reader, name, wantTag, endTag string, max int) error {
-	data, err := readZipFile(r, name, max*2+1024)
+func appendZipText(b *strings.Builder, files map[string]*zip.File, name, wantTag, endTag string, max int) (bool, error) {
+	if max <= 0 {
+		return true, nil
+	}
+	data, truncated, err := readZipFileFromMap(files, name, max*2+1024)
 	if err != nil {
-		return err
+		return false, err
 	}
 	want := wantTag[strings.Index(wantTag, ":")+1:]
 	end := endTag[strings.Index(endTag, ":")+1:]
@@ -273,15 +317,17 @@ func appendZipText(b *strings.Builder, r *zip.Reader, name, wantTag, endTag stri
 			}
 		}
 		if b.Len() > max {
-			return nil
+			return true, nil
 		}
 	}
-	return nil
+	return truncated, nil
 }
 
-func appendXLSX(b *strings.Builder, r *zip.Reader, names []string, max int) error {
+func appendXLSX(b *strings.Builder, files map[string]*zip.File, names []string, max int) (bool, error) {
+	anyTruncated := false
 	var shared []string
-	if data, err := readZipFile(r, "xl/sharedStrings.xml", 4<<20); err == nil {
+	if data, truncated, err := readZipFileFromMap(files, "xl/sharedStrings.xml", 4<<20); err == nil {
+		anyTruncated = anyTruncated || truncated
 		dec := xml.NewDecoder(bytes.NewReader(data))
 		cur := strings.Builder{}
 		inSI, inT := false, false
@@ -316,10 +362,11 @@ func appendXLSX(b *strings.Builder, r *zip.Reader, names []string, max int) erro
 		if !strings.HasPrefix(name, "xl/worksheets/sheet") || !strings.HasSuffix(name, ".xml") {
 			continue
 		}
-		data, err := readZipFile(r, name, max*2+1024)
+		data, truncated, err := readZipFileFromMap(files, name, max*2+1024)
 		if err != nil {
 			continue
 		}
+		anyTruncated = anyTruncated || truncated
 		dec := xml.NewDecoder(bytes.NewReader(data))
 		var row []string
 		cellType := ""
@@ -387,12 +434,12 @@ func appendXLSX(b *strings.Builder, r *zip.Reader, names []string, max int) erro
 				}
 			}
 			if b.Len() > max {
-				return nil
+				return true, nil
 			}
 		}
 		b.WriteString("\n")
 	}
-	return nil
+	return anyTruncated, nil
 }
 
 type limitedStderr struct {
@@ -600,9 +647,9 @@ func previewSQLite(path, full string, size int64) (FileView, error) {
 		return FileView{}, errors.New("SQLite preview needs the sqlite3 command on PATH")
 	}
 	anyTruncated := false
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	run := func(sql string) (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
 		out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, "-safe", "-readonly", "-json", full, sql), 512<<10)
 		if err != nil {
 			detail := strings.TrimSpace(stderr)
@@ -635,6 +682,10 @@ func previewSQLite(path, full string, size int64) (FileView, error) {
 		notice = "no-tables"
 	}
 	for i, table := range tables {
+		if ctx.Err() != nil {
+			notice = "timed-out"
+			break
+		}
 		if i >= 20 {
 			notice = "tables-omitted"
 			break
@@ -730,15 +781,18 @@ func (s *Service) SearchWeb(query string, limit int) ([]SearchResult, error) {
 }
 
 func parseSearchHTML(source string, limit int) []SearchResult {
-	anchors := searchAnchor.FindAllStringSubmatch(source, -1)
-	snippets := searchSnippet.FindAllStringSubmatch(source, -1)
+	anchorMatches := searchAnchor.FindAllStringSubmatchIndex(source, -1)
+	snippetMatches := searchSnippet.FindAllStringSubmatchIndex(source, -1)
 	out := make([]SearchResult, 0, limit)
 	seen := map[string]bool{}
-	for i, match := range anchors {
+	snippetIndex := 0
+	for i, match := range anchorMatches {
 		if len(out) >= limit {
 			break
 		}
-		href := searchHref.FindStringSubmatch(match[1])
+		attrs := source[match[2]:match[3]]
+		rawTitle := source[match[4]:match[5]]
+		href := searchHref.FindStringSubmatch(attrs)
 		if len(href) < 2 {
 			continue
 		}
@@ -757,21 +811,36 @@ func parseSearchHTML(source string, limit int) []SearchResult {
 		if seen[link] {
 			continue
 		}
-		title := cleanSearchText(match[2])
+		title := clipSearchText(cleanSearchText(rawTitle), 200)
 		if title == "" {
 			continue
 		}
+		nextAnchor := len(source)
+		if i+1 < len(anchorMatches) {
+			nextAnchor = anchorMatches[i+1][0]
+		}
+		anchorEnd := match[1]
+		for snippetIndex < len(snippetMatches) && snippetMatches[snippetIndex][0] < anchorEnd {
+			snippetIndex++
+		}
 		snippet := ""
-		if i < len(snippets) {
-			snippet = cleanSearchText(snippets[i][1])
+		if snippetIndex < len(snippetMatches) && snippetMatches[snippetIndex][0] < nextAnchor {
+			sm := snippetMatches[snippetIndex]
+			snippet = clipSearchText(cleanSearchText(source[sm[2]:sm[3]]), 400)
+			snippetIndex++
 		}
 		seen[link] = true
-		if len(snippet) > 400 {
-			snippet = snippet[:400]
-		}
 		out = append(out, SearchResult{Title: title, URL: link, Snippet: snippet})
 	}
 	return out
+}
+
+func clipSearchText(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	return string(runes[:max])
 }
 
 func decodeSearchLink(link string) string {

@@ -706,7 +706,12 @@ func Collect(cwd string, olderThan time.Time, retain int, allowProject bool, isO
 	}
 	var files []fileItem
 	seen := map[string]bool{}
-	for _, dir := range SessionDirs(abs, allowProject) {
+	sessionDirs := SessionDirs(abs, allowProject)
+	baseDir := ""
+	if len(sessionDirs) > 0 {
+		baseDir = filepath.Clean(sessionDirs[len(sessionDirs)-1])
+	}
+	for _, dir := range sessionDirs {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue
@@ -717,6 +722,9 @@ func Collect(cwd string, olderThan time.Time, retain int, allowProject bool, isO
 			}
 			path := filepath.Join(dir, entry.Name())
 			if seen[path] {
+				continue
+			}
+			if filepath.Clean(dir) == baseDir && !samePath(readCwd(path), abs) {
 				continue
 			}
 			seen[path] = true

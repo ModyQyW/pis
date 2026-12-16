@@ -81,6 +81,30 @@ func TestSetResourceEnabledTogglesExactPath(t *testing.T) {
 	}
 }
 
+func TestSetResourceEnabledRejectsSymlinkedProjectSettings(t *testing.T) {
+	agent := setupAgent(t)
+	workspace := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(outside, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(workspace, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(workspace, ".pi", "settings.json")); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	skill := filepath.Join(workspace, ".pi", "skills", "notes", "SKILL.md")
+	writeFile(t, skill, "---\nname: notes\ndescription: test\n---\n")
+	if _, err := SetResourceEnabled(agent, workspace, true, "skills", skill, true, false); err == nil {
+		t.Fatal("symlinked project settings were accepted")
+	}
+	data, err := os.ReadFile(outside)
+	if err != nil || string(data) != "{}\n" {
+		t.Fatalf("outside settings changed: %q %v", data, err)
+	}
+}
+
 func TestSetResourceEnabledReplacesConfiguredPath(t *testing.T) {
 	agent := setupAgent(t)
 	settingsPath := filepath.Join(agent, "settings.json")
@@ -870,9 +894,13 @@ func TestProjectDefaultsAreReportedSeparately(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	canonical, err := filepath.EvalSymlinks(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Update(func(c *settings.Settings) error {
-		c.Trust[ws] = settings.TrustTrusted
-		c.TrustResources[ws] = trust.Fingerprint(trust.Inspect(ws, agent, nil, nil).Resources)
+		c.Trust[canonical] = settings.TrustTrusted
+		c.TrustResources[canonical] = trust.Fingerprint(trust.Inspect(canonical, agent, nil, nil).Resources)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

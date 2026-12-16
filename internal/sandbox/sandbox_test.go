@@ -71,7 +71,10 @@ func TestWrapBwrapAllowsOnlyListedWrites(t *testing.T) {
 		}
 	}
 	w := Writes{Project: project, AgentDir: denied}
-	exe, args := wrapBwrap("/usr/bin/bwrap", "/bin/sh", []string{"-c", "true"}, w)
+	exe, args, err := wrapBwrap("/usr/bin/bwrap", "/bin/sh", []string{"-c", "true"}, w)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if exe != "/usr/bin/bwrap" {
 		t.Fatalf("exe = %q", exe)
 	}
@@ -88,7 +91,10 @@ func TestWrapBwrapAllowsOnlyListedWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	realAgentBin, _ := filepath.EvalSymlinks(agentBin)
-	_, args = wrapBwrap("/usr/bin/bwrap", "/bin/sh", nil, w)
+	_, args, err = wrapBwrap("/usr/bin/bwrap", "/bin/sh", nil, w)
+	if err != nil {
+		t.Fatal(err)
+	}
 	joined = strings.Join(args, " ")
 	if !strings.Contains(joined, "--ro-bind "+realAgentBin+" "+realAgentBin) {
 		t.Fatalf("args missing denied bind: %v", args)

@@ -11,7 +11,14 @@
  *   PIS_WORKSPACE  absolute project directory
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -167,7 +174,7 @@ type UiContext = {
 
 // PLAN_FILE is the only path plan mode may write. It lives beside the session
 // so a plan never lands in the project.
-const PLAN_FILE = process.env.PIS_PLAN_FILE || resolve(WORKSPACE, ".pis-plan.md");
+const PLAN_FILE = resolve(process.env.PIS_PLAN_FILE || resolve(WORKSPACE, ".pis-plan.md"));
 const PLAN_MAX_CHARS = 50_000;
 
 // Plan-mode shell is an allowlist: a command runs only when every segment
@@ -503,9 +510,13 @@ const DANGEROUS_BASH = [
   { re: /(^|\s)(sudo|doas|su)\b/, label: "privilege escalation" },
   // Both `-r` and `-R` recurse; `--recursive` spells it out.
   { re: /\brm\s+(-[^\s]*\s+)*-{1,2}(?:[^\s]*[rfR]|recursive)\b/, label: "recursive file removal" },
-  // `-f` may come after another flag, as in `git clean -x -f`.
-  { re: /\bgit\s+clean\b[^\n]*(--force\b|-[a-zA-Z]*f\b)/, label: "forced git clean" },
+  // `-f` may come after another flag, as in `git clean -fd` or `git clean -x -f`.
+  { re: /\bgit\s+clean\b[^\n]*(--force\b|-[a-zA-Z]*f[a-zA-Z]*\b)/, label: "forced git clean" },
   { re: /\bgit\s+(reset\s+--hard|checkout\s+--|restore\s+--)/, label: "destructive git command" },
+  {
+    re: /\bgit\s+checkout\b[^\n]*(--force\b|-[a-zA-Z]*f[a-zA-Z]*\b)/,
+    label: "discarding uncommitted changes",
+  },
   {
     // `--mirror` and `--delete` remove remote refs, a `+refspec` forces an
     // update, and a `:refspec` deletes a remote branch.
@@ -514,7 +525,7 @@ const DANGEROUS_BASH = [
   },
   // `git restore .` and `git checkout .` discard every uncommitted change.
   {
-    re: /\bgit\s+(checkout|restore)\s+(--\s+)?\.(\s|$)/,
+    re: /\bgit\s+(?:checkout|restore)\b(?:\s+(?!--?(?:staged|cached)\b)-[^\s]+)*\s+(?:--\s+)?\.(?:\s|$)/,
     label: "discarding uncommitted changes",
   },
   { re: /\bgit\s+branch\b[^\n]*\s-[a-zA-Z]*D\b/, label: "deleting a git branch" },
@@ -714,7 +725,62 @@ function globToRegExp(glob: string, pathMode: boolean): RegExp {
       out += ch.replace(/[\\^$+?.()|{}[\]]/g, "\\$&");
     }
   }
-  return new RegExp(`^${out}$`, pathMode ? "i" : "");
+  return new RegExp(`^${out}$`, pathMode ? "is" : "s");
+}
+
+/** Splits shell text into words and removes quotes and escapes so path checks
+ * see the path the shell will use. */
+function shellWordTokens(command: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let inWord = false;
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+        inWord = true;
+        continue;
+      }
+      if (quote === '"' && ch === "\\" && i + 1 < command.length) {
+        i += 1;
+        if (command[i] !== "\n") {
+          current += command[i];
+          inWord = true;
+        }
+        continue;
+      }
+      current += ch;
+      inWord = true;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      inWord = true;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      i += 1;
+      if (command[i] !== "\n") {
+        current += command[i];
+        inWord = true;
+      }
+      continue;
+    }
+    if (/\s/.test(ch) || ";|&()<>".includes(ch)) {
+      if (inWord) {
+        out.push(current);
+        current = "";
+        inWord = false;
+      }
+      continue;
+    }
+    current += ch;
+    inWord = true;
+  }
+  if (inWord) out.push(current);
+  return out;
 }
 
 /** A path rule without a slash matches a basename; other rules match a path. */
@@ -1019,10 +1085,6 @@ function asNumber(value: unknown): number {
 }
 
 export default function (pi: ExtensionAPI) {
-  // Code-intelligence tools are namespaced and start their server lazily.
-  // They must be registered before any tool list is saved by plan or review
-  // mode, or turning review off would drop them.
-  registerLspTools(pi, WORKSPACE);
   registerDapTools(pi, WORKSPACE);
   registerExtraTools(pi, WORKSPACE);
   registerWebTools(pi);
@@ -1049,6 +1111,7 @@ export default function (pi: ExtensionAPI) {
     if (SENSITIVE.test(fullNorm) || SENSITIVE.test(realNorm)) {
       return "path looks sensitive (credentials or secrets)";
     }
+    if (mode === "write" && full === PLAN_FILE) return null;
     if (mode === "read" || mode === "search") {
       if (
         PROTECTED_READ.test(fullNorm) ||
@@ -1070,6 +1133,11 @@ export default function (pi: ExtensionAPI) {
     return null;
   };
 
+  // Code-intelligence tools are namespaced and start their server lazily.
+  // They must be registered before any tool list is saved by plan or review
+  // mode, or turning review off would drop them.
+  registerLspTools(pi, WORKSPACE, (target) => pathRisk(target, "write") === null);
+
   const shellWriteRisk = (target: string) => {
     const clean = target.replace(/^['"]|['"]$/g, "");
     if (!clean || clean.startsWith("&") || clean.startsWith("/dev/")) return null;
@@ -1085,6 +1153,7 @@ export default function (pi: ExtensionAPI) {
     }
     if (EVAL_COMMAND.test(command)) return "eval runs a constructed command";
     if (/\$\(|`/.test(command)) return "shell command substitution can run hidden commands";
+    if (/[<>]\(/.test(command)) return "shell process substitution can run hidden commands";
     if (FIND_ACTION.test(command)) return "find can delete or execute";
     if (FD_ACTION.test(command)) return "fd can execute a command";
     if (/\bgit\s+(-c|--config-env)\b/.test(command)) {
@@ -1103,13 +1172,18 @@ export default function (pi: ExtensionAPI) {
       const risk = shellWriteRisk(match[1] ?? "");
       if (risk) return `redirect writes a file: ${risk}`;
     }
-    for (const raw of command.match(/(?:^|\s)([^\s;|&()<>]+)/g) ?? []) {
-      let token = raw.trim().replace(/^['"]|['"]$/g, "");
+    for (const rawToken of shellWordTokens(command)) {
+      let token = rawToken;
       if (!token || token.includes("://")) continue;
       if (token.startsWith("-")) {
         const equals = token.indexOf("=");
         if (equals < 0) continue;
         token = token.slice(equals + 1);
+      } else {
+        const equals = token.indexOf("=");
+        if (equals > 0 && /^[A-Za-z_][A-Za-z0-9_]*$/.test(token.slice(0, equals))) {
+          token = token.slice(equals + 1);
+        }
       }
       if (!token) continue;
       const full = resolve(WORKSPACE, expandPath(token));
@@ -1318,7 +1392,17 @@ export default function (pi: ExtensionAPI) {
           ],
         };
       }
-      const raw = typeof params?.plan === "string" ? params.plan : "";
+      let raw = typeof params?.plan === "string" ? params.plan : "";
+      if (!raw.trim()) {
+        try {
+          const info = statSync(PLAN_FILE);
+          if (info.isFile() && info.size > 0 && info.size <= PLAN_MAX_CHARS * 4) {
+            raw = readFileSync(PLAN_FILE, "utf8");
+          }
+        } catch {
+          // Keep the empty plan so the caller gets the write-first message.
+        }
+      }
       const body = raw.trim();
       if (!body) {
         return {
@@ -1746,14 +1830,18 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", (_event: any, ctx: any) => {
     ctx.ui.setStatus(GUARD_STATUS, POLICY === "off" ? undefined : POLICY);
     const entries = ctx.sessionManager?.getBranch?.() ?? [];
-    const last = [...entries]
+    const lastMode = [...entries]
       .reverse()
-      .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-plan");
-    if (last?.data?.plan) setPlan(true, ctx, false);
-    const lastReview = [...entries]
-      .reverse()
-      .find((entry: any) => entry?.type === "custom" && entry?.customType === "pis-review");
-    if (lastReview?.data?.review) setReview(true, ctx, false);
+      .find(
+        (entry: any) =>
+          entry?.type === "custom" &&
+          (entry?.customType === "pis-plan" || entry?.customType === "pis-review"),
+      );
+    if (lastMode?.customType === "pis-plan" && lastMode?.data?.plan) {
+      setPlan(true, ctx, false);
+    } else if (lastMode?.customType === "pis-review" && lastMode?.data?.review) {
+      setReview(true, ctx, false);
+    }
     workflows.restore(entries, ctx);
   });
 

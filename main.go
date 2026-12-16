@@ -27,13 +27,11 @@ import (
 	"pis/internal/files"
 	"pis/internal/forge"
 	"pis/internal/gitx"
-	"pis/internal/guard"
 	"pis/internal/mcp"
 	"pis/internal/memory"
 	"pis/internal/piconf"
 	"pis/internal/sandbox"
 	"pis/internal/security"
-	"pis/internal/sessions"
 	"pis/internal/settings"
 	"pis/internal/vibe"
 )
@@ -101,7 +99,7 @@ func main() {
 	mgr.SetPlanDir(filepath.Join(dataDir, "plans"))
 	mgr.SetPermissionRules(store.Snapshot().Permissions.Rules)
 	mgr.SetGrantsPath(filepath.Join(dataDir, "permission-grants.jsonl"))
-	guardPolicy := app.EffectiveGuardPolicy(store.Snapshot(), guard.Detected(sessions.AgentDir()))
+	guardPolicy := app.EffectiveGuardPolicy(store.Snapshot(), app.DetectedGuards(store.Snapshot()))
 	if mygo.IsDev() {
 		if override := os.Getenv("PIS_GUARD_OVERRIDE"); override != "" {
 			guardPolicy = override

@@ -52,11 +52,24 @@ func (s *Service) modelSecurityFindings(ctx context.Context, workspace, scope st
 	if err != nil {
 		return nil, err
 	}
-	cleanScope := filepath.ToSlash(filepath.Clean(strings.TrimSpace(scope)))
-	if cleanScope == "." {
-		cleanScope = ""
+	cleanScope := strings.TrimSpace(scope)
+	if cleanScope != "" {
+		if filepath.IsAbs(cleanScope) {
+			rel, err := filepath.Rel(workspace, cleanScope)
+			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return nil, errors.New("scope is outside the workspace")
+			}
+			cleanScope = rel
+		}
+		cleanScope = filepath.ToSlash(filepath.Clean(cleanScope))
+		if cleanScope == "." {
+			cleanScope = ""
+		}
+		cleanScope = strings.TrimSuffix(cleanScope, "/")
+		if cleanScope == ".." || strings.HasPrefix(cleanScope, "../") {
+			return nil, errors.New("scope is outside the workspace")
+		}
 	}
-	cleanScope = strings.TrimSuffix(cleanScope, "/")
 	outFindings := make([]security.Finding, 0, len(items))
 	for _, item := range items {
 		file := filepath.ToSlash(item.Path)

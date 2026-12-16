@@ -2,6 +2,15 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.36 (2026-12-16)
+
+- Fix shell path checks for quoted paths, environment assignments, process substitution, and destructive `git clean` and `git checkout` flags. Plan mode permits only the plan file. `pis_lsp_rename` applies the protected-path and outside-root checks of other edits.
+- Reject symbolic links for project `.pis` and `.pi` settings writes. Diagnostics read only regular log files and redact token, JWT, Authorization, bearer, credential assignment, and URL credential shapes.
+- Run MCP for untrusted projects in a neutral folder with `--no-approve`. Worktree copies keep untracked symbolic links as links. Open profile sessions stay allowed, and archive collection counts only the target workspace.
+- Save security scan metadata across restarts and include model findings in SARIF rules. Bound file previews, web search, and SQLite with fixed limits and timeouts. Clear web request timers when a request ends.
+- Keep chat drafts and attachments across failed sends. Give each session start a unique key, keep removed attachments on retry, and load the worktree project before opening a moved session. Fix cost field editing, translated labels, image alternative text, and Markdown link safety.
+- Check conditional translation keys and allowlisted dynamic expressions in the i18n gate. Update comments and docs in ASD-STE100 style.
+
 ## 0.0.35 (2026-12-16)
 
 - Child agents and Vibe workers now inherit permission rules and protected-path checks. Deny and ask rules block a child call, and risky calls need an allow rule or a saved grant.

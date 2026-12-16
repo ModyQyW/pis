@@ -309,7 +309,7 @@ export function Composer({
       const id = crypto.randomUUID();
       if (file.type.startsWith("image/")) {
         if (file.size > 10 * 1024 * 1024) {
-          toast.error(`${file.name} is larger than 10 MB`);
+          toast.error(t("{name} is larger than 10 MB", { name: file.name }));
           continue;
         }
         const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -332,12 +332,12 @@ export function Composer({
         });
       } else {
         if (file.size > 512 * 1024) {
-          toast.error(`${file.name} is larger than 512 KB`);
+          toast.error(t("{name} is larger than 512 KB", { name: file.name }));
           continue;
         }
         const text = await file.text();
         if (text.includes("\u0000")) {
-          toast.error(`${file.name} looks binary`);
+          toast.error(t("{name} looks binary", { name: file.name }));
           continue;
         }
         onAddAttachment?.({
@@ -388,7 +388,7 @@ export function Composer({
                   <AttachmentActions>
                     <AttachmentAction
                       onClick={() => onRemoveAttachment?.(a.id)}
-                      aria-label={`Remove ${a.name}`}
+                      aria-label={t("Remove {name}", { name: a.name })}
                     >
                       <X />
                     </AttachmentAction>

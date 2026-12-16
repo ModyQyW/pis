@@ -24,6 +24,30 @@ function env(key: string): string {
   return process.env[key] || "";
 }
 
+function requestSignal(
+  signal: AbortSignal | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; clear: () => void } {
+  if (!signal) return { signal: AbortSignal.timeout(timeoutMs), clear: () => {} };
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(signal.reason);
+  const timer = setTimeout(() => {
+    controller.abort(new Error("The tool request timed out."));
+  }, timeoutMs);
+  if (signal.aborted) {
+    controller.abort(signal.reason);
+  } else {
+    signal.addEventListener("abort", onAbort, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    clear: () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
 async function callLocal(
   path: string,
   body: Record<string, unknown>,
@@ -31,23 +55,28 @@ async function callLocal(
 ): Promise<Record<string, unknown>> {
   const base = env("PIS_TOOLS_URL");
   if (!base) throw new Error("The local tool endpoint is not configured.");
-  const response = await fetch(`${base}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Pis-Token": env("PIS_TOOLS_TOKEN"),
-      "X-Pis-Session": env("PIS_SESSION_ID"),
-    },
-    body: JSON.stringify(body),
-    signal: signal ?? AbortSignal.timeout(30_000),
-  });
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!response.ok) {
-    throw new Error(
-      typeof data.error === "string" ? data.error : `Tool endpoint returned ${response.status}.`,
-    );
+  const scoped = requestSignal(signal, 30_000);
+  try {
+    const response = await fetch(`${base}${path}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Pis-Token": env("PIS_TOOLS_TOKEN"),
+        "X-Pis-Session": env("PIS_SESSION_ID"),
+      },
+      body: JSON.stringify(body),
+      signal: scoped.signal,
+    });
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok) {
+      throw new Error(
+        typeof data.error === "string" ? data.error : `Tool endpoint returned ${response.status}.`,
+      );
+    }
+    return data;
+  } finally {
+    scoped.clear();
   }
-  return data;
 }
 
 function capText(text: string, truncated: boolean): string {
@@ -79,15 +108,18 @@ export function registerWebTools(pi: unknown): void {
       const data = await callLocal("/web/search", { query, limit }, signal);
       const results = Array.isArray(data.results) ? data.results : [];
       if (results.length === 0) return "No search results.";
-      return results
-        .map((item, index) => {
-          const hit = (item ?? {}) as Record<string, unknown>;
-          const title = typeof hit.title === "string" ? hit.title : "Untitled";
-          const url = typeof hit.url === "string" ? hit.url : "";
-          const snippet = typeof hit.snippet === "string" ? hit.snippet : "";
-          return `${index + 1}. ${title}\n${url}${snippet ? `\n${snippet}` : ""}`;
-        })
-        .join("\n\n");
+      return capText(
+        results
+          .map((item, index) => {
+            const hit = (item ?? {}) as Record<string, unknown>;
+            const title = typeof hit.title === "string" ? hit.title : "Untitled";
+            const url = typeof hit.url === "string" ? hit.url : "";
+            const snippet = typeof hit.snippet === "string" ? hit.snippet : "";
+            return `${index + 1}. ${title}\n${url}${snippet ? `\n${snippet}` : ""}`;
+          })
+          .join("\n\n"),
+        false,
+      );
     },
     async document(raw: Record<string, unknown>, signal?: AbortSignal) {
       const path = typeof raw.path === "string" ? raw.path.trim() : "";

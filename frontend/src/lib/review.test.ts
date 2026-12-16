@@ -31,6 +31,30 @@ describe("parseReview", () => {
     });
   });
 
+  it("defaults missing or invalid priority and confidence", () => {
+    const review = parseReview({
+      review: {
+        verdict: "comment",
+        summary: "ok",
+        findings: [
+          { path: "a.ts", line: 1, severity: "error", title: "Missing", body: "" },
+          {
+            path: "b.ts",
+            line: 2,
+            severity: "warning",
+            priority: "P9",
+            confidence: "HIGH",
+            title: "Invalid",
+            body: "",
+          },
+        ],
+      },
+    });
+    expect(review?.findings).toHaveLength(2);
+    expect(review?.findings[0]).toMatchObject({ priority: "P2", confidence: "medium" });
+    expect(review?.findings[1]).toMatchObject({ priority: "P2", confidence: "medium" });
+  });
+
   it("drops malformed findings and unknown verdicts", () => {
     expect(parseReview({ review: { verdict: "maybe", summary: "" } })).toBeNull();
     const review = parseReview({

@@ -143,7 +143,7 @@ Git 写入、代码托管调用、LSP、DAP 和代理运行都不进入 pi 的 R
 - `internal/collab` 在 `<data>/recordings/` 保存代理事件录制，并从本地 HTTP 监听器提供只读页面。页面 URL 包含随机令牌。默认只监听回环地址；本地网络分享需要用户选择。
 - `internal/security` 用本地模式扫描工作区，结果保存在 `<data>/security-findings.json`。
 - `internal/settings` 读取工作区的 `.pis/settings.json`，把覆盖值与用户设置合并，并记录每个字段的来源。外观字段对任何项目都合并。沙箱、审批和额外根目录只在用户信任项目后生效。应用把这些值用于新会话和当前工作区视图。
-- 子代理和 Vibe worker 会话是带 `PIS_GUARD=off` 的普通 pi 进程。它们没有审批界面，因此只能运行可信工作。
+- 子代理和 Vibe worker 会话是带 `PIS_GUARD=off` 和 `PIS_ENFORCE_RULES=1` 的普通 pi 进程。它们没有审批界面，所以 deny、ask 和受保护路径检查仍然生效。只在可信工作上启动它们。
 
 ## 增量合并
 
@@ -216,7 +216,7 @@ PiS 拥有：
 - `settings.json`、`window-state.json`、本地草稿和最后会话键。
 - 内置 bridge 扩展及其生成的版本目录。
 - 代理定义和运行、记忆日志、用量账本、已保存权限授权和会话计划。
-- 会话搜索索引（`session-index.json`）、安全结果、协作录制、诊断日志和 Vibe 运行状态。
+- 会话搜索索引（`session-index.json`）、安全结果和扫描元数据（`security-scan-meta.json`）、协作录制、诊断日志和 Vibe 运行状态。
 - 命名配置目录 `<data>/profiles/<name>/agent/`。每个 `agent` 目录是一个 pi agent 目录：pi 在其中保存会话、凭据和设置。
 
 PiS 只在应用中的明确用户操作下写入 pi 的 `mcp.json`、`settings.json` 和 `models.json`。写入是原子的，并保留 PiS 未编辑的字段。删除会话时，PiS 把文件移到系统废纸篓。

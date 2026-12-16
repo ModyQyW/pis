@@ -121,8 +121,9 @@ const (
 
 // Service owns the findings file.
 type Service struct {
-	path string
-	mu   sync.Mutex
+	path     string
+	metaPath string
+	mu       sync.Mutex
 
 	loaded   bool
 	findings map[string][]Finding
@@ -135,6 +136,7 @@ type Service struct {
 func New(dataDir string) *Service {
 	return &Service{
 		path:     filepath.Join(dataDir, "security-findings.json"),
+		metaPath: filepath.Join(dataDir, "security-scan-meta.json"),
 		findings: map[string][]Finding{},
 		lastMeta: map[string]ScanResult{},
 	}
@@ -153,6 +155,45 @@ func (s *Service) loadLocked() {
 	if json.Unmarshal(data, &list) == nil && list != nil {
 		s.findings = list
 	}
+	if meta, err := os.ReadFile(s.metaPath); err == nil {
+		var saved map[string]ScanResult
+		if json.Unmarshal(meta, &saved) == nil && saved != nil {
+			s.lastMeta = saved
+		}
+	}
+}
+
+func (s *Service) saveMetaLocked() error {
+	if s.metaPath == "" {
+		return nil
+	}
+	data, err := json.MarshalIndent(s.lastMeta, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	dir := filepath.Dir(s.metaPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".security-meta-*.json")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o600); err != nil {
+		tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, s.metaPath)
 }
 
 func (s *Service) saveLocked() error {
@@ -445,6 +486,10 @@ func (s *Service) Scan(workspace, scope string) (ScanResult, error) {
 		Files:     files,
 		Truncated: truncated,
 	}
+	if err := s.saveMetaLocked(); err != nil {
+		s.mu.Unlock()
+		return ScanResult{}, err
+	}
 	s.mu.Unlock()
 	return result, nil
 }
@@ -501,7 +546,10 @@ func (s *Service) Findings(workspace string) (ScanResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.loadLocked()
-	return makeResult(abs, "", time.Time{}, 0, s.findings[abs]), nil
+	meta := s.lastMeta[abs]
+	result := makeResult(abs, meta.Scope, meta.ScannedAt, meta.Files, s.findings[abs])
+	result.Truncated = meta.Truncated
+	return result, nil
 }
 
 // Dismiss marks one finding as dismissed and saves the change.
@@ -619,6 +667,9 @@ func (s *Service) IngestModelFindings(workspace, scope string, found []Finding) 
 	meta.Scope = cleanScope
 	meta.ScannedAt = now
 	s.lastMeta[abs] = meta
+	if err := s.saveMetaLocked(); err != nil {
+		return ScanResult{}, err
+	}
 	result := makeResult(abs, cleanScope, now, meta.Files, merged)
 	result.Truncated = meta.Truncated
 	return result, nil
@@ -710,6 +761,22 @@ func sarifReport(list []Finding) map[string]any {
 			"name":             r.title,
 			"shortDescription": map[string]any{"text": r.message},
 			"properties":       map[string]any{"severity": r.severity},
+		})
+	}
+	hasModel := false
+	for _, f := range list {
+		if f.Rule == "model" {
+			hasModel = true
+			break
+		}
+	}
+	if hasModel {
+		index["model"] = len(ruleList)
+		ruleList = append(ruleList, map[string]any{
+			"id":               "model",
+			"name":             "Model security review",
+			"shortDescription": map[string]any{"text": "A finding reported by the review model."},
+			"properties":       map[string]any{"severity": "medium"},
 		})
 	}
 	results := []any{}

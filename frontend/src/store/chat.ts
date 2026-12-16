@@ -49,6 +49,7 @@ export type ChatSession = {
   widgets: Record<string, string[]>;
   extensionTitle?: string;
   startedAt: number;
+  removedAttachmentIds?: string[];
 };
 
 type Store = {
@@ -177,22 +178,22 @@ export const useChat = create<Store>((set, get) => ({
   activeKey: null,
   orphan: {},
 
-  setActive: (key) => set({ activeKey: key }),
+  setActive: (key) => {
+    set({ activeKey: key });
+    const session = key ? get().sessions[key] : null;
+    if (session?.path) rememberSessionPath(session.path);
+  },
 
   async openSummary({ path, title, cwd, trusted }) {
     const existing = Object.values(get().sessions).find(
       (s) => s.path === path && (s.appId || s.status !== "error"),
     );
     if (existing) {
-      set({ activeKey: existing.key });
+      const { key: existingKey } = existing;
+      get().setActive(existingKey);
       return;
     }
-    const tempKey = `path:${path}`;
-    const previousTemp = get().sessions[tempKey];
-    if (previousTemp && previousTemp.status !== "error") {
-      set({ activeKey: tempKey });
-      return;
-    }
+    const tempKey = `path:${path}:${crypto.randomUUID()}`;
     const previousActive = get().activeKey;
     set((state) => ({
       sessions: {
@@ -271,7 +272,10 @@ export const useChat = create<Store>((set, get) => ({
         };
       });
       if (!kept) {
-        closeLateStart(info.id);
+        const stillOpen = Object.values(get().sessions).some(
+          (s) => s.appId === info.id || s.path === path || (info.file && s.path === info.file),
+        );
+        if (!stillOpen) closeLateStart(info.id);
         return;
       }
       void loadModelData(set, info.id);
@@ -407,6 +411,15 @@ export const useChat = create<Store>((set, get) => ({
         orphan,
       };
     });
+    try {
+      if (s.path && localStorage.getItem(LAST_SESSION_KEY) === s.path) {
+        const active = get().activeSession();
+        if (active?.path) localStorage.setItem(LAST_SESSION_KEY, active.path);
+        else localStorage.removeItem(LAST_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage failures.
+    }
   },
 
   async send(key, text, behavior, options) {
@@ -435,7 +448,7 @@ export const useChat = create<Store>((set, get) => ({
         return {
           sessions: {
             ...state.sessions,
-            [key]: { ...cur, draft: "", attachments: [] },
+            [key]: { ...cur, draft: "", attachments: [], removedAttachmentIds: [] },
           },
         };
       });
@@ -447,6 +460,13 @@ export const useChat = create<Store>((set, get) => ({
         images: images.length ? images : undefined,
         behavior: s.streaming ? (behavior ?? "steer") : undefined,
       });
+      if (!preserveDraft) {
+        set((state) => {
+          const cur = state.sessions[key];
+          if (!cur) return state;
+          return { sessions: { ...state.sessions, [key]: { ...cur, removedAttachmentIds: [] } } };
+        });
+      }
       return true;
     } catch (err) {
       const failure = err instanceof Error ? err.message : String(err);
@@ -462,13 +482,14 @@ export const useChat = create<Store>((set, get) => ({
         if (previous.draft.trim() && previous.draft !== draft) {
           draft = draft.trim() ? `${previous.draft}\n\n${draft}` : previous.draft;
         }
+        const removed = new Set(cur.removedAttachmentIds ?? []);
         const attachments = [
-          ...previous.attachments,
+          ...previous.attachments.filter((a) => !removed.has(a.id)),
           ...cur.attachments.filter(
             (a) => !previous.attachments.some((saved) => saved.id === a.id),
           ),
         ];
-        const next = { ...cur, draft, attachments, error: failure };
+        const next = { ...cur, draft, attachments, error: failure, removedAttachmentIds: [] };
         if (draft) saveDraft(next, draft);
         return { sessions: { ...state.sessions, [key]: next } };
       });
@@ -516,7 +537,11 @@ export const useChat = create<Store>((set, get) => ({
       return {
         sessions: {
           ...state.sessions,
-          [key]: { ...s, attachments: s.attachments.filter((a) => a.id !== id) },
+          [key]: {
+            ...s,
+            attachments: s.attachments.filter((a) => a.id !== id),
+            removedAttachmentIds: [...(s.removedAttachmentIds ?? []), id],
+          },
         },
       };
     });
@@ -615,6 +640,8 @@ export const useChat = create<Store>((set, get) => ({
     const s = get().sessions[key];
     if (!s?.appId) return;
     const info = await api.clearSessionContext(s.appId);
+    const newPath = info.file || s.path;
+    if (newPath) rememberSessionPath(newPath);
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
@@ -642,7 +669,9 @@ export const useChat = create<Store>((set, get) => ({
         },
       };
     });
-    await get().refreshTranscript(key);
+    await get()
+      .refreshTranscript(key)
+      .catch(() => {});
   },
 
   async navigateTree(key, entryId, summarize) {
@@ -1231,6 +1260,8 @@ function applyExtensionUI(key: string, cur: ChatSession, req: ExtensionUIRequest
 // A start that finishes after the user closed the tab must not leave an
 // invisible pi process or a growing orphan queue.
 function closeLateStart(appId: string) {
+  const inUse = Object.values(useChat.getState().sessions).some((s) => s.appId === appId);
+  if (inUse) return;
   markClosed(appId);
   useChat.setState((state) => {
     const orphan = { ...state.orphan };
@@ -1238,6 +1269,14 @@ function closeLateStart(appId: string) {
     return { orphan };
   });
   void api.closeSession(appId).catch(() => {});
+}
+
+function rememberSessionPath(path: string) {
+  try {
+    if (path) localStorage.setItem(LAST_SESSION_KEY, path);
+  } catch {
+    // Ignore storage failures.
+  }
 }
 
 function refreshStats(

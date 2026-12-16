@@ -3,9 +3,6 @@
 package guard
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -86,9 +83,10 @@ func packageActive(entry map[string]any) bool {
 }
 
 // Detected returns known guard packages that pi loads from its settings.
-// Detection is advisory; the app never disables a user package. The result
-// is never nil, so the UI can read its length.
-func Detected(agentDir string) []GuardPackage {
+// User packages always count; project packages count when the workspace is
+// trusted. Detection is advisory; the app never disables a package. The
+// result is never nil, so the UI can read its length.
+func Detected(agentDir, workspace string, trusted bool) []GuardPackage {
 	out := []GuardPackage{}
 	seen := map[string]bool{}
 	add := func(pkg GuardPackage) {
@@ -98,38 +96,16 @@ func Detected(agentDir string) []GuardPackage {
 		seen[pkg.Name] = true
 		out = append(out, pkg)
 	}
-	if data, err := os.ReadFile(filepath.Join(agentDir, "settings.json")); err == nil {
-		var cfg struct {
-			Packages []any `json:"packages"`
+	for _, source := range configuredSources(agentDir, workspace, trusted) {
+		if pkg := guardMatch(source); pkg.Name != "" {
+			add(pkg)
+			continue
 		}
-		if json.Unmarshal(data, &cfg) == nil {
-			for _, raw := range cfg.Packages {
-				source := ""
-				switch v := raw.(type) {
-				case string:
-					source = v
-				case map[string]any:
-					if !packageActive(v) {
-						continue
-					}
-					if s, ok := v["source"].(string); ok {
-						source = s
-					}
-				}
-				if source == "" {
-					continue
-				}
-				if pkg := guardMatch(source); pkg.Name != "" {
-					add(pkg)
-					continue
-				}
-				// A package that intercepts tool calls is an approval guard
-				// even when its name is not in the known list.
-				info := scanPackage(agentDir, "", false, source)
-				if info.Hooks {
-					add(GuardPackage{Name: source, Kind: KindApproval})
-				}
-			}
+		// A package that intercepts tool calls is an approval guard even
+		// when its name is not in the known list.
+		info := scanPackage(agentDir, workspace, trusted, source)
+		if info.Hooks {
+			add(GuardPackage{Name: source, Kind: KindApproval})
 		}
 	}
 	return out
