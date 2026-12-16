@@ -79,9 +79,20 @@ async function callLocal(
   }
 }
 
-function capText(text: string, truncated: boolean): string {
-  if (text.length > MAX_TEXT) return `${text.slice(0, MAX_TEXT)}\n[output truncated]`;
-  return truncated ? `${text}\n[content truncated]` : text;
+const OUTPUT_SUFFIX = "\n[output truncated]";
+const CONTENT_SUFFIX = "\n[content truncated]";
+
+export function capText(text: string, truncated: boolean): string {
+  if (text.length > MAX_TEXT) {
+    return `${text.slice(0, MAX_TEXT - OUTPUT_SUFFIX.length)}${OUTPUT_SUFFIX}`;
+  }
+  if (truncated) {
+    if (text.length + CONTENT_SUFFIX.length > MAX_TEXT) {
+      return `${text.slice(0, MAX_TEXT - CONTENT_SUFFIX.length)}${CONTENT_SUFFIX}`;
+    }
+    return `${text}${CONTENT_SUFFIX}`;
+  }
+  return text;
 }
 
 function textResult(text: string) {

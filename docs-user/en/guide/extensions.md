@@ -153,7 +153,7 @@ The model can add, search, and forget notes with `pis_memory_save`, `pis_memory_
 - Edit the text and tags.
 - Forget a note.
 
-Memory is a plaintext `memory.jsonl` file in the PiS data folder. It is not encrypted and is not written to the project. Notes can contain secrets; do not save credentials there.
+Memory is a plaintext `memory.jsonl` file in the PiS data folder. It is not encrypted and is not written to the project. Notes can contain secrets; do not save credentials there. A named agent can write memory only when an `allow` rule permits the call.
 
 ## Code intelligence
 

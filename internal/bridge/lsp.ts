@@ -191,15 +191,18 @@ class LspClient {
   private starting: Promise<void> | null = null;
   private ready = false;
   private closed = false;
+  private readonly onExit?: () => void;
 
-  constructor(config: ServerConfig, root: string, cwd: string) {
+  constructor(config: ServerConfig, root: string, cwd: string, onExit?: () => void) {
     this.config = config;
     this.root = root;
     this.cwd = cwd;
+    this.onExit = onExit;
   }
 
   async start(): Promise<void> {
     if (this.ready) return;
+    if (this.startError) throw this.startError;
     if (!this.starting) {
       this.starting = this.initialize();
     }
@@ -346,21 +349,16 @@ class LspClient {
     });
     this.child = child;
     child.on("error", (error) => {
-      const failure = toError(error);
-      if (!this.startError) this.startError = failure;
-      this.rejectPending(failure);
+      this.fail(toError(error));
     });
     child.on("exit", (code, signal) => {
       const detail = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
-      const failure = new Error(`The language server exited with ${detail}.`);
-      if (!this.startError) this.startError = failure;
-      this.rejectPending(failure);
+      this.child = null;
+      this.fail(new Error(`The language server exited with ${detail}.`));
     });
     child.stdout?.on("data", (chunk: Buffer) => this.onData(chunk));
     child.stdout?.on("error", (error) => {
-      const failure = toError(error);
-      if (!this.startError) this.startError = failure;
-      this.rejectPending(failure);
+      this.fail(toError(error));
     });
 
     // A missing command fails before any frame can be written, so wait for
@@ -512,6 +510,13 @@ class LspClient {
     const waiters = this.diagnosticWaiters.get(uri);
     if (!waiters) return;
     for (const finish of waiters) finish();
+  }
+
+  private fail(error: Error): void {
+    if (!this.startError) this.startError = error;
+    this.ready = false;
+    this.rejectPending(error);
+    this.onExit?.();
   }
 
   private rejectPending(error: Error): void {
@@ -856,13 +861,25 @@ async function withLanguageClient(
 async function clientFor(root: string, target: FileTarget): Promise<LspClient> {
   const key = `${target.config.id}\u0000${target.root}`;
   const existing = clients.get(key);
-  if (existing) return existing;
-  const client = new LspClient(target.config, target.root, root);
+  if (existing) {
+    try {
+      await existing.start();
+      return existing;
+    } catch (error) {
+      if (clients.get(key) === existing) clients.delete(key);
+      await existing.dispose();
+      throw error;
+    }
+  }
+  let client: LspClient;
+  client = new LspClient(target.config, target.root, root, () => {
+    if (clients.get(key) === client) clients.delete(key);
+  });
   clients.set(key, client);
   try {
     await client.start();
   } catch (error) {
-    clients.delete(key);
+    if (clients.get(key) === client) clients.delete(key);
     await client.dispose();
     throw error;
   }
@@ -925,13 +942,28 @@ function parseServerEntry(id: string, value: unknown): ServerConfig | null {
   const command = asArray(entry.command).filter(
     (part): part is string => typeof part === "string" && part.length > 0,
   );
-  const languageId = asString(entry.languageId);
-  if (command.length === 0 || !languageId) return null;
-  const extensions = asArray(entry.extensions)
-    .filter(
-      (extension): extension is string => typeof extension === "string" && extension.length > 0,
-    )
-    .map((extension) => ({ extension: normalizeExtension(extension), languageId }));
+  if (command.length === 0) return null;
+  const topLanguageId = asString(entry.languageId);
+  const extensions: ExtensionMapping[] = [];
+  for (const item of asArray(entry.extensions)) {
+    if (typeof item === "string" && item.length > 0) {
+      if (!topLanguageId) continue;
+      extensions.push({
+        extension: normalizeExtension(item),
+        languageId: topLanguageId,
+      });
+      continue;
+    }
+    const mapping = asRecord(item);
+    if (!mapping) continue;
+    const extension = asString(mapping.extension);
+    const languageId = asString(mapping.languageId) ?? topLanguageId;
+    if (!extension || !languageId) continue;
+    extensions.push({
+      extension: normalizeExtension(extension),
+      languageId,
+    });
+  }
   if (extensions.length === 0) return null;
   const rootMarkers = asArray(entry.rootMarkers).filter(
     (marker): marker is string => typeof marker === "string" && marker.length > 0,

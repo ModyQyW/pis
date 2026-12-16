@@ -5,7 +5,7 @@
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { closeSync, mkdirSync, openSync, readSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 
 type Obj = Record<string, unknown>;
@@ -54,6 +54,12 @@ function realEdit(name: string, input: Obj): boolean {
   }
   if (name === "pis_ast_edit") return input.apply === true;
   return false;
+}
+
+function isPlanFileInput(input: Obj, workspace: string, planFile: string): boolean {
+  const candidate = str(input.path) || str(input.file_path);
+  if (!candidate) return false;
+  return resolve(workspace, candidate) === resolve(planFile);
 }
 
 interface UiContext {
@@ -619,6 +625,7 @@ export class Workflows {
     let count = 0;
     let durationMs = 0;
     let maxIterations = mode === "autoresearch" ? 8 : 10;
+    let maxExplicit = false;
     let gate = "";
     let rest: string[] = [];
     if (mode === "ratchet" || mode === "autoresearch") {
@@ -664,6 +671,7 @@ export class Workflows {
         }
         if (tok === "--max" && i + 1 < tokens.length) {
           maxIterations = Math.max(1, Math.min(100, num(tokens[++i], maxIterations)));
+          maxExplicit = true;
           continue;
         }
         if (rest.length === 0 && /^\d+$/.test(tok)) {
@@ -678,6 +686,10 @@ export class Workflows {
       }
     }
     const prompt = rest.join(" ").trim();
+    if (mode === "loop" && !maxExplicit) {
+      if (count > 0) maxIterations = count;
+      else if (durationMs > 0 || until || whileCmd) maxIterations = 0;
+    }
     if ((mode === "ratchet" || mode === "autoresearch") && !gate) {
       this.notify(
         ctx,
@@ -714,7 +726,11 @@ export class Workflows {
 
   private loopStatusText(): string | undefined {
     if (!this.loop) return undefined;
-    const parts = [`${this.loop.mode} ${this.loop.iterations}/${this.loop.maxIterations}`];
+    const progress =
+      this.loop.maxIterations > 0
+        ? `${this.loop.iterations}/${this.loop.maxIterations}`
+        : `${this.loop.iterations}`;
+    const parts = [`${this.loop.mode} ${progress}`];
     if (this.loop.remaining > 0) parts.push(`${this.loop.remaining} left`);
     if (this.loop.deadline > 0) {
       const secs = Math.max(0, Math.round((this.loop.deadline - Date.now()) / 1000));
@@ -761,6 +777,12 @@ export class Workflows {
     const toolRule = this.matchRule("tool", name, JSON.stringify(input));
     if (toolRule) {
       if (toolRule.action === "block") {
+        try {
+          this.pi.sendUserMessage?.(toolRule.message, { deliverAs: "followUp" });
+          ctx.abort?.();
+        } catch {
+          // Abort may fail if the run ended at the same moment.
+        }
         return {
           block: true,
           reason: `Stream rule "${toolRule.name}": ${toolRule.message}`,
@@ -779,7 +801,9 @@ export class Workflows {
     if (!this.prewalkArmed || !this.prewalkTarget) {
       this.prewalkPending = "";
     } else if (realEdit(name, input)) {
-      this.prewalkPending = name;
+      this.prewalkPending = isPlanFileInput(input, this.opts.workspace, this.opts.planFile)
+        ? ""
+        : name;
     }
     return undefined;
   }
@@ -814,7 +838,6 @@ export class Workflows {
 
   onAgentStart(): void {
     this.ruleFired.clear();
-    this.turnCount = 0;
   }
 
   onMessageEnd(event: unknown, ctx: UiContext): void {
@@ -825,7 +848,7 @@ export class Workflows {
     const sum = num(usage.input) + num(usage.output) + num(usage.cacheRead) + num(usage.cacheWrite);
     const tokens = Math.max(num(usage.totalTokens), sum);
     if (tokens <= 0) return;
-    if (!this.goal.objective || this.goal.completed) return;
+    if (!this.goal.objective || this.goal.completed || this.goal.paused) return;
     this.goal.tokens += tokens;
     if (this.goal.budget > 0 && this.goal.tokens >= this.goal.budget && !this.goal.wrapped) {
       this.goal.wrapped = true;
@@ -936,16 +959,18 @@ export class Workflows {
       const model = registry.find(this.advisor.model.provider, this.advisor.model.model);
       if (!model) return;
       const entries = ctx.sessionManager?.getBranch?.() ?? [];
-      const lines: string[] = [];
-      for (const raw of entries.slice(-20)) {
+      const recent: { role: string; text: string }[] = [];
+      for (const raw of entries) {
         if (!isObj(raw)) continue;
         const entry = raw as EntryLike;
         const msg = isObj(entry.message) ? entry.message : raw;
         if (!isObj(msg) || typeof msg.role !== "string") continue;
         const text = messageText(msg);
         if (!text) continue;
-        lines.push(`${msg.role}: ${text.slice(0, 1200)}`);
+        recent.push({ role: msg.role, text });
+        if (recent.length > 20) recent.shift();
       }
+      const lines = recent.map(({ role, text }) => `${role}: ${text.slice(0, 1200)}`);
       let watch = this.advisor.watch || "";
       const watcher = readCappedText(join(this.opts.workspace, "WATCHDOG.md"), 4000);
       if (watcher) watch = `${watch}\n${watcher}`.trim();
@@ -997,6 +1022,11 @@ export class Workflows {
         this.syncGoal(ctx);
         this.recordGoal();
       }
+      if (this.loop) {
+        this.loop = null;
+        this.status(ctx, "pis:loop", undefined);
+        this.notify(ctx, "Loop stopped: run aborted.");
+      }
       return;
     }
     if (this.advisor?.model && this.advisor.mode === "agent-end") {
@@ -1026,7 +1056,7 @@ export class Workflows {
           this.goal.paused = true;
           this.syncGoal(ctx);
           this.recordGoal();
-        } else if (this.goal.check && !this.goal.wrapped) {
+        } else if ((this.goal.check || this.goal.budget > 0) && !this.goal.wrapped) {
           // Auto-continuation needs a stop condition. A goal without a check
           // or budget stays as prompt guidance until the user marks it done.
           this.pi.sendMessage?.(
@@ -1142,7 +1172,7 @@ export class Workflows {
       }
     }
     loop.iterations += 1;
-    if (loop.iterations >= loop.maxIterations) {
+    if (loop.maxIterations > 0 && loop.iterations >= loop.maxIterations) {
       this.loop = null;
       this.status(ctx, "pis:loop", undefined);
       this.notify(ctx, "Loop finished: iteration cap reached.");

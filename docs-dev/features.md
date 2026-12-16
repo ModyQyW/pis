@@ -84,6 +84,7 @@ Tests: `internal/settings/settings_test.go`, `internal/settings/settings_v6_test
 `internal/trust.Inspect` computes project trust state from these resources:
 
 - `.pi/settings.json`, `mcp.json`, `extensions`, `skills`, `prompts`, and `themes` in the project root.
+- `.pis/settings.json` and `.pis/dap.json` in the project root.
 - `.pi/SYSTEM.md` and `.pi/APPEND_SYSTEM.md`.
 - `.agents/skills` in the project root and every ancestor, excluding the user's `~/.agents/skills`.
 
@@ -96,9 +97,12 @@ Tests: `internal/trust/trust_test.go`.
 `internal/bridge/bridge.ts` runs inside pi and handles `tool_call`. Each approval prompt is a grant key of tool plus command or path. Session grants stay in memory; Always allow appends an exact grant to `<dataDir>/permission-grants.jsonl`, read through `PIS_GRANTS_FILE`.
 
 - Policies: Smart, Ask all, and Allow all (through the guard source cards). Calls are refused when no UI is available.
-- Smart checks destructive shell, sensitive and protected reads (including pi agent configuration and `models.json`), outside-workspace paths, searches outside the workspace, inline interpreter code, script files, command substitution, destructive `find`/`fd`, write redirects, and computer/browser surface calls that change state.
+- Smart checks destructive shell, attached short-option writers, `date --set`, sensitive and protected reads (including pi agent configuration and `models.json`), outside-workspace paths, searches outside the workspace, inline interpreter code, script files, command substitution, destructive `find`/`fd`, write redirects, `pis_archive` member paths, and computer/browser surface calls that change state. A `pis_debug` start prompt shows the resolved adapter command.
 - `internal/permissions` parses `permissions.rules`, one rule per line (`allow|ask|deny tool(match)`), rejects invalid rules, normalizes actions and tool names to lowercase, and stores canonical text. The manager passes the text as `PIS_RULES`. Rules run before the policy in deny, ask, allow order; path and tool matching ignore letter case. `allow` skips Smart and Ask all; `ask` offers Allow once and Deny; `deny` blocks.
 - Always allow grants and rule edits apply to new sessions. Settings lists saved grants and can clear them.
+- Relative path rules that start with `**` anchor to the workspace.
+- Plan and review modes allow `pis_debug` stack and variable reads only. Plan mode keeps read-only LSP and memory search tools active.
+- Child sessions need an allow rule to save or forget memory.
 - Plan mode keeps active tools read-only and keeps `write`, `edit`, and `multi_edit` only for `PIS_PLAN_FILE` under the app data folder. It injects instructions through `before_agent_start`, blocks change tools, and checks shell commands against a read-only allowlist. It strips a directory prefix from `argv[0]` (so it validates the command name, not the binary), respects quotes, and refuses unquoted redirects, substitution, interpreters, and unknown binaries. `git` and package runners are checked by subcommand.
 - `plan_mode_complete({ plan })` records the plan, and PiS asks before sending `Implement the plan.` after leaving plan mode. Plan state lives in a `pis-plan` custom entry and restores without writing a new entry.
 - Goal: the built-in goal lives in a `pis-goal` entry, restores on session start, provides `/pis-goal set|clear`, adds the objective to the system prompt, and publishes the `pis:goal` status. `internal/guard/goal.go` reads declared tools when package files exist and classifies goal packages from those tools. When package files are absent, it keeps the source-name match for `pi-goal-x` and `pi-codex-goal`. When the package is absent, Settings falls back to PiS. Settings also lists detected `declared:<source>` goal packages so the user can select them.
@@ -179,17 +183,17 @@ Tests: `internal/agents/agents_test.go`, `internal/bridge/bridge.test.ts`.
 
 `internal/memory` is an append-only JSONL log at `<data>/memory.jsonl`. One line is one add, update, or forget operation; reads replay the log and skip malformed lines. `Add`, `Update`, `Forget`, `Prompt`, and `List` run under a mutex; a single `O_APPEND` write keeps lines whole across processes, and a write after a torn tail starts a new line.
 
-The bridge reads and writes the same file through `PIS_MEMORY_FILE`. At session start, `pis_memory_save`, `pis_memory_search`, and `pis_memory_forget` operate on the file, and pinned plus recent notes are injected into the system prompt when `memoryEnabled` is on. Settings shows, adds, pins, edits, and forgets notes.
+The bridge reads and writes the same file through `PIS_MEMORY_FILE`. It writes a newline first when the last byte is not a newline. At session start, `pis_memory_save`, `pis_memory_search`, and `pis_memory_forget` operate on the file, and pinned plus recent notes enter the system prompt when `memoryEnabled` is on. The prompt flattens line breaks, sorts pinned notes before recent notes with the newest first, skips notes over the prompt limit, and ends with `…` after truncation. Settings shows, adds, pins, edits, and forgets notes.
 
 Tests: `internal/memory/memory_test.go`, `internal/bridge/bridge.test.ts`.
 
 ## Code intelligence
 
-`internal/bridge/lsp.ts` starts a language server on demand over stdio, initializes it for the workspace, and registers `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, and `pis_lsp_diagnostics`. It maps common file extensions and project markers to `gopls`, `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, and `clangd` for C and C++. `PIS_LSP_SERVERS` overrides the map. `pis_lsp_rename` checks every affected path with the write policy before it sends edits, so protected paths and paths outside approved roots stay unchanged.
+`internal/bridge/lsp.ts` starts a language server on demand over stdio, initializes it for the workspace, and registers `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_rename`, and `pis_lsp_diagnostics`. It maps common file extensions and project markers to `gopls`, `typescript-language-server`, `pyright-langserver`, `rust-analyzer`, and `clangd` for C and C++. `PIS_LSP_SERVERS` overrides the map and accepts string extension lists with a top-level `languageId` or object mappings with `extension` and `languageId`. Concurrent callers wait for one start. A server that exits is removed, and the next call starts it again. `pis_lsp_rename` checks every affected path with the write policy before it sends edits, so protected paths and paths outside approved roots stay unchanged.
 
-`internal/bridge/dap.ts` registers one `pis_debug` tool. It starts a DAP adapter over stdio or TCP, sets breakpoints, continues, reads stack frames and variables, and stops. `PIS_DAP` or `<workspace>/.pis/dap.json` supplies a custom adapter command. Without either, PiS uses `dlv dap` when `dlv` is installed; `debugpy`, `lldb-dap`, and `node` work through explicit configuration.
+`internal/bridge/dap.ts` registers one `pis_debug` tool. It starts a DAP adapter over stdio or TCP, sets breakpoints, continues, reads stack frames and variables, and stops. `PIS_DAP` or `<workspace>/.pis/dap.json` supplies a custom adapter command. Project `.pis/dap.json` needs project trust. Without either, PiS uses `dlv dap` when `dlv` is installed; `debugpy`, `lldb-dap`, and `node` work through explicit configuration. A `start` approval prompt shows the resolved adapter command. An invalid start request keeps the active session.
 
-Both tools require an installed server or adapter. PiS bundles neither and shows no code-intelligence UI. Child processes stop on workspace close.
+Both tools require an installed server or adapter. PiS bundles neither and shows no code-intelligence UI. Child processes stop on `session_shutdown`.
 
 Tests: `internal/bridge/lsp.test.ts`, `internal/bridge/dap.test.ts`.
 
@@ -257,12 +261,12 @@ Tests: `internal/sessions/ops_test.go`, `internal/app/session_ops_test.go`.
 
 `internal/bridge/workflows.ts` registers commands and hooks inside pi:
 
-- Goal budget and check: `/pis-goal budget <tokens|off>` and `/pis-goal check <command|off>`. The bridge adds usage from assistant messages to the `pis-goal` entry, sends a wrap-up turn at the budget, and runs the check at agent settle. A check exit code of 0 completes the goal, exit code 1 continues the goal, and any other exit code pauses the goal. A goal without a check or budget stays as prompt guidance.
-- Loops: `/pis-loop` repeats a prompt by `--count`, `--for` duration, `--until`, or `--while`. When both `--until` and `--while` are set, the bridge checks both. `/pis-ratchet <gate> [prompt]` repeats until the gate exits 0 and stops after four failures; `/pis-autoresearch <benchmark> [prompt]` repeats while the numeric metric improves and stops after two stalls. `/pis-loop off` stops a loop.
-- Prewalk: the `prewalk` setting picks a role or `provider/model[:thinking]` target (default `smol`). After a planning turn, the bridge switches the session model after the first successful edit. `/pis-prewalk <target>` accepts a role, `@role`, or `provider/model[:thinking]`; `/pis-prewalk off` cancels; `/pis-prewalk restart` re-arms.
-- Advisor: the `advisor` setting picks a role or model, a mode (`turn` or `agent-end`), an interval, and watch text. The bridge reads the last 20 messages plus at most 4000 bytes of `<workspace>/WATCHDOG.md`, calls the advisor model, and sends at most two `nit:`, `concern:`, or `blocker:` notes.
+- Goal budget and check: `/pis-goal budget <tokens|off>` and `/pis-goal check <command|off>`. The bridge adds usage from assistant messages to the `pis-goal` entry while the goal is not paused, sends a wrap-up turn at the budget, and runs the check at agent settle. A check exit code of 0 completes the goal, exit code 1 continues the goal, and any other exit code pauses the goal. A goal with a check or budget continues after each run until it completes or pauses. A goal without a check or budget stays as prompt guidance.
+- Loops: `/pis-loop` repeats a prompt by `--count`, `--max`, `--for` duration, `--until`, or `--while`. A count above the default cap runs all requested iterations unless `--max` sets a cap. When both `--until` and `--while` are set, the bridge checks both. `/pis-ratchet <gate> [prompt]` repeats until the gate exits 0 and stops after four failures; `/pis-autoresearch <benchmark> [prompt]` repeats while the numeric metric improves and stops after two stalls. `/pis-loop off` stops a loop, and an aborted run stops it.
+- Prewalk: the `prewalk` setting picks a role or `provider/model[:thinking]` target (default `smol`). After a planning turn, the bridge switches the session model after the first successful edit. Editing the plan file does not count. `/pis-prewalk <target>` accepts a role, `@role`, or `provider/model[:thinking]`; `/pis-prewalk off` cancels; `/pis-prewalk restart` re-arms.
+- Advisor: the `advisor` setting picks a role or model, a mode (`turn` or `agent-end`), an interval, and watch text. The bridge reads the last 20 messages that contain text plus at most 4000 bytes of `<workspace>/WATCHDOG.md`, calls the advisor model, and sends at most two `nit:`, `concern:`, or `blocker:` notes. The turn interval continues across runs.
 - Compaction: the session Compact action runs pi's compaction with optional focus text; `/pis-shake [elide|images|thinking]` drops bulk tool output, image blocks, or thinking blocks from the active context without a model call. `/pis-handoff [focus]` compacts with a structured checkpoint and saves the summary under `<planDir>/handoffs/`. The `compaction` setting sets a token threshold and mid-turn checks.
-- Stream rules: the `streamRules` setting holds text or tool rules. A rule sends a reminder or aborts the run and sends the rule message as the next user message. Patterns must be non-empty and use the JavaScript-compatible regular expression subset; the bridge registers one leading `(?i)` flag.
+- Stream rules: the `streamRules` setting holds text or tool rules. A rule sends a reminder or aborts the run and sends the rule message as the next user message. A blocked tool rule aborts the run and sends the rule message as a follow-up user message. Patterns must be non-empty and use the JavaScript-compatible regular expression subset; the bridge registers one leading `(?i)` flag.
 
 Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 
@@ -271,12 +275,12 @@ Tests: `internal/bridge/workflows.test.ts`, `internal/bridge/bridge.test.ts`.
 `internal/bridge/tools_extra.ts` registers:
 
 - `pis_conflicts`: list, read, and resolve numbered merge-conflict blocks.
-- `pis_notebook`: list, read, edit, and insert Jupyter notebook cells. Read and edit require an explicit non-negative integer `index`.
-- `pis_ast_edit`: search or replace code by AST shape with `ast-grep`. Preview is the default; `apply: true` writes. A file with overlapping matches is skipped.
-- `pis_archive`: list zip and tar entries and read one text member. Reads stop at 64 KiB and reject members that start with `-` or contain `..`.
-- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -readonly`; `readfile()` and `writefile()` are unavailable.
+- `pis_notebook`: list, read, edit, and insert Jupyter notebook cells. Read and edit require an explicit non-negative integer `index`. Changing a cell to markdown or raw removes code fields.
+- `pis_ast_edit`: search or replace code by AST shape with `ast-grep`. Preview is the default; `apply: true` writes. A file with overlapping matches is skipped. Wildcard paths are rejected. Matched files that the caller did not request must pass the path guard.
+- `pis_archive`: list zip and tar entries and read one text member. Reads stop at 64 KiB and reject members that start with `-` or contain `..`. It rejects wildcards and members that are not listed, and it refuses a read when the member list is truncated.
+- `pis_sqlite`: list tables, show schema, and run read-only SELECT queries. `sqlite3` runs with `-safe -readonly`; `readfile()` and `writefile()` are unavailable. The statement check ignores semicolons inside strings, comments, and bracket identifiers.
 
-`internal/bridge/tools_web.ts` registers `pis_web_fetch`, the opt-in `pis_web_search`, and `pis_read_document`. These tools call the local tool endpoint and cap returned text at 20,000 characters. Each request combines the tool abort signal with a 30-second deadline and clears the timer when the request ends. The document tool reads PDF, Word, PowerPoint, Excel, and EPUB files inside the session workspace.
+`internal/bridge/tools_web.ts` registers `pis_web_fetch`, the opt-in `pis_web_search`, and `pis_read_document`. These tools call the local tool endpoint and cap returned text at 20,000 characters, including the truncation suffix. Each request combines the tool abort signal with a 30-second deadline and clears the timer when the request ends. The document tool reads PDF, Word, PowerPoint, Excel, and EPUB files inside the session workspace.
 
 `internal/files/formats.go` extends `Preview` beyond text:
 

@@ -739,3 +739,23 @@ rely on another guard extension (not available to every user).
 **Consequences.** A symlink or quoted shell token can no longer redirect a path check to another file. Open sessions stay usable after a profile switch. Some malformed config files now return an error instead of being updated through a link. The bridge version increments because its source changes.
 
 **Alternatives.** Keep text-only checks and add more patterns (still bypassable by quoting or links); allow project config symlinks (lets a repository write outside the workspace); store scan metadata only in memory (loses scope and counts after restart).
+
+---
+
+## ADR-031 — Lifecycle and state fixes stay at the bridge owner
+
+**Context.** The 0.0.37 review found lifecycle and state bugs in the bridge, LSP and DAP clients, memory reads, structural tools, and workflow state. A shared client could leave a crashed server in the map, a failed debug start could stop the active session, and some tool and workflow checks missed boundary cases.
+
+**Decision.**
+
+- An LSP caller waits for a shared start. An exited server is removed, and the next call starts a new server. Custom server entries accept string extensions with a top-level `languageId` or object mappings with `extension` and `languageId`.
+- Project `.pis/dap.json` needs project trust. A `pis_debug` start prompt shows the resolved adapter command. An invalid start request keeps the active session. Plan and review modes allow only stack and variable reads.
+- The bridge anchors relative path rules that start with `**` to the workspace. It checks short-option writers, `date --set`, archive member paths, and files returned by `pis_ast_edit` that the caller did not request. Child sessions need an allow rule to write memory.
+- Memory prompt lines are flattened. Pinned notes come first, then recent notes. An oversized note is skipped. A bridge write starts a new line after a torn tail.
+- Notebook cells drop code fields when they change type. Archive reads accept only listed exact members. SQL statement checks ignore strings, comments, and bracket identifiers. Web output stays within the cap including the truncation suffix.
+- Aborting a run stops an active loop. A count above the default cap runs all iterations unless `--max` sets a cap. The advisor interval continues across runs. Paused goals do not add tokens. A goal with a budget continues after a run. Editing the plan file does not trigger prewalk. A blocked tool stream rule aborts the run and sends the rule message.
+- LSP servers and debug adapters stop on `session_shutdown`.
+
+**Consequences.** A failed or invalid operation no longer destroys working state. Several calls that previously ran now need a rule, trust, or an explicit path. No new setting or dependency.
+
+**Alternatives.** Keep default loop caps and tell users to pass `--max` (a count is already explicit); accept wildcard archive members and trust listing output (the shell tools expand patterns and names can differ); rely on the text `;` check (quoted semicolons fail valid queries).

@@ -457,7 +457,7 @@ func truncateLines(lines []string, max int) string {
 			add++
 		}
 		if used+add > limit {
-			break
+			continue
 		}
 		kept = append(kept, line)
 		used += add

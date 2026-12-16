@@ -84,6 +84,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 `internal/trust.Inspect` 根据这些资源计算项目信任状态：
 
 - 项目根目录的 `.pi/settings.json`、`mcp.json`、`extensions`、`skills`、`prompts` 和 `themes`。
+- 项目根目录的 `.pis/settings.json` 和 `.pis/dap.json`。
 - `.pi/SYSTEM.md` 和 `.pi/APPEND_SYSTEM.md`。
 - 项目根目录及每个祖先目录的 `.agents/skills`，排除用户自己的 `~/.agents/skills`。
 
@@ -96,9 +97,12 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 `internal/bridge/bridge.ts` 在 pi 内运行并处理 `tool_call`。每次审批键是工具加命令或路径。会话授权保存在内存；总是允许把精确授权追加到 `<dataDir>/permission-grants.jsonl`，通过 `PIS_GRANTS_FILE` 读取。
 
 - 策略：Smart、Ask all 和 Allow all（由来源卡片选择）。没有界面时拒绝调用。
-- Smart 检查破坏性 shell、敏感和受保护读取（包括 pi agent 配置和 `models.json`）、工作区外路径、工作区外搜索、内联解释器代码、脚本文件、命令替换、破坏性 `find`/`fd`、写入重定向，以及会改变状态的电脑和浏览器控制调用。
+- Smart 检查破坏性 shell、短选项附带的写入标志、`date --set`、敏感和受保护读取（包括 pi agent 配置和 `models.json`）、工作区外路径、工作区外搜索、内联解释器代码、脚本文件、命令替换、破坏性 `find`/`fd`、写入重定向、`pis_archive` 成员路径，以及会改变状态的电脑和浏览器控制调用。`pis_debug` 的 `start` 提示显示解析后的适配器命令。
 - `internal/permissions` 解析 `permissions.rules`，每行一条规则（`allow|ask|deny tool(match)`），拒绝无效规则，把动作和工具名规范为小写并保存规范文本。管理器通过 `PIS_RULES` 传入文本。规则先于策略，按 deny、ask、allow 顺序匹配；路径和工具匹配不区分大小写。`allow` 跳过 Smart 和 Ask all；`ask` 只提供 Allow once 和 Deny；`deny` 阻止。
 - 总是允许的授权和规则修改对新会话生效。设置列出已保存授权并可清除。
+- 以 `**` 开头的相对路径规则锚定到工作区。
+- 计划和审查模式只允许 `pis_debug` 读取调用栈和变量。计划模式保持只读 LSP 和记忆搜索工具可用。
+- 子会话需要 allow 规则才能保存或忘记记忆。
 - 计划模式保留只读工具，只对应用数据目录下的 `PIS_PLAN_FILE` 保留 `write`、`edit` 和 `multi_edit`。它通过 `before_agent_start` 注入说明，阻止修改工具，并按只读白名单检查 shell 命令。检查会去掉 `argv[0]` 的目录前缀（因此校验命令名，不校验磁盘上的二进制），尊重引号，拒绝未加引号的重定向、替换、解释器和未知二进制。`git` 和包运行器按子命令检查。
 - `plan_mode_complete({ plan })` 记录计划，离开计划模式后 PiS 询问是否发送 `Implement the plan.`。计划状态保存在 `pis-plan` 自定义条目中，恢复时不写入新条目。
 - 目标：内置目标保存在 `pis-goal` 条目中，会话启动时恢复，提供 `/pis-goal set|clear`，把目标加入系统提示，并发布 `pis:goal` 状态。包文件存在时，`internal/guard/goal.go` 读取声明的工具并按工具分类目标包。包文件缺失时，保留按来源名匹配 `pi-goal-x` 和 `pi-codex-goal`。包不存在时设置回退到 PiS。设置也会列出检测到的 `declared:<source>` 目标包，供用户选择。
@@ -179,17 +183,17 @@ bridge 的 `pis_agent` 工具调用同一端点，因此子代理可以再启动
 
 `internal/memory` 是位于 `<data>/memory.jsonl` 的只追加 JSONL 日志。一行是一次添加、更新或忘记操作；读取时重放日志并跳过格式错误的行。`Add`、`Update`、`Forget`、`Prompt` 和 `List` 在互斥锁下运行；单次 `O_APPEND` 写入跨进程保持整行，残缺尾行之后另起一行。
 
-bridge 通过 `PIS_MEMORY_FILE` 读写同一文件。会话启动时，`pis_memory_save`、`pis_memory_search` 和 `pis_memory_forget` 操作该文件；`memoryEnabled` 开启时把置顶和最近笔记注入系统提示。设置显示、添加、置顶、编辑和忘记笔记。
+bridge 通过 `PIS_MEMORY_FILE` 读写同一文件。上一条记录缺少换行时，它先写入换行。会话启动时，`pis_memory_save`、`pis_memory_search` 和 `pis_memory_forget` 操作该文件；`memoryEnabled` 开启时把置顶和最近笔记注入系统提示。提示压平换行，把置顶笔记排在最近笔记之前并采用最新优先，跳过超过提示上限的笔记，截断后以 `…` 结尾。设置显示、添加、置顶、编辑和忘记笔记。
 
 测试：`internal/memory/memory_test.go`、`internal/bridge/bridge.test.ts`。
 
 ## 代码智能
 
-`internal/bridge/lsp.ts` 按需通过 stdio 启动语言服务器，为工作区初始化，并注册 `pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename` 和 `pis_lsp_diagnostics`。它把常见文件扩展名和项目标记映射到 `gopls`、`typescript-language-server`、`pyright-langserver`、`rust-analyzer` 以及用于 C 和 C++ 的 `clangd`。`PIS_LSP_SERVERS` 覆盖映射。`pis_lsp_rename` 在发送编辑前用写入策略检查每个受影响路径，因此受保护路径和已批准根目录外的路径保持不变。
+`internal/bridge/lsp.ts` 按需通过 stdio 启动语言服务器，为工作区初始化，并注册 `pis_lsp_definition`、`pis_lsp_references`、`pis_lsp_rename` 和 `pis_lsp_diagnostics`。它把常见文件扩展名和项目标记映射到 `gopls`、`typescript-language-server`、`pyright-langserver`、`rust-analyzer` 以及用于 C 和 C++ 的 `clangd`。`PIS_LSP_SERVERS` 覆盖映射，并接受带顶层 `languageId` 的字符串扩展名列表，或包含 `extension` 和 `languageId` 的对象映射。并发调用等待同一次启动。退出的服务器会被移除，下一次调用重新启动它。`pis_lsp_rename` 在发送编辑前用写入策略检查每个受影响路径，因此受保护路径和已批准根目录外的路径保持不变。
 
-`internal/bridge/dap.ts` 注册一个 `pis_debug` 工具。它通过 stdio 或 TCP 启动 DAP 适配器，设置断点、继续、读取栈帧和变量并停止。`PIS_DAP` 或 `<workspace>/.pis/dap.json` 提供自定义适配器命令。两者都没有时，如果安装了 `dlv`，PiS 使用 `dlv dap`；`debugpy`、`lldb-dap` 和 `node` 需要显式配置。
+`internal/bridge/dap.ts` 注册一个 `pis_debug` 工具。它通过 stdio 或 TCP 启动 DAP 适配器，设置断点、继续、读取栈帧和变量并停止。`PIS_DAP` 或 `<workspace>/.pis/dap.json` 提供自定义适配器命令。项目的 `.pis/dap.json` 需要项目信任。两者都没有时，如果安装了 `dlv`，PiS 使用 `dlv dap`；`debugpy`、`lldb-dap` 和 `node` 需要显式配置。`start` 审批提示显示解析后的适配器命令。无效的启动请求保留活动会话。
 
-两个工具都需要安装服务器或适配器。PiS 不内置它们，也没有代码智能界面。工作区关闭时停止子进程。
+两个工具都需要安装服务器或适配器。PiS 不内置它们，也没有代码智能界面。子进程在 `session_shutdown` 时停止。
 
 测试：`internal/bridge/lsp.test.ts`、`internal/bridge/dap.test.ts`。
 
@@ -257,12 +261,12 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 `internal/bridge/workflows.ts` 在 pi 内注册命令和钩子：
 
-- 目标预算和检查：`/pis-goal budget <tokens|off>` 和 `/pis-goal check <command|off>`。bridge 把助手消息的用量加入 `pis-goal` 条目，在预算用完时发送总结轮次，在代理结算时运行检查。检查退出码为 0 时目标完成，退出码为 1 时继续目标，其他退出码暂停目标。没有检查或预算的目标只作为提示指导。
-- 循环：`/pis-loop` 按 `--count`、`--for` 时长、`--until` 或 `--while` 重复提示。同时设置 `--until` 和 `--while` 时，bridge 检查两个条件。`/pis-ratchet <gate> [prompt]` 重复直到 gate 退出码为 0，四次失败后停止；`/pis-autoresearch <benchmark> [prompt]` 在数值指标改善时重复，两次停滞之后停止。`/pis-loop off` 停止循环。
-- Prewalk：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。`/pis-prewalk <目标>` 接受角色、`@角色` 或 `provider/model[:thinking]`；`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。
-- 顾问：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条消息和最多 4000 字节的 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。
+- 目标预算和检查：`/pis-goal budget <tokens|off>` 和 `/pis-goal check <command|off>`。目标未暂停时，bridge 把助手消息的用量加入 `pis-goal` 条目，在预算用完时发送总结轮次，在代理结算时运行检查。检查退出码为 0 时目标完成，退出码为 1 时继续目标，其他退出码暂停目标。有检查或预算的目标在每次运行后继续，直到完成或暂停。没有检查或预算的目标只作为提示指导。
+- 循环：`/pis-loop` 按 `--count`、`--max`、`--for` 时长、`--until` 或 `--while` 重复提示。除非 `--max` 设置上限，超过默认上限的 count 会运行全部请求次数。同时设置 `--until` 和 `--while` 时，bridge 检查两个条件。`/pis-ratchet <gate> [prompt]` 重复直到 gate 退出码为 0，四次失败后停止；`/pis-autoresearch <benchmark> [prompt]` 在数值指标改善时重复，两次停滞之后停止。`/pis-loop off` 停止循环，运行中止也会停止循环。
+- Prewalk：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。编辑计划文件不算第一次编辑。`/pis-prewalk <目标>` 接受角色、`@角色` 或 `provider/model[:thinking]`；`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。
+- 顾问：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条含文本的消息和最多 4000 字节的 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。轮次间隔跨运行累计。
 - 压缩：会话的「压缩」操作带可选焦点文本运行 pi 的压缩；`/pis-shake [elide|images|thinking]` 在不调用模型的情况下，从当前上下文丢弃大量工具输出、图片块或思考块。`/pis-handoff [focus]` 生成结构化检查点并压缩，把摘要保存到 `<planDir>/handoffs/`。`compaction` 设置设置 token 阈值和中途检查。
-- 流规则：`streamRules` 设置保存文本或工具规则。规则发送提醒，或中止运行并把规则消息作为下一条用户消息发送。模式必须非空，并使用 JavaScript 兼容的正则表达式子集；bridge 支持一个位于开头的 `(?i)` 标志。
+- 流规则：`streamRules` 设置保存文本或工具规则。规则发送提醒，或中止运行并把规则消息作为下一条用户消息发送。被阻止的工具规则中止运行，并把规则消息作为后续用户消息发送。模式必须非空，并使用 JavaScript 兼容的正则表达式子集；bridge 支持一个位于开头的 `(?i)` 标志。
 
 测试：`internal/bridge/workflows.test.ts`、`internal/bridge/bridge.test.ts`。
 
@@ -271,12 +275,12 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 `internal/bridge/tools_extra.ts` 注册：
 
 - `pis_conflicts`：列出、读取和解决编号的合并冲突块。
-- `pis_notebook`：列出、读取、编辑和插入 Jupyter notebook 单元格。读取和编辑需要明确传入非负整数 `index`。
-- `pis_ast_edit`：用 `ast-grep` 按语法形状搜索或替换代码。默认只预览；`apply: true` 才写入。匹配范围重叠的文件会被跳过。
-- `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。读取最多返回 64 KiB，并拒绝以 `-` 开头或包含 `..` 的成员。
-- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。`sqlite3` 使用 `-safe -readonly` 运行；`readfile()` 和 `writefile()` 不可用。
+- `pis_notebook`：列出、读取、编辑和插入 Jupyter notebook 单元格。读取和编辑需要明确传入非负整数 `index`。把单元格改为 markdown 或 raw 时移除代码字段。
+- `pis_ast_edit`：用 `ast-grep` 按语法形状搜索或替换代码。默认只预览；`apply: true` 才写入。匹配范围重叠的文件会被跳过。拒绝通配符路径。调用者未请求的匹配文件必须通过路径检查。
+- `pis_archive`：列出 zip 和 tar 条目，并读取一个文本成员。读取最多返回 64 KiB，并拒绝以 `-` 开头或包含 `..` 的成员。拒绝通配符和未列出的成员，并在成员列表被截断时拒绝读取。
+- `pis_sqlite`：列出表、显示 schema、运行只读 SELECT 查询。`sqlite3` 使用 `-safe -readonly` 运行；`readfile()` 和 `writefile()` 不可用。语句检查忽略字符串、注释和方括号标识符中的分号。
 
-`internal/bridge/tools_web.ts` 注册 `pis_web_fetch`、可选的 `pis_web_search` 和 `pis_read_document`。这些工具调用本地工具端点，并把返回文本限制为 20,000 个字符。每个请求把工具中止信号与 30 秒期限组合，并在请求结束时清除定时器。文档工具读取会话工作区内的 PDF、Word、PowerPoint、Excel 和 EPUB 文件。
+`internal/bridge/tools_web.ts` 注册 `pis_web_fetch`、可选的 `pis_web_search` 和 `pis_read_document`。这些工具调用本地工具端点，并把返回文本限制为 20,000 个字符，包括截断后缀。每个请求把工具中止信号与 30 秒期限组合，并在请求结束时清除定时器。文档工具读取会话工作区内的 PDF、Word、PowerPoint、Excel 和 EPUB 文件。
 
 `internal/files/formats.go` 把 `Preview` 扩展到文本以外：
 

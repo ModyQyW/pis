@@ -170,15 +170,15 @@ Open the button to read the objective, replace it, or clear it.
 
 For the built-in goal, you can type these commands in the composer:
 
-- `/pis-goal budget <tokens|off>` sets a token budget. At the budget, pi sends a wrap-up turn.
+- `/pis-goal budget <tokens|off>` sets a token budget. A goal with a check or budget continues after each run until it completes or pauses. At the budget, pi sends a wrap-up turn.
 - `/pis-goal check <command|off>` sets a shell finish check. When the check exits 0 at the end of a run, the goal completes.
-- `/pis-loop [--count N] [--for 1h] [--until <cmd>] [--while <cmd>] <prompt>` repeats a prompt. `/pis-loop off` stops it.
+- `/pis-loop [--count N] [--max N] [--for 1h] [--until <cmd>] [--while <cmd>] <prompt>` repeats a prompt. `--count` sets the run count, and `--max` sets the cap. `/pis-loop off` stops it.
 - `/pis-ratchet <gate command> [prompt]` repeats until the gate exits 0.
 - `/pis-autoresearch <benchmark command> [prompt]` repeats while the numeric benchmark result improves.
 
 ## Prewalk and advisor
 
-Prewalk switches to a cheaper model after the first successful edit. Start with the Prewalk setting or `/pis-prewalk`; stop with `/pis-prewalk off`.
+Prewalk switches to a cheaper model after the first successful edit. Editing the plan file does not count as the first edit. Start with the Prewalk setting or `/pis-prewalk`; stop with `/pis-prewalk off`.
 
 An advisor can review the run and add short notes in the transcript. Turn it on in Settings → Advisor.
 

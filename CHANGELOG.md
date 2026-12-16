@@ -2,6 +2,17 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.37 (2026-12-16)
+
+- Keep the active debug session when a new `start` request is invalid or cannot resolve its adapter. Project `.pis/dap.json` needs project trust. The approval prompt shows the adapter command.
+- Restart language servers after a crash, wait for concurrent startup, and accept object extension mappings in `PIS_LSP_SERVERS`.
+- Limit `pis_debug` to stack and variables in plan and review modes. Keep `pis_lsp_definition`, `pis_lsp_references`, `pis_lsp_diagnostics`, `pis_memory_search`, and `pis_debug` active in plan mode.
+- Block child-session memory writes unless an allow rule permits them. Flatten memory prompt lines, sort pinned notes before recent notes, skip oversized notes, and start a new line after a torn memory record.
+- Anchor relative path rules that start with `**` to the workspace. Check writing flags attached to short options, `date --set`, and `pis_archive` member paths. Check unrequested files returned by `pis_ast_edit`.
+- Reject wildcard and missing archive members. Accept semicolons in SQL strings and comments. Remove code fields when a notebook cell becomes markdown. Keep web output within 20,000 characters.
+- Stop loops on abort, keep the advisor interval across runs, do not count paused goal tokens, continue a goal with a budget, and let `--count` run above the default loop cap. Editing the plan file does not trigger prewalk. Tool stream rules abort the run and send the rule message.
+- Stop language servers and debug adapters on `session_shutdown`. Update docs and comments in ASD-STE100 style.
+
 ## 0.0.36 (2026-12-16)
 
 - Fix shell path checks for quoted paths, environment assignments, process substitution, and destructive `git clean` and `git checkout` flags. Plan mode permits only the plan file. `pis_lsp_rename` applies the protected-path and outside-root checks of other edits.

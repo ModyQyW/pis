@@ -15,6 +15,8 @@ None of them replaces system isolation.
 pi can load project-level resources. These resources can contain executable code:
 
 - `.pi/settings.json`
+- `.pis/settings.json`
+- `.pis/dap.json`
 - `.pi/mcp.json`
 - `.pi/extensions`
 - `.pi/skills`
@@ -176,6 +178,8 @@ Plan mode:
   redirect, or an unknown binary is refused.
 - Blocks `git` subcommands that change the repository, such as `commit`, `push`,
   `checkout`, and `stash`.
+- Limits `pis_debug` to stack and variable reads. Other debugger actions are
+  blocked.
 - Asks the model to keep the plan in the plan file and to finish with the
   `plan_mode_complete` tool.
 

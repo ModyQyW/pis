@@ -120,6 +120,40 @@ describe("workflows goal", () => {
     expect(userMessages.length).toBe(0);
   });
 
+  it("continues a goal that has a token budget", async () => {
+    const { workflows, commands, sent } = make();
+    const { ctx } = fakeCtx(workflows["opts"].workspace);
+    await commands.get("pis-goal")!("write docs", ctx);
+    await commands.get("pis-goal")!("budget 100", ctx);
+    workflows.onMessageEnd(
+      { message: { role: "assistant", usage: { input: 10, output: 10 } } },
+      ctx,
+    );
+    await workflows.onAgentSettled({ aborted: false }, ctx);
+    expect(
+      sent.some(
+        (item) =>
+          item.message.customType === "pis-goal" && item.message.content.includes("standing goal"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not count tokens while a goal is paused", async () => {
+    const { workflows, commands, sent } = make();
+    const { ctx, notifications } = fakeCtx(workflows["opts"].workspace);
+    await commands.get("pis-goal")!("write docs", ctx);
+    await commands.get("pis-goal")!("budget 100", ctx);
+    await commands.get("pis-goal")!("pause", ctx);
+    workflows.onMessageEnd(
+      { message: { role: "assistant", usage: { input: 80, output: 20 } } },
+      ctx,
+    );
+    expect(notifications.some((n) => n.message.includes("budget reached"))).toBe(false);
+    await commands.get("pis-goal")!("resume", ctx);
+    await workflows.onAgentSettled({ aborted: false }, ctx);
+    expect(sent.some((item) => item.message.content.includes("standing goal"))).toBe(true);
+  });
+
   it("wraps up when the token budget is reached", async () => {
     const { workflows, commands, sent } = make();
     const { ctx, notifications } = fakeCtx(workflows["opts"].workspace);
@@ -182,6 +216,16 @@ describe("workflows loops", () => {
     expect(userMessages.length).toBe(3);
   });
 
+  it("runs every iteration in a count above the default cap", async () => {
+    const { workflows, commands, userMessages } = make();
+    const { ctx } = fakeCtx(workflows["opts"].workspace);
+    await commands.get("pis-loop")!("11 echo hi", ctx);
+    for (let i = 0; i < 12; i += 1) {
+      await workflows.onAgentSettled({ aborted: false }, ctx);
+    }
+    expect(userMessages.length).toBe(11);
+  });
+
   it("stops a ratchet loop when the gate passes", async () => {
     const { workflows, commands, userMessages } = make();
     const { ctx, notifications } = fakeCtx(workflows["opts"].workspace);
@@ -224,10 +268,12 @@ describe("workflows stream rules", () => {
         message: "no secrets",
       },
     ]);
-    const { workflows } = make();
-    const { ctx } = fakeCtx(workflows["opts"].workspace);
+    const { workflows, userMessages } = make();
+    const { ctx, aborted } = fakeCtx(workflows["opts"].workspace);
     const result = await workflows.onToolCall("write", { path: "secret.txt", content: "x" }, ctx);
     expect(result).toEqual({ block: true, reason: 'Stream rule "secret": no secrets' });
+    expect(aborted()).toBe(1);
+    expect(userMessages[0]?.content).toBe("no secrets");
     expect(await workflows.onToolCall("read", { path: "secret.txt" }, ctx)).toBeUndefined();
   });
 });
@@ -255,6 +301,18 @@ describe("workflows prewalk and advisor", () => {
     expect(switches.length).toBe(1);
   });
 
+  it("does not switch after editing the plan file", async () => {
+    process.env.PIS_PREWALK_TARGET = JSON.stringify({ provider: "cheap", model: "small" });
+    const { workflows, switches } = make();
+    const { ctx } = fakeCtx(workflows["opts"].workspace);
+    await workflows.onToolCall("edit", { path: ".pis-plan.md" }, ctx);
+    await workflows.onToolExecutionEnd({ toolName: "edit", isError: false }, ctx);
+    expect(switches.length).toBe(0);
+    await workflows.onToolCall("edit", { path: "src/a.ts" }, ctx);
+    await workflows.onToolExecutionEnd({ toolName: "edit", isError: false }, ctx);
+    expect(switches.length).toBe(1);
+  });
+
   it("does not switch for a preview-only ast edit", async () => {
     process.env.PIS_PREWALK_TARGET = JSON.stringify({ provider: "cheap", model: "small" });
     const { workflows, switches } = make();
@@ -262,6 +320,23 @@ describe("workflows prewalk and advisor", () => {
     await workflows.onToolCall("pis_ast_edit", { pattern: "x", lang: "ts" }, ctx);
     await workflows.onToolExecutionEnd({ toolName: "pis_ast_edit", isError: false }, ctx);
     expect(switches.length).toBe(0);
+  });
+
+  it("keeps the advisor interval across agent runs", async () => {
+    process.env.PIS_ADVISOR = JSON.stringify({
+      model: { provider: "review", model: "r1" },
+      mode: "turn",
+      interval: 2,
+      watch: "",
+    });
+    const { workflows, sent } = make();
+    const { ctx } = fakeCtx(workflows["opts"].workspace);
+    workflows.onAgentStart();
+    await workflows.onTurnEnd(ctx);
+    expect(sent.filter((item) => item.message.customType === "pis-advisor")).toHaveLength(0);
+    workflows.onAgentStart();
+    await workflows.onTurnEnd(ctx);
+    expect(sent.filter((item) => item.message.customType === "pis-advisor")).toHaveLength(2);
   });
 
   it("sends advisor notes on turn end", async () => {

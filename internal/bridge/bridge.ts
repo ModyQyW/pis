@@ -13,9 +13,12 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
   appendFileSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   realpathSync,
   statSync,
 } from "node:fs";
@@ -23,7 +26,7 @@ import { randomUUID } from "node:crypto";
 import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { homedir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { disposeDap, registerDapTools } from "./dap";
+import { debugAdapterCommand, disposeDap, registerDapTools } from "./dap";
 import { disposeLsp, registerLspTools } from "./lsp";
 import { registerExtraTools } from "./tools_extra";
 import { registerWebTools } from "./tools_web";
@@ -87,6 +90,11 @@ const PLAN_TOOLS = new Set([
   "pis_web_fetch",
   "pis_web_search",
   "pis_read_document",
+  "pis_lsp_definition",
+  "pis_lsp_references",
+  "pis_lsp_diagnostics",
+  "pis_memory_search",
+  "pis_debug",
 ]);
 
 // Review mode is stricter than plan mode: the plan file is not writable and
@@ -105,6 +113,7 @@ const REVIEW_TOOLS = new Set([
   "pis_lsp_references",
   "pis_lsp_diagnostics",
   "pis_memory_search",
+  "pis_debug",
   "pis_conflicts",
   "pis_notebook",
   "pis_ast_edit",
@@ -458,15 +467,21 @@ function planShellRisk(command: string): string | null {
     if (!READ_ONLY_COMMANDS[name]) {
       return `${name || "command"} is not a read-only command in plan mode`;
     }
-    if (name === "date" && argv.some((arg) => arg === "-s" || arg === "--set")) {
-      return "date -s sets the clock";
+    const shortWriting = SHORT_WRITING_FLAGS[name] ?? {};
+    const shortWritingLetters = Object.keys(shortWriting).map((flag) => flag.slice(1));
+    for (const arg of argv) {
+      if (name === "date" && (/^--set(?:=|$)/.test(arg) || /^-[^-]*s/.test(arg))) {
+        return "date -s sets the clock";
+      }
+      const flag = arg.split("=")[0] ?? "";
+      const attachedShort =
+        !arg.startsWith("--") &&
+        arg.startsWith("-") &&
+        shortWritingLetters.some((letter) => arg.slice(1).includes(letter));
+      if (WRITING_FLAGS[flag] || shortWriting[flag] || attachedShort) {
+        return `${name} ${arg} writes a file or runs a program`;
+      }
     }
-    const writing = argv.find(
-      (arg) =>
-        WRITING_FLAGS[arg.split("=")[0] ?? ""] ||
-        SHORT_WRITING_FLAGS[name]?.[arg.split("=")[0] ?? ""],
-    );
-    if (writing) return `${name} ${writing} writes a file or runs a program`;
     if (
       name === "find" &&
       argv.some((arg) => /^-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)$/.test(arg))
@@ -793,7 +808,7 @@ function pathRegexes(match: string): { full?: RegExp; base?: RegExp } {
   let full = pattern;
   if (full.startsWith("~")) {
     full = homedir().replace(/\\/g, "/") + full.slice(1);
-  } else if (!full.startsWith("/") && !full.startsWith("**")) {
+  } else if (!full.startsWith("/")) {
     full = resolvePath(full);
   }
   return { full: globToRegExp(full, true) };
@@ -1013,7 +1028,27 @@ function appendMemoryOp(op: Record<string, unknown>): boolean {
   if (!MEMORY_FILE) return false;
   try {
     mkdirSync(dirname(MEMORY_FILE), { recursive: true });
-    appendFileSync(MEMORY_FILE, `${JSON.stringify(op)}\n`, { encoding: "utf8", mode: 0o600 });
+    let prefix = "";
+    try {
+      const info = statSync(MEMORY_FILE);
+      if (info.size > 0) {
+        const fd = openSync(MEMORY_FILE, "r");
+        try {
+          const last = Buffer.alloc(1);
+          if (readSync(fd, last, 0, 1, info.size - 1) === 1 && last[0] !== 0x0a) {
+            prefix = "\n";
+          }
+        } finally {
+          closeSync(fd);
+        }
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    appendFileSync(MEMORY_FILE, `${prefix}${JSON.stringify(op)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     return true;
   } catch {
     return false;
@@ -1034,17 +1069,30 @@ function cleanTags(value: unknown): string[] {
 function memoryPrompt(): string {
   const entries = readMemories();
   if (entries.length === 0) return "";
-  const sorted = [...entries].sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  const lines: string[] = [];
-  let used = 0;
-  for (const entry of sorted) {
+  const sorted = [...entries].sort((a, b) => {
+    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+    if (a.createdAt === b.createdAt) return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+    return a.createdAt < b.createdAt ? 1 : -1;
+  });
+  const lines = sorted.map((entry) => {
+    const text = entry.text.replace(/\r\n|\r|\n/g, " ");
     const tags = entry.tags.length ? ` (${entry.tags.join(", ")})` : "";
-    const line = `- ${entry.text}${tags}`;
-    if (used + line.length > MEMORY_PROMPT_MAX) break;
-    lines.push(line);
-    used += line.length + 1;
+    return `- ${text}${tags}`;
+  });
+  const joined = lines.join("\n");
+  if (Array.from(joined).length <= MEMORY_PROMPT_MAX) return joined;
+  const limit = MEMORY_PROMPT_MAX - 2;
+  const kept: string[] = [];
+  let used = 0;
+  for (const line of lines) {
+    const length = Array.from(line).length;
+    const add = length + (kept.length > 0 ? 1 : 0);
+    if (used + add > limit) continue;
+    kept.push(line);
+    used += add;
   }
-  return lines.join("\n");
+  if (kept.length === 0) return MEMORY_PROMPT_MAX > 0 ? "…" : "";
+  return `${kept.join("\n")}\n…`;
 }
 
 async function agentsRequest(
@@ -1086,7 +1134,6 @@ function asNumber(value: unknown): number {
 
 export default function (pi: ExtensionAPI) {
   registerDapTools(pi, WORKSPACE);
-  registerExtraTools(pi, WORKSPACE);
   registerWebTools(pi);
   const workflows = new Workflows(pi, {
     workspace: WORKSPACE,
@@ -1132,6 +1179,8 @@ export default function (pi: ExtensionAPI) {
     }
     return null;
   };
+
+  registerExtraTools(pi, WORKSPACE, (path, mode) => pathRisk(path, mode));
 
   // Code-intelligence tools are namespaced and start their server lazily.
   // They must be registered before any tool list is saved by plan or review
@@ -1210,6 +1259,7 @@ export default function (pi: ExtensionAPI) {
     name: string,
     input: Record<string, unknown>,
     webSearchApproval: boolean,
+    projectTrusted = false,
   ): string | null => {
     if (name === "bash" || name === "powershell") return bashRisk(toolCommand(name, input));
     if (name === "edit" || name === "write" || name === "multi_edit") {
@@ -1218,20 +1268,26 @@ export default function (pi: ExtensionAPI) {
     if (name === "pis_lsp_rename") return pathRisk(toolPath(input), "write");
     if (name === "pis_ast_edit") {
       const mode = input.apply === true ? "write" : "read";
-      const paths = Array.isArray(input.paths)
-        ? input.paths.filter((p): p is string => typeof p === "string")
-        : [toolPath(input)];
+      const requested = Array.isArray(input.paths)
+        ? input.paths.filter((p): p is string => typeof p === "string" && p.trim() !== "")
+        : [];
+      const paths = requested.length > 0 ? requested : ["."];
       for (const p of paths) {
-        const risk = pathRisk(p || ".", mode);
+        const risk = pathRisk(p, mode);
         if (risk) return risk;
       }
       return null;
     }
-    if (
-      ["pis_conflicts", "pis_notebook", "pis_archive", "pis_sqlite", "pis_read_document"].includes(
-        name,
-      )
-    ) {
+    if (name === "pis_archive") {
+      const archiveRisk = pathRisk(toolPath(input), "read");
+      if (archiveRisk) return archiveRisk;
+      if (input.action === "read" && typeof input.member === "string" && input.member) {
+        const memberRisk = pathRisk(input.member, "read");
+        if (memberRisk) return memberRisk;
+      }
+      return null;
+    }
+    if (["pis_conflicts", "pis_notebook", "pis_sqlite", "pis_read_document"].includes(name)) {
       return pathRisk(toolPath(input), isMutatingExtra(name, input) ? "write" : "read");
     }
     if (name === "pis_web_search") {
@@ -1250,9 +1306,14 @@ export default function (pi: ExtensionAPI) {
     if (name === "pis_lsp_references") return pathRisk(toolPath(input), "search");
     if (name === "pis_debug") {
       const action = typeof input.action === "string" ? input.action : "";
-      return ["stack", "variables"].includes(action)
-        ? null
-        : "the debugger may launch or change state";
+      if (["stack", "variables"].includes(action)) return null;
+      const base = "the debugger may launch or change state";
+      return action === "start"
+        ? `${base}; adapter: ${debugAdapterCommand(WORKSPACE, projectTrusted)}`
+        : base;
+    }
+    if (ENFORCE_RULES && (name === "pis_memory_save" || name === "pis_memory_forget")) {
+      return "memory writes are outside the workspace";
     }
     if (isSurfaceTool(name)) {
       return isReadOnlySurfaceTool(name) ? null : "tool can change the desktop or a browser";
@@ -1822,7 +1883,7 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
-  pi.on("session_end", async () => {
+  pi.on("session_shutdown", async () => {
     await disposeLsp();
     await disposeDap();
   });
@@ -1980,6 +2041,11 @@ export default function (pi: ExtensionAPI) {
         }
       } else if (name === COMPLETE_TOOL) {
         return;
+      } else if (name === "pis_debug") {
+        const action = typeof input.action === "string" ? input.action : "";
+        if (!["stack", "variables"].includes(action)) {
+          return { block: true, reason: "Plan mode: the debugger may only inspect state." };
+        }
       } else if (
         ["pis_lsp_rename", "pis_agent", "pis_memory_save", "pis_memory_forget"].includes(name)
       ) {
@@ -1997,6 +2063,7 @@ export default function (pi: ExtensionAPI) {
 
     const key = grantKey(name, input);
     const decision = ruleDecision(name, input);
+    const projectTrusted = ctx?.isProjectTrusted?.() === true;
     if (POLICY === "off") {
       if (!ENFORCE_RULES) return;
       if (decision?.action === "deny") {
@@ -2012,7 +2079,7 @@ export default function (pi: ExtensionAPI) {
         };
       }
       if (decision?.action === "allow" || grants.has(key) || persistentGrants.has(key)) return;
-      const risk = toolRisk(name, input, false);
+      const risk = toolRisk(name, input, false, projectTrusted);
       if (risk) {
         return {
           block: true,
@@ -2045,7 +2112,7 @@ export default function (pi: ExtensionAPI) {
     if (POLICY === "ask") {
       reason = "approval policy asks for every tool call";
     } else {
-      reason = toolRisk(name, input, true);
+      reason = toolRisk(name, input, true, projectTrusted);
     }
     if (!reason) return;
     return promptApproval(ctx, name, input, reason, true, true);

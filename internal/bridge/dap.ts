@@ -21,7 +21,7 @@
  * is untrusted data: it is parsed, never executed.
  */
 import { spawn, type ChildProcess } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { basename, isAbsolute, resolve } from "node:path";
 import process from "node:process";
@@ -230,8 +230,37 @@ function parseConfigText(text: string, root: string, source: string): ResolvedCo
   return normalizeConfig(raw, root);
 }
 
+/** Return the adapter command shown in an approval prompt without launching it. */
+export function debugAdapterCommand(root: string, trusted: boolean): string {
+  const env = process.env.PIS_DAP;
+  if (env && env.trim()) {
+    try {
+      return parseConfigText(env, root, "PIS_DAP").command.join(" ");
+    } catch {
+      return "invalid PIS_DAP configuration";
+    }
+  }
+  const file = resolve(root, ".pis", "dap.json");
+  if (!trusted) {
+    return existsSync(file)
+      ? ".pis/dap.json requires project trust"
+      : "dlv dap --listen=127.0.0.1:0";
+  }
+  if (existsSync(file)) {
+    try {
+      return parseConfigText(readFileSync(file, "utf8"), root, file).command.join(" ");
+    } catch {
+      return "invalid .pis/dap.json configuration";
+    }
+  }
+  return "dlv dap --listen=127.0.0.1:0";
+}
+
 /** Resolve the adapter configuration for a workspace. */
-async function resolveConfig(root: string): Promise<{ config?: ResolvedConfig; error?: string }> {
+async function resolveConfig(
+  root: string,
+  trusted: boolean,
+): Promise<{ config?: ResolvedConfig; error?: string }> {
   const env = process.env.PIS_DAP;
   if (env && env.trim()) {
     try {
@@ -241,6 +270,15 @@ async function resolveConfig(root: string): Promise<{ config?: ResolvedConfig; e
     }
   }
   const file = resolve(root, ".pis", "dap.json");
+  if (!trusted) {
+    if (existsSync(file)) {
+      return {
+        error: `Project debug configuration ${file} requires project trust. Trust the project or set PIS_DAP.`,
+      };
+    }
+    if (await hasDlv()) return { config: defaultConfig() };
+    return { error: "No debug adapter configured. Install dlv or set PIS_DAP." };
+  }
   let text: string | null = null;
   try {
     text = readFileSync(file, "utf8");
@@ -954,24 +992,28 @@ function parseStartParams(raw: Record<string, unknown>): StartParams | null {
 const NO_SESSION = "No debug session. Run start first.";
 
 /** Handle one `pis_debug` call without throwing. */
-async function handleDebug(root: string, raw: Record<string, unknown>): Promise<string> {
+async function handleDebug(
+  root: string,
+  raw: Record<string, unknown>,
+  trusted = false,
+): Promise<string> {
   try {
     const action = stringOr(raw.action, "");
     const existing = sessions.get(root);
     switch (action) {
       case "start": {
-        if (existing) {
-          sessions.delete(root);
-          await existing.stop();
-        }
         const params = parseStartParams(raw);
         if (!params) {
           return "Invalid start params: expected program, args, cwd, and breakpoints with path and line.";
         }
-        const resolved = await resolveConfig(root);
+        const resolved = await resolveConfig(root, trusted);
         if (!resolved.config) return resolved.error ?? "No debug adapter configured.";
         if (!params.program && !resolved.config.program) {
           return "start needs a program: pass program or set it in the DAP config.";
+        }
+        if (existing) {
+          sessions.delete(root);
+          await existing.stop();
         }
         const session = new DapSession(root, resolved.config);
         try {
@@ -1092,6 +1134,9 @@ interface ToolRegistrar {
     execute: (
       toolCallId: string,
       params: Record<string, unknown>,
+      signal?: AbortSignal,
+      onUpdate?: unknown,
+      ctx?: { isProjectTrusted?: () => boolean },
     ) => Promise<{ content: { type: "text"; text: string }[] }>;
   }): void;
 }
@@ -1106,8 +1151,15 @@ export function registerDapTools(pi: unknown, workspace: string): void {
       "Start and drive a Debug Adapter Protocol session. Actions: start, breakpoints, continue, stack, variables, stop.",
     promptSnippet: "Debug with a DAP adapter",
     parameters: PARAMETERS,
-    execute: async (_toolCallId: string, params: Record<string, unknown>) => {
-      const text = await handleDebug(root, params);
+    execute: async (
+      _toolCallId: string,
+      params: Record<string, unknown>,
+      _signal?: AbortSignal,
+      _onUpdate?: unknown,
+      ctx?: { isProjectTrusted?: () => boolean },
+    ) => {
+      const trusted = ctx?.isProjectTrusted?.() === true;
+      const text = await handleDebug(root, params, trusted);
       return { content: [{ type: "text", text: capText(text) }] };
     },
   });

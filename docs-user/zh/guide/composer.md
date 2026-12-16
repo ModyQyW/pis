@@ -169,15 +169,15 @@ PiS 自己的命令也以 `pis-` 开头，例如 `/pis-plan`。这些命令通�
 
 使用内置目标时，可以在输入框输入这些命令：
 
-- `/pis-goal budget <tokens|off>` 设置 token 预算。达到预算时，pi 发送总结轮次。
+- `/pis-goal budget <tokens|off>` 设置 token 预算。有检查或预算的目标在每次运行后继续，直到完成或暂停。达到预算时，pi 发送总结轮次。
 - `/pis-goal check <command|off>` 设置 shell 完成检查。运行结束时检查退出码为 0，目标即完成。
-- `/pis-loop [--count N] [--for 1h] [--until <cmd>] [--while <cmd>] <prompt>` 重复提示。`/pis-loop off` 停止循环。
+- `/pis-loop [--count N] [--max N] [--for 1h] [--until <cmd>] [--while <cmd>] <prompt>` 重复提示。`--count` 设置运行次数，`--max` 设置上限。`/pis-loop off` 停止循环。
 - `/pis-ratchet <gate command> [prompt]` 重复直到 gate 退出码为 0。
 - `/pis-autoresearch <benchmark command> [prompt]` 在数值基准结果改善时重复。
 
 ## Prewalk 和顾问
 
-Prewalk 在第一次成功编辑后切换到更便宜的模型。在设置中开启 Prewalk，或在会话中运行 `/pis-prewalk`；用 `/pis-prewalk off` 停止。
+Prewalk 在第一次成功编辑后切换到更便宜的模型。编辑计划文件不算第一次编辑。在设置中开启 Prewalk，或在会话中运行 `/pis-prewalk`；用 `/pis-prewalk off` 停止。
 
 顾问可以审查运行，并在会话区添加简短意见。在「设置 → 顾问」开启。
 

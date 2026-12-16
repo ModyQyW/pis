@@ -20,7 +20,7 @@ func useGreet() { greet() }
 `;
 
 const FAKE_SERVER = String.raw`
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 
 const pidFile = process.env.FAKE_LSP_PID_FILE;
 if (pidFile) {
@@ -32,11 +32,13 @@ if (pidFile) {
 const noRename = process.env.FAKE_LSP_NO_RENAME === "1";
 const outside = process.env.FAKE_LSP_OUTSIDE === "1";
 const pullDiagnostics = process.env.FAKE_LSP_PULL === "1";
+const crashFile = process.env.FAKE_LSP_CRASH_FILE || "";
 
 let buffer = Buffer.alloc(0);
 let rootUri = "";
 let documentUri = "";
 let configAnswered = false;
+let initializeReceived = false;
 let pendingDefinitions = [];
 
 function send(message) {
@@ -123,6 +125,7 @@ function handle(message) {
     return;
   }
   if (message.method === "initialize") {
+    initializeReceived = true;
     rootUri = message.params.rootUri;
     respond(message.id, {
       capabilities: {
@@ -149,6 +152,18 @@ function handle(message) {
     return;
   }
   if (message.method === "textDocument/definition") {
+    if (crashFile && !existsSync(crashFile)) {
+      writeFileSync(crashFile, "crashed");
+      process.exit(1);
+    }
+    if (!initializeReceived) {
+      send({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32002, message: "Server not initialized" }
+      });
+      return;
+    }
     if (configAnswered) respond(message.id, definitions());
     else pendingDefinitions.push(message.id);
     return;
@@ -268,6 +283,7 @@ afterEach(async () => {
   delete process.env.FAKE_LSP_NO_RENAME;
   delete process.env.FAKE_LSP_OUTSIDE;
   delete process.env.FAKE_LSP_PULL;
+  delete process.env.FAKE_LSP_CRASH_FILE;
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -412,6 +428,52 @@ describe("lsp tools", () => {
     expect(text).toContain("go language server");
     expect(text).toContain(missing);
     expect(text).toContain("PIS_LSP_SERVERS");
+  });
+
+  it("accepts object extension mappings in a custom server entry", async () => {
+    process.env.PIS_LSP_SERVERS = JSON.stringify({
+      go: {
+        extensions: [{ extension: ".go", languageId: "go" }],
+        command: [process.execPath, fakePath],
+        rootMarkers: ["go.mod"],
+      },
+    });
+    const text = await call("pis_lsp_definition", {
+      path: "a.go",
+      line: greetInA.line,
+      column: greetInA.column,
+    });
+    expect(text).toContain("func greet() {}");
+  });
+
+  it("recreates a crashed server on the next call", async () => {
+    process.env.FAKE_LSP_CRASH_FILE = join(root, "crashed");
+    const first = await call("pis_lsp_definition", {
+      path: "a.go",
+      line: greetInA.line,
+      column: greetInA.column,
+    });
+    expect(first).toContain("LSP request failed");
+    const second = await call("pis_lsp_definition", {
+      path: "a.go",
+      line: greetInA.line,
+      column: greetInA.column,
+    });
+    expect(second).toContain("func greet() {}");
+  });
+
+  it("waits for a shared server during concurrent startup", async () => {
+    const params = {
+      path: "a.go",
+      line: greetInA.line,
+      column: greetInA.column,
+    };
+    const [first, second] = await Promise.all([
+      call("pis_lsp_definition", params),
+      call("pis_lsp_definition", params),
+    ]);
+    expect(first).toContain("func greet() {}");
+    expect(second).toContain("func greet() {}");
   });
 
   it("disposeLsp stops the server process", async () => {

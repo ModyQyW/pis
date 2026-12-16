@@ -38,7 +38,7 @@ A rename edits files. Review the result before you commit.
 
 ### Custom servers
 
-Set `PIS_LSP_SERVERS` to a JSON object keyed by server id. An entry with a default id replaces that default.
+Set `PIS_LSP_SERVERS` to a JSON object keyed by server id. An entry with a default id replaces that default. `extensions` accepts strings with a top-level `languageId`, or objects with `extension` and `languageId`.
 
 ```json
 {
@@ -57,7 +57,7 @@ The `pis_debug` tool starts a Debug Adapter Protocol session for the workspace. 
 Default behavior:
 
 - PiS uses `dlv dap` when `dlv` is installed.
-- Otherwise set `PIS_DAP` or create `<workspace>/.pis/dap.json`.
+- Otherwise set `PIS_DAP` or create `<workspace>/.pis/dap.json`. A project `.pis/dap.json` needs project trust. Without trust, set `PIS_DAP` or trust the project.
 
 ```json
 {
@@ -80,6 +80,10 @@ Actions:
 - `stack`: read stack frames.
 - `variables`: read variables in a frame.
 - `stop`: stop the adapter and the program.
+
+The approval prompt for `start` shows the adapter command. An invalid `start` request keeps the active session.
+
+In plan and review modes, `pis_debug` can read stack frames and variables only. `start`, `breakpoints`, `continue`, and `stop` are blocked.
 
 `debugpy`, `lldb-dap`, and `node` adapters work through an explicit configuration. PiS does not install any adapter.
 

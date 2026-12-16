@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,7 @@ type ToolFn = (
   params: Record<string, unknown>,
 ) => Promise<{ content: { type: string; text: string }[]; details?: any }>;
 
-function setup() {
+function setup(guard?: (path: string, mode: "read" | "write") => string | null) {
   const workspace = mkdtempSync(join(tmpdir(), "pis-extra-"));
   const tools = new Map<string, ToolFn>();
   registerExtraTools(
@@ -21,6 +21,7 @@ function setup() {
       },
     } as any,
     workspace,
+    guard,
   );
   const run = (name: string, params: Record<string, unknown>) => tools.get(name)!("id", params);
   return { workspace, tools, run };
@@ -95,6 +96,39 @@ describe("pis_conflicts", () => {
 });
 
 describe("pis_notebook", () => {
+  it("removes code fields when a cell becomes markdown", async () => {
+    const { workspace, run } = setup();
+    const file = join(workspace, "demo.ipynb");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        cells: [
+          {
+            cell_type: "code",
+            metadata: {},
+            source: ["print(1)"],
+            outputs: [{ output_type: "stream", name: "stdout", text: ["1\\n"] }],
+            execution_count: 1,
+          },
+        ],
+        metadata: {},
+        nbformat: 4,
+        nbformat_minor: 5,
+      }),
+    );
+    await run("pis_notebook", {
+      path: "demo.ipynb",
+      action: "edit",
+      index: 0,
+      cellType: "markdown",
+      source: "# Title\\n",
+    });
+    const doc = JSON.parse(readFileSync(file, "utf8"));
+    expect(doc.cells[0].cell_type).toBe("markdown");
+    expect(doc.cells[0].outputs).toBeUndefined();
+    expect(doc.cells[0].execution_count).toBeUndefined();
+  });
+
   it("reads, edits, and inserts cells", async () => {
     const { workspace, run } = setup();
     const file = join(workspace, "demo.ipynb");
@@ -141,6 +175,61 @@ describe("pis_notebook", () => {
 });
 
 describe("pis_ast_edit", () => {
+  it("rejects wildcard paths", async () => {
+    const { run } = setup();
+    await expectRejects(
+      () => run("pis_ast_edit", { pattern: "x", lang: "ts", paths: ["**"] }),
+      "file not found",
+    );
+  });
+
+  it("refuses unrequested sensitive files returned by ast-grep", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "pis-extra-"));
+    mkdirSync(join(workspace, "src"));
+    writeFileSync(join(workspace, "src", "auth.json"), '{"token":"x"}\n');
+    const fake = join(workspace, "fake-ast-grep.mjs");
+    writeFileSync(
+      fake,
+      `#!/usr/bin/env node
+console.log(JSON.stringify([{
+  file: "src/auth.json",
+  text: "legacy(1)",
+  range: { byteOffset: { start: 0, end: 9 }, start: { line: 0, column: 0 }, end: { line: 0, column: 9 } }
+}]));
+`,
+      { mode: 0o755 },
+    );
+    const previous = process.env.PIS_AST_GREP;
+    process.env.PIS_AST_GREP = fake;
+    try {
+      const tools = new Map<string, ToolFn>();
+      registerExtraTools(
+        {
+          registerTool(tool: { name: string; execute: ToolFn }) {
+            tools.set(tool.name, tool.execute);
+          },
+        } as any,
+        workspace,
+        (path, mode) =>
+          path.endsWith("auth.json") && mode === "read" ? "path is sensitive" : null,
+      );
+      const run = (params: Record<string, unknown>) => tools.get("pis_ast_edit")!("id", params);
+      await expectRejects(
+        () => run({ pattern: "legacy($$$A)", lang: "ts" }),
+        "Refusing to access src/auth.json",
+      );
+      const listed = await run({
+        pattern: "legacy($$$A)",
+        lang: "ts",
+        paths: ["src/auth.json"],
+      });
+      expect(listed.content[0]?.text).toContain("src/auth.json:1");
+    } finally {
+      if (previous === undefined) delete process.env.PIS_AST_GREP;
+      else process.env.PIS_AST_GREP = previous;
+    }
+  });
+
   it("searches, previews, and applies ast-grep replacements", async () => {
     if (!hasCommand("ast-grep")) return;
     const { workspace, run } = setup();
@@ -189,6 +278,14 @@ describe("pis_archive and pis_sqlite", () => {
       () => run("pis_archive", { path: "bundle.tar", action: "read", member: "../secret" }),
       "invalid archive member",
     );
+    await expectRejects(
+      () => run("pis_archive", { path: "bundle.tar", action: "read", member: "*.txt" }),
+      "exact name",
+    );
+    await expectRejects(
+      () => run("pis_archive", { path: "bundle.tar", action: "read", member: "missing.txt" }),
+      "not found",
+    );
   });
 
   it("reads tables and rejects writes", async () => {
@@ -216,5 +313,11 @@ describe("pis_archive and pis_sqlite", () => {
       () => run("pis_sqlite", { path: "data.db", action: "query", query: "SELECT 1; SELECT 2" }),
       "multiple statements",
     );
+    const literal = await run("pis_sqlite", {
+      path: "data.db",
+      action: "query",
+      query: "SELECT 'a;b' AS value; -- trailing comment",
+    });
+    expect(literal.content[0]?.text).toContain("a;b");
   });
 });

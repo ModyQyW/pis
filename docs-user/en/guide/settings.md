@@ -270,7 +270,7 @@ The advisor is a second model that reviews the live conversation.
 - Set the interval in turns, from 1 or more, and optional watch text.
 - Click Save advisor.
 
-The advisor reads the last 20 messages and `<workspace>/WATCHDOG.md` when that file exists. It does not edit files, and its errors do not stop the run. It sends at most two notes with `nit:`, `concern:`, or `blocker:`.
+The advisor reads the last 20 messages and `<workspace>/WATCHDOG.md` when that file exists. The interval continues across separate runs. It does not edit files, and its errors do not stop the run. It sends at most two notes with `nit:`, `concern:`, or `blocker:`.
 
 ## Voice
 

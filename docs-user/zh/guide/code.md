@@ -38,7 +38,7 @@ rustup component add rust-analyzer
 
 ### 自定义服务器
 
-把 `PIS_LSP_SERVERS` 设为按服务器 id 索引的 JSON 对象。使用默认 id 的条目会替换该默认项。
+把 `PIS_LSP_SERVERS` 设为按服务器 id 索引的 JSON 对象。使用默认 id 的条目会替换该默认项。`extensions` 接受带顶层 `languageId` 的字符串，或包含 `extension` 和 `languageId` 的对象。
 
 ```json
 {
@@ -57,7 +57,7 @@ rustup component add rust-analyzer
 默认行为：
 
 - 装有 `dlv` 时，PiS 使用 `dlv dap`。
-- 否则设置 `PIS_DAP` 或创建 `<workspace>/.pis/dap.json`。
+- 否则设置 `PIS_DAP` 或创建 `<workspace>/.pis/dap.json`。项目的 `.pis/dap.json` 需要项目信任。项目未信任时，设置 `PIS_DAP` 或信任项目。
 
 ```json
 {
@@ -80,6 +80,10 @@ rustup component add rust-analyzer
 - `stack`：读取调用栈。
 - `variables`：读取栈帧变量。
 - `stop`：停止适配器和程序。
+
+`start` 的审批提示显示适配器命令。无效的 `start` 请求会保留活动会话。
+
+在计划和审查模式中，`pis_debug` 只能读取调用栈和变量。`start`、`breakpoints`、`continue` 和 `stop` 被阻止。
 
 `debugpy`、`lldb-dap` 和 `node` 适配器需要显式配置。PiS 不安装任何适配器。
 

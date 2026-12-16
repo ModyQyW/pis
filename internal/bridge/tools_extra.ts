@@ -77,6 +77,54 @@ function toolResult(text: string, details?: unknown) {
   return { content: [{ type: "text", text }], details };
 }
 
+function hasMultipleStatements(sql: string): boolean {
+  let semicolon = -1;
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i]!;
+    if (ch === "'" || ch === '"' || ch === "`") {
+      const quote = ch;
+      i += 1;
+      while (i < sql.length) {
+        if (sql[i] === quote) {
+          if (sql[i + 1] === quote) {
+            i += 2;
+            continue;
+          }
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === "[") {
+      while (i < sql.length && sql[i] !== "]") i += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "-" && sql[i + 1] === "-") {
+      i += 2;
+      while (i < sql.length && sql[i] !== "\n") i += 1;
+      continue;
+    }
+    if (ch === "/" && sql[i + 1] === "*") {
+      i += 2;
+      while (i < sql.length && !(sql[i] === "*" && sql[i + 1] === "/")) i += 1;
+      i += 2;
+      continue;
+    }
+    if (ch === ";") {
+      if (semicolon >= 0) return true;
+      semicolon = i;
+    } else if (semicolon >= 0 && !/\s/.test(ch)) {
+      return true;
+    }
+    i += 1;
+  }
+  return false;
+}
+
 interface ConflictBlock {
   start: number;
   end: number;
@@ -187,7 +235,13 @@ function writeAtomic(path: string, content: string | Buffer): void {
   }
 }
 
-export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
+export type ExtraPathGuard = (path: string, mode: "read" | "write") => string | null;
+
+export function registerExtraTools(
+  pi: ExtensionAPI,
+  workspace: string,
+  guard?: ExtraPathGuard,
+): void {
   const seenConflicts = new Map<string, string[]>();
 
   pi.registerTool({
@@ -372,7 +426,15 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
           if (!["code", "markdown", "raw"].includes(type))
             throw new Error(`unknown cell type ${type}`);
           cell.cell_type = type;
-          if (type === "code" && !Array.isArray(cell.outputs)) cell.outputs = [];
+          if (type === "code") {
+            if (!Array.isArray(cell.outputs)) cell.outputs = [];
+            if (cell.execution_count === undefined || cell.execution_count === null) {
+              cell.execution_count = null;
+            }
+          } else {
+            delete cell.outputs;
+            delete cell.execution_count;
+          }
         }
       } else if (action === "insert") {
         const type = str(params.cellType, "code");
@@ -422,11 +484,13 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       const rewrite = str(params.rewrite);
       const lang = str(params.lang);
       if (!pattern || !lang) throw new Error("pattern and lang are required");
+      const apply = flag(params.apply);
       const rawPaths = Array.isArray(params.paths)
         ? params.paths.map((p) => str(p)).filter(Boolean)
         : [];
       const paths = rawPaths.length > 0 ? rawPaths : ["."];
       const root = realWorkspace(workspace);
+      const requestedReal = new Set<string>();
       for (const p of paths) {
         const full = resolve(root, p);
         if (!within(root, full)) throw new Error(`path escapes the workspace: ${p}`);
@@ -440,6 +504,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         if (protectedSegments(relative(root, real))) {
           throw new Error("path is in a protected folder");
         }
+        requestedReal.add(real);
       }
       const args = ["run", "--pattern", pattern, "--lang", lang, "--json=compact"];
       if (rewrite) args.push("--rewrite", rewrite);
@@ -490,6 +555,14 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
           continue;
         }
         if (!within(root, real) || protectedSegments(relative(root, real))) continue;
+        if (!requestedReal.has(real)) {
+          const risk = guard?.(real, rewrite && apply ? "write" : "read");
+          if (risk) {
+            throw new Error(
+              `Refusing to access ${relative(root, real)}: ${risk}. Add this path to paths to request approval.`,
+            );
+          }
+        }
         const line = isObj(range.start) ? num(range.start.line, 0) + 1 : 0;
         if (!rewrite) {
           if (found.length < 100)
@@ -521,7 +594,6 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         list.push(change);
         byFile.set(change.file, list);
       }
-      const apply = flag(params.apply);
       const summary: string[] = [];
       let applied = 0;
       for (const [file, list] of byFile) {
@@ -601,7 +673,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
       const isTar = /\.(tar|tar\.gz|tgz|tar\.bz2|tbz2)$/.test(lower);
       if (!isZip && !isTar)
         throw new Error("supported archives are zip and tar (.tar, .tar.gz, .tgz)");
-      if (action === "list") {
+      const listArchive = () => {
         const cmd = isZip ? "unzip" : "tar";
         const args = isZip ? ["-Z1", full] : ["-tf", full];
         const result = spawnSync(cmd, args, {
@@ -617,10 +689,17 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         if (!truncated && result.status !== 0) {
           throw new Error((result.stderr || "archive list failed").trim());
         }
-        const entries = (result.stdout || "").split("\n").filter(Boolean).slice(0, 500);
+        return {
+          entries: (result.stdout || "").split("\n").filter(Boolean),
+          truncated,
+        };
+      };
+      if (action === "list") {
+        const listed = listArchive();
+        const entries = listed.entries.slice(0, 500);
         return toolResult(entries.join("\n") || "Archive is empty.", {
           count: entries.length,
-          truncated,
+          truncated: listed.truncated,
         });
       }
       if (action !== "read") throw new Error(`unknown archive action: ${action}`);
@@ -632,6 +711,16 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         member.split(/[\\/]/).includes("..")
       ) {
         throw new Error("invalid archive member");
+      }
+      if (/[*?[\]]/.test(member)) {
+        throw new Error("archive member must be an exact name");
+      }
+      const listed = listArchive();
+      if (listed.truncated) {
+        throw new Error("archive is too large to verify the member list");
+      }
+      if (!listed.entries.includes(member)) {
+        throw new Error(`archive member not found: ${member}`);
       }
       const cmd = isZip ? "unzip" : "tar";
       const args = isZip ? ["-p", full, member] : ["-xOf", full, member];
@@ -689,7 +778,7 @@ export function registerExtraTools(pi: ExtensionAPI, workspace: string): void {
         if (!/^(select|with|pragma|explain)\b/i.test(query)) {
           throw new Error("only read-only queries are allowed");
         }
-        if (query.includes(";") && query.slice(query.indexOf(";") + 1).trim()) {
+        if (hasMultipleStatements(query)) {
           throw new Error("multiple statements are not allowed");
         }
         sql = query;

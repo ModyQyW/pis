@@ -1,12 +1,13 @@
 /// <reference types="bun" />
 import { afterEach, beforeAll, describe, expect, it } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { disposeDap, registerDapTools } from "./dap";
 
 type ToolResult = { content: { type: string; text: string }[] };
-type ToolExecute = (params: Record<string, unknown>) => Promise<ToolResult>;
+type ToolContext = { isProjectTrusted?: () => boolean };
+type ToolExecute = (params: Record<string, unknown>, ctx?: ToolContext) => Promise<ToolResult>;
 
 // Fixed data served by the fake adapter. Expectations below derive from these.
 const FAKE_STOP_FILE = "/tmp/pis-dap-main.go";
@@ -153,10 +154,17 @@ function loadTool(workspace: string): ToolExecute {
   const pi = {
     registerTool(tool: {
       name: string;
-      execute: (toolCallId: string, params: Record<string, unknown>) => Promise<ToolResult>;
+      execute: (
+        toolCallId: string,
+        params: Record<string, unknown>,
+        signal?: AbortSignal,
+        onUpdate?: unknown,
+        ctx?: ToolContext,
+      ) => Promise<ToolResult>;
     }) {
       if (tool.name === "pis_debug") {
-        registered.execute = (params) => tool.execute("test-call", params);
+        registered.execute = (params, ctx) =>
+          tool.execute("test-call", params, undefined, undefined, ctx);
       }
     },
   };
@@ -273,5 +281,42 @@ describe("pis_debug", () => {
     const output = await run({ action: "start" });
     expect(output).toContain("missing-dap-adapter");
     expect(output).toContain("PIS_DAP");
+  });
+
+  it("requires project trust before reading a project debug config", async () => {
+    const project = mkdtempSync(join(tmpdir(), "pis-dap-project-"));
+    mkdirSync(join(project, ".pis"), { recursive: true });
+    writeFileSync(
+      join(project, ".pis", "dap.json"),
+      JSON.stringify({
+        command: [process.execPath, fakePath],
+        transport: "stdio",
+        program: FAKE_PROGRAM,
+      }),
+    );
+    const projectTool = loadTool(project);
+    const untrusted = await projectTool(
+      { action: "start", breakpoints: [{ path: FAKE_STOP_FILE, line: FAKE_BREAK_LINE }] },
+      { isProjectTrusted: () => false },
+    );
+    expect(untrusted.content.map((part) => part.text).join("\n")).toContain(
+      "requires project trust",
+    );
+    const trusted = await projectTool(
+      { action: "start", breakpoints: [{ path: FAKE_STOP_FILE, line: FAKE_BREAK_LINE }] },
+      { isProjectTrusted: () => true },
+    );
+    expect(trusted.content.map((part) => part.text).join("\n")).toContain("Started");
+  });
+
+  it("keeps the active session when a new start request is invalid", async () => {
+    await start();
+    const invalid = await run({
+      action: "start",
+      breakpoints: [{ path: FAKE_STOP_FILE, line: 0 }],
+    });
+    expect(invalid).toContain("Invalid start params");
+    const stack = await run({ action: "stack", threadId: 1 });
+    expect(stack).toContain("#0 main");
   });
 });

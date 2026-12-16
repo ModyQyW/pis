@@ -323,6 +323,17 @@ describe("bridge guard", () => {
     }
   });
 
+  it("registers resource cleanup on session_shutdown", async () => {
+    const { handlers } = await loadBridge("off");
+    expect(handlers.has("session_shutdown")).toBe(true);
+    expect(handlers.has("session_end")).toBe(false);
+    const result = await handlers.get("session_shutdown")!(
+      {},
+      context(() => {}),
+    );
+    expect(result).toBeUndefined();
+  });
+
   it("blocks mutating commands in plan mode", async () => {
     const { handlers, commands } = await loadBridge();
     const ctx = context(() => {});
@@ -363,7 +374,11 @@ describe("bridge plan and path rules", () => {
     for (const command of [
       "sed --in-place s/a/b/ f",
       "sort -o out.txt f",
+      "sort -o/tmp/out.txt f",
       "date -s 2020-01-01",
+      "date -s2030-01-01",
+      "date --set=2030-01-01",
+      "tree -oout.txt",
       "git log --output=file",
       "git branch -D main",
       "rg --pre rm x",
@@ -402,6 +417,50 @@ describe("bridge plan and path rules", () => {
       context(() => {}),
     );
     expect(activeTools).toContain("plan_mode_complete");
+  });
+
+  it("keeps read-only code intelligence and debug inspection tools in plan and review modes", async () => {
+    const { handlers, activeTools, commands } = await loadBridge("off", [
+      "read",
+      "pis_lsp_definition",
+      "pis_lsp_references",
+      "pis_lsp_diagnostics",
+      "pis_memory_search",
+      "pis_debug",
+      "pis_lsp_rename",
+    ]);
+    const ctx = context(() => {});
+    await commands.get("pis-plan")!("on", ctx);
+    for (const name of [
+      "pis_lsp_definition",
+      "pis_lsp_references",
+      "pis_lsp_diagnostics",
+      "pis_memory_search",
+      "pis_debug",
+    ]) {
+      expect(activeTools).toContain(name);
+    }
+    expect(activeTools).not.toContain("pis_lsp_rename");
+    const blockedPlan = await handlers.get("tool_call")!(
+      { toolName: "pis_debug", input: { action: "start" } },
+      ctx,
+    );
+    expect(blockedPlan.block).toBe(true);
+    expect(blockedPlan.reason).toContain("Plan mode");
+    const allowedPlan = await handlers.get("tool_call")!(
+      { toolName: "pis_debug", input: { action: "stack" } },
+      ctx,
+    );
+    expect(allowedPlan).toBeUndefined();
+
+    await commands.get("pis-review")!("on", ctx);
+    expect(activeTools).toContain("pis_debug");
+    const blockedReview = await handlers.get("tool_call")!(
+      { toolName: "pis_debug", input: { action: "start" } },
+      ctx,
+    );
+    expect(blockedReview.block).toBe(true);
+    expect(blockedReview.reason).toContain("Review mode");
   });
 
   it("allows read-only PowerShell cmdlets and refuses mutating ones", async () => {
@@ -638,6 +697,59 @@ describe("bridge plan and path rules", () => {
     );
     expect(prompt).toContain("outside the workspace");
     expect(edit.reason).toBe("Denied by the user.");
+
+    prompt = "";
+    const sensitiveEdit = await handlers.get("tool_call")!(
+      {
+        toolName: "pis_ast_edit",
+        input: { pattern: "x", lang: "ts", paths: ["src/auth.json"], apply: true },
+      },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("sensitive");
+    expect(sensitiveEdit.reason).toBe("Denied by the user.");
+  });
+
+  it("asks before archive reads of sensitive members", async () => {
+    const { handlers } = await loadBridge("smart", ["pis_archive"]);
+    let prompt = "";
+    const result = await handlers.get("tool_call")!(
+      {
+        toolName: "pis_archive",
+        input: { path: "bundle.zip", action: "read", member: "nested/auth.json" },
+      },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("sensitive");
+    expect(result.reason).toBe("Denied by the user.");
+  });
+
+  it("shows the resolved debug adapter in the approval prompt", async () => {
+    const previous = process.env.PIS_DAP;
+    process.env.PIS_DAP = JSON.stringify({
+      command: ["example-dap", "--stdio"],
+      transport: "stdio",
+      program: "main",
+    });
+    try {
+      const { handlers } = await loadBridge("smart", ["pis_debug"]);
+      let prompt = "";
+      const result = await handlers.get("tool_call")!(
+        { toolName: "pis_debug", input: { action: "start" } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toContain("adapter: example-dap --stdio");
+      expect(result.reason).toBe("Denied by the user.");
+    } finally {
+      if (previous === undefined) delete process.env.PIS_DAP;
+      else process.env.PIS_DAP = previous;
+    }
   });
 });
 
@@ -746,6 +858,27 @@ describe("bridge rules and grants", () => {
       context(() => {}),
     );
     expect(denied.block).toBe(true);
+  });
+
+  it("anchors relative path rules that start with a double star to the workspace", async () => {
+    const { handlers } = await loadBridge("smart", ["edit"], () => {}, {
+      rules: "allow edit(**/src/**)",
+    });
+    const inside = await handlers.get("tool_call")!(
+      { toolName: "edit", input: { path: "/tmp/nested/src/a.ts" } },
+      context(() => {}),
+    );
+    expect(inside).toBeUndefined();
+
+    let prompt = "";
+    const outside = await handlers.get("tool_call")!(
+      { toolName: "edit", input: { path: "/outside/repo/src/a.ts" } },
+      context((title) => {
+        prompt = title;
+      }),
+    );
+    expect(prompt).toContain("outside the workspace");
+    expect(outside.reason).toBe("Denied by the user.");
   });
 
   it("loads saved grants and saves Always allow", async () => {
@@ -1056,6 +1189,140 @@ describe("review mode", () => {
 });
 
 describe("memory tools", () => {
+  it("starts a new line after a torn memory record", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pis-memory-"));
+    const file = join(dir, "memory.jsonl");
+    writeFileSync(file, '{"op":"add","entry":');
+    const { tools } = await loadBridge("smart", ["read"], () => {}, {
+      memory: { enabled: true, file },
+    });
+    const saved = await tools.get("pis_memory_save")!.execute({ text: "After torn tail" });
+    expect(saved.content[0]?.text).toContain("Saved memory");
+    const lines = readFileSync(file, "utf8").trim().split("\n");
+    expect(lines).toHaveLength(2);
+    expect(JSON.parse(lines[1]!).entry.text).toBe("After torn tail");
+    const found = await tools.get("pis_memory_search")!.execute({ query: "torn" });
+    expect(found.content[0]?.text).toContain("After torn tail");
+  });
+
+  it("injects pinned and recent memories with flattened text", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pis-memory-"));
+    const file = join(dir, "memory.jsonl");
+    const entries = [
+      {
+        id: "a",
+        text: "Pinned older",
+        tags: [],
+        pinned: true,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        id: "b",
+        text: "Loose older",
+        tags: [],
+        pinned: false,
+        createdAt: "2026-01-02T00:00:00.000Z",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      },
+      {
+        id: "c",
+        text: "Pinned newer",
+        tags: [],
+        pinned: true,
+        createdAt: "2026-01-03T00:00:00.000Z",
+        updatedAt: "2026-01-03T00:00:00.000Z",
+      },
+      {
+        id: "d",
+        text: "line one\nline two",
+        tags: [],
+        pinned: false,
+        createdAt: "2026-01-04T00:00:00.000Z",
+        updatedAt: "2026-01-04T00:00:00.000Z",
+      },
+    ];
+    writeFileSync(
+      file,
+      `${entries.map((entry) => JSON.stringify({ op: "add", entry })).join("\n")}\n`,
+    );
+    const { handlers } = await loadBridge("smart", ["read"], () => {}, {
+      memory: { enabled: true, file },
+    });
+    const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
+    handlers.get("before_agent_start")!(
+      event,
+      context(() => {}),
+    );
+    const injected = event.systemPromptOptions.sections["pis-memory"] ?? "";
+    expect(injected.indexOf("Pinned newer")).toBeLessThan(injected.indexOf("Pinned older"));
+    expect(injected.indexOf("Pinned older")).toBeLessThan(injected.indexOf("line one"));
+    expect(injected.indexOf("line one")).toBeLessThan(injected.indexOf("Loose older"));
+    expect(injected).toContain("- line one line two");
+  });
+
+  it("keeps shorter memories after an oversized entry", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pis-memory-"));
+    const file = join(dir, "memory.jsonl");
+    const entries = [
+      {
+        id: "a",
+        text: "Short note",
+        tags: [],
+        pinned: false,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      {
+        id: "b",
+        text: "x".repeat(4000),
+        tags: [],
+        pinned: true,
+        createdAt: "2026-01-02T00:00:00.000Z",
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      },
+    ];
+    writeFileSync(
+      file,
+      `${entries.map((entry) => JSON.stringify({ op: "add", entry })).join("\n")}\n`,
+    );
+    const { handlers } = await loadBridge("smart", ["read"], () => {}, {
+      memory: { enabled: true, file },
+    });
+    const event = { systemPromptOptions: { sections: {} as Record<string, string> } };
+    handlers.get("before_agent_start")!(
+      event,
+      context(() => {}),
+    );
+    const injected = event.systemPromptOptions.sections["pis-memory"] ?? "";
+    expect(injected).toContain("Short note");
+    expect(injected).toContain("…");
+  });
+
+  it("blocks memory writes in child sessions unless a rule allows them", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "pis-memory-")), "memory.jsonl");
+    const child = await loadBridge("off", ["pis_memory_save"], () => {}, {
+      memory: { enabled: true, file },
+      enforceRules: true,
+    });
+    const blocked = await child.handlers.get("tool_call")!(
+      { toolName: "pis_memory_save", input: { text: "x" } },
+      context(() => {}),
+    );
+    expect(blocked.block).toBe(true);
+    expect(blocked.reason).toContain("Child session blocked");
+    const allowedBridge = await loadBridge("off", ["pis_memory_save"], () => {}, {
+      memory: { enabled: true, file },
+      enforceRules: true,
+      rules: "allow pis_memory_save",
+    });
+    const allowed = await allowedBridge.handlers.get("tool_call")!(
+      { toolName: "pis_memory_save", input: { text: "x" } },
+      context(() => {}),
+    );
+    expect(allowed).toBeUndefined();
+  });
+
   it("saves, searches, forgets, and injects entries", async () => {
     const dir = mkdtempSync(join(tmpdir(), "pis-memory-"));
     const file = join(dir, "memory.jsonl");

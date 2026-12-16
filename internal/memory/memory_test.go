@@ -297,6 +297,21 @@ func TestPromptOrdering(t *testing.T) {
 	}
 }
 
+func TestPromptSkipsOversizedEntry(t *testing.T) {
+	store := newStore(t)
+	mustAdd(t, store, "Short note", nil, true, "")
+	mustAdd(t, store, strings.Repeat("x", 4000), nil, true, "")
+
+	prompt, err := store.Prompt(100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "- Short note\n…"
+	if prompt != want {
+		t.Fatalf("Prompt(100) = %q, want %q", prompt, want)
+	}
+}
+
 func TestPromptTruncation(t *testing.T) {
 	store := newStore(t)
 	mustAdd(t, store, "Pinned older", nil, true, "")
