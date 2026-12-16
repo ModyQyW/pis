@@ -68,6 +68,7 @@ import { WorkspaceRootsDialog } from "../components/WorkspaceRootsDialog";
 import { WorktreeDialog } from "../components/WorktreeDialog";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
+import { Button } from "../components/ui/button";
 import { api, insideShell } from "../lib/api";
 import { setLocale, t } from "../lib/i18n";
 import { actionForEvent, effectiveBindings, formatCombo } from "../lib/keybindings";
@@ -1569,13 +1570,9 @@ export function App() {
           <BrandMark size={34} />
           <h1 className="mt-4 text-title font-semibold">{t("PiS could not start")}</h1>
           <p className="mt-2 text-label leading-5 text-subtle">{fatal}</p>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="mt-5 h-8 rounded-md border border-border px-3 text-label hover:bg-surface-2"
-          >
+          <Button variant="primary" size="md" className="mt-5" onClick={() => void load()}>
             {t("Try again")}
-          </button>
+          </Button>
         </div>
       </div>
     );

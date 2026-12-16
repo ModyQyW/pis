@@ -1,6 +1,11 @@
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Field, TextInput } from "@/components/ui/field";
 import { useEffect, useId, useState } from "react";
 
@@ -58,22 +63,22 @@ export function RenameDialog({
                 }}
               />
             </Field>
-            <div className="mt-4 flex justify-end gap-2">
-              <Dialog.Close asChild>
-                <Button variant="outline" size="md">
-                  {t("Cancel")}
-                </Button>
-              </Dialog.Close>
-              <Button
-                variant="primary"
-                size="md"
-                disabled={!name.trim() || busy}
-                onClick={() => void save()}
-              >
-                {t("Save")}
-              </Button>
-            </div>
           </div>
+          <DialogFooter>
+            <Dialog.Close asChild>
+              <Button variant="outline" size="md">
+                {t("Cancel")}
+              </Button>
+            </Dialog.Close>
+            <Button
+              variant="primary"
+              size="md"
+              disabled={!name.trim() || busy}
+              onClick={() => void save()}
+            >
+              {t("Save")}
+            </Button>
+          </DialogFooter>
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

@@ -77,7 +77,7 @@ export function UsageSettings({
             onChange={(event) => setCap(event.target.value)}
           />
         </Field>
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void save()}>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
           {busy ? <Loader2 size={11} className="animate-spin" /> : null}
           {t("Save cap")}
         </Button>

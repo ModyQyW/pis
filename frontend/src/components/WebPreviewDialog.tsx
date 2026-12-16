@@ -1,5 +1,10 @@
 import * as Dialog from "@/components/ui/dialog-compat";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
 import { useId, useState } from "react";
@@ -33,30 +38,37 @@ export function WebPreviewDialog({
             closeLabel={t("Close dialog")}
           />
           <form
-            className="min-h-0 flex-1 px-5 py-4"
+            className="flex min-h-0 flex-1 flex-col"
             onSubmit={(event) => {
               event.preventDefault();
               submit();
             }}
           >
-            <Field label={t("Page URL")} htmlFor={`${id}-url`}>
-              <TextInput
-                id={`${id}-url`}
-                value={url}
-                onChange={(event) => setUrl(event.target.value)}
-                placeholder={t("https://example.com")}
-                className="font-mono"
-                spellCheck={false}
-              />
-            </Field>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button variant="outline" size="sm" type="button" onClick={() => onOpenChange(false)}>
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
+              <Field label={t("Page URL")} htmlFor={`${id}-url`}>
+                <TextInput
+                  id={`${id}-url`}
+                  value={url}
+                  onChange={(event) => setUrl(event.target.value)}
+                  placeholder={t("https://example.com")}
+                  className="font-mono"
+                  spellCheck={false}
+                />
+              </Field>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" size="md" type="button" onClick={() => onOpenChange(false)}>
                 {t("Cancel")}
               </Button>
-              <Button size="sm" type="submit" disabled={!/^https?:\/\//i.test(url.trim())}>
+              <Button
+                variant="primary"
+                size="md"
+                type="submit"
+                disabled={!/^https?:\/\//i.test(url.trim())}
+              >
                 {t("Preview")}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogSurface>
       </Dialog.Portal>

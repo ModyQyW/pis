@@ -1,5 +1,10 @@
 import * as Dialog from "@/components/ui/dialog-compat";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Button } from "@/components/ui/button";
 import { Field, Textarea } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -101,8 +106,7 @@ export function PlanReviewDialog({
               />
             </Field>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1 text-micro text-subtle">
-                <span>{t("Implementation model")}</span>
+              <Field label={t("Implementation model")}>
                 <Select
                   value={choice}
                   options={[
@@ -116,9 +120,13 @@ export function PlanReviewDialog({
                   ariaLabel={t("Implementation model")}
                   disabled={busy}
                 />
-              </div>
-              <div className="flex flex-col gap-1 text-micro text-subtle">
-                <span>{t("Context for implementation")}</span>
+              </Field>
+              <Field
+                label={t("Context for implementation")}
+                hint={t(
+                  "Keep context uses the full planning chat. Compact context summarizes it first. A fresh session starts with only the plan.",
+                )}
+              >
                 <Select
                   value={mode}
                   options={[
@@ -130,63 +138,54 @@ export function PlanReviewDialog({
                   ariaLabel={t("Context for implementation")}
                   disabled={busy}
                 />
-              </div>
-            </div>
-            <p className="mt-1.5 text-micro leading-4 text-faint">
-              {t(
-                "Keep context uses the full planning chat. Compact context summarizes it first. A fresh session starts with only the plan.",
-              )}
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => onOpenChange(false)}
-              >
-                {t("Cancel")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy || !edited.trim() || !comments.trim()}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await onRefine({
-                      plan: edited.trim(),
-                      comments: comments.trim(),
-                    });
-                    onOpenChange(false);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {t("Refine plan")}
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy || !edited.trim()}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await onImplement({
-                      plan: edited.trim(),
-                      comments: comments.trim(),
-                      model: selected ? { provider: selected.provider, id: selected.id } : null,
-                      mode,
-                    });
-                    onOpenChange(false);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {busy ? t("Starting…") : t("Implement plan")}
-              </Button>
+              </Field>
             </div>
           </div>
+          <DialogFooter>
+            <Button variant="outline" size="md" disabled={busy} onClick={() => onOpenChange(false)}>
+              {t("Cancel")}
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
+              disabled={busy || !edited.trim() || !comments.trim()}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onRefine({
+                    plan: edited.trim(),
+                    comments: comments.trim(),
+                  });
+                  onOpenChange(false);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {t("Refine plan")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              disabled={busy || !edited.trim()}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onImplement({
+                    plan: edited.trim(),
+                    comments: comments.trim(),
+                    model: selected ? { provider: selected.provider, id: selected.id } : null,
+                    mode,
+                  });
+                  onOpenChange(false);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? t("Starting…") : t("Implement plan")}
+            </Button>
+          </DialogFooter>
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

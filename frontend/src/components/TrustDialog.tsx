@@ -70,10 +70,10 @@ export function TrustDialog({
           </p>
 
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => onChoose(false)}>
+            <Button variant="outline" size="md" onClick={() => onChoose(false)}>
               {t("Don't trust")}
             </Button>
-            <Button variant="primary" size="sm" onClick={() => onChoose(true)}>
+            <Button variant="primary" size="md" onClick={() => onChoose(true)}>
               <ShieldCheck size={12} />
               {t("Trust project")}
             </Button>

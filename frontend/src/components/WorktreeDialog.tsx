@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Field, TextInput } from "@/components/ui/field";
+import { SectionLabel } from "@/components/ui/section-label";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
@@ -206,9 +207,7 @@ export function WorktreeDialog({
 
               {workspace ? (
                 <>
-                  <h3 className="mt-5 text-label font-semibold uppercase tracking-label text-faint">
-                    {t("New worktree")}
-                  </h3>
+                  <SectionLabel className="mt-5">{t("New worktree")}</SectionLabel>
                   <div className="mt-2 flex items-end gap-2">
                     <Field label={t("Worktree path")} htmlFor={pathId} className="min-w-0 flex-1">
                       <TextInput

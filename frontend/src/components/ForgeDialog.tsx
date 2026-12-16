@@ -280,7 +280,7 @@ export function ForgeDialog({
                 ]}
               />
               <Button
-                variant="brand"
+                variant="primary"
                 size="sm"
                 className="ml-auto"
                 disabled={available.length === 0}
@@ -444,7 +444,7 @@ export function ForgeDialog({
                               {t("Edit")}
                             </Button>
                             <Button
-                              variant="brand"
+                              variant="primary"
                               size="xs"
                               disabled={
                                 busy !== null ||
@@ -489,7 +489,7 @@ export function ForgeDialog({
                               {t("Cancel")}
                             </Button>
                             <Button
-                              variant="brand"
+                              variant="primary"
                               size="xs"
                               disabled={busy !== null}
                               onClick={() => void saveEdit()}

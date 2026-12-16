@@ -1,5 +1,10 @@
 import * as Dialog from "@/components/ui/dialog-compat";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
@@ -56,7 +61,7 @@ export function CompactDialog({
         <DialogOverlay />
         <DialogSurface width="md">
           <DialogHeader title={title} description={description} closeLabel={t("Close dialog")} />
-          <div className="min-h-0 flex-1 px-5 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
             {mode === "shake" ? (
               <Select
                 value={shake}
@@ -86,20 +91,15 @@ export function CompactDialog({
                 />
               </Field>
             )}
-            <div className="mt-4 flex justify-end gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => onOpenChange(false)}
-              >
-                {t("Cancel")}
-              </Button>
-              <Button size="sm" disabled={busy} onClick={() => void submit()}>
-                {busy ? t("Working…") : mode === "shake" ? t("Drop") : title}
-              </Button>
-            </div>
           </div>
+          <DialogFooter>
+            <Button variant="outline" size="md" disabled={busy} onClick={() => onOpenChange(false)}>
+              {t("Cancel")}
+            </Button>
+            <Button variant="primary" size="md" disabled={busy} onClick={() => void submit()}>
+              {busy ? t("Working…") : mode === "shake" ? t("Drop") : title}
+            </Button>
+          </DialogFooter>
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

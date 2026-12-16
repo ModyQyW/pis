@@ -458,7 +458,7 @@ export function PiConfigPanel({
             </p>
             <Button
               size="sm"
-              variant="brand"
+              variant="primary"
               className="mt-2"
               disabled={busy}
               onClick={() => void confirm()}
@@ -652,7 +652,12 @@ export function PiConfigPanel({
                   </label>
                 </div>
                 <div className="mt-2 flex items-center gap-2">
-                  <Button size="sm" disabled={busy} onClick={() => void saveDefaults()}>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void saveDefaults()}
+                  >
                     {t("Save defaults")}
                   </Button>
                   {modelsLoading ? (

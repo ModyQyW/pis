@@ -1,5 +1,11 @@
 import * as Dialog from "@/components/ui/dialog-compat";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import { Button } from "@/components/ui/button";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -220,7 +226,7 @@ export function LoginDialog({
           />
 
           {!authId ? (
-            <div className="px-5 py-5">
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
               <label className="text-label font-medium text-subtle">{t("Provider")}</label>
               <Combobox
                 value={selectedProvider}
@@ -249,7 +255,7 @@ export function LoginDialog({
                   "Account sign-in opens the provider's browser flow. API key mode asks for the key in the terminal. The provider list comes from pi.",
                 )}
               </p>
-              <div className="mt-4 flex justify-end gap-2">
+              <div className="mt-4 flex items-center justify-end gap-2">
                 <a
                   href="https://pi.dev/docs/latest/providers"
                   target="_blank"
@@ -262,15 +268,15 @@ export function LoginDialog({
                 >
                   {t("Provider docs")}
                 </a>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="md"
                   disabled={starting || !provider.trim()}
                   onClick={() => void start()}
-                  className="flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-label font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
                 >
                   {starting ? <Loader2 size={12} className="animate-spin" /> : <LogIn size={12} />}
                   {t("Start sign-in")}
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
@@ -279,22 +285,18 @@ export function LoginDialog({
                 ref={host}
                 className="h-[380px] min-h-[240px] overflow-hidden bg-[var(--term-bg)] p-2"
               />
-              <div className="flex items-center gap-2 border-t border-border px-4 py-2">
-                <span className="text-micro text-faint">
+              <DialogFooter className="justify-between">
+                <span className="min-w-0 text-micro text-faint">
                   {exited
                     ? exited.code === 0
                       ? t("Finished. You can close this window.")
                       : t("The login did not complete.")
                     : t("Credential surface · output is not logged")}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void cancel()}
-                  className="ml-auto h-7 rounded-md border border-control px-2.5 text-label text-subtle hover:bg-surface-2 hover:text-fg"
-                >
+                <Button variant="outline" size="md" onClick={() => void cancel()}>
                   {exited ? t("Close") : t("Cancel")}
-                </button>
-              </div>
+                </Button>
+              </DialogFooter>
             </div>
           )}
         </DialogSurface>

@@ -205,7 +205,7 @@ export function RolesSettings({
                   <div className="flex justify-between gap-2">
                     <Button
                       variant="outline"
-                      size="xs"
+                      size="sm"
                       onClick={() =>
                         setRoles((current) => {
                           const next = current[id];
@@ -225,8 +225,8 @@ export function RolesSettings({
                       {t("Add fallback")}
                     </Button>
                     <Button
-                      variant="outline"
-                      size="xs"
+                      variant="primary"
+                      size="sm"
                       disabled={busy}
                       onClick={() => {
                         const next = { ...roles };
@@ -283,7 +283,7 @@ export function RolesSettings({
           </Field>
           <ModelRow choice={presetModel} models={models} onChange={setPresetModel} />
           <Button
-            variant="outline"
+            variant="primary"
             size="sm"
             disabled={busy || !presetName.trim() || !presetModel.model}
             onClick={() => {

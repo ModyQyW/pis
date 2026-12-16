@@ -254,7 +254,7 @@ export function AgentsDialog({
                       placeholder={t("What should the agent do?")}
                     />
                     <Button
-                      variant="brand"
+                      variant="primary"
                       size="sm"
                       className="w-full"
                       disabled={busy !== null}
@@ -483,7 +483,8 @@ export function AgentsDialog({
                       <CheckboxField
                         checked={draft.worktree ?? false}
                         onCheckedChange={(worktree) => setDraft({ ...draft, worktree })}
-                        className="pb-2"
+                        className="items-start gap-2 pb-2 text-label leading-4"
+                        checkboxClassName="mt-0.5"
                         ariaLabel={t("Run in a new worktree")}
                       >
                         <span>
@@ -554,7 +555,7 @@ export function AgentsDialog({
                         </Button>
                       ) : null}
                       <Button
-                        variant="brand"
+                        variant="primary"
                         size="sm"
                         disabled={busy !== null}
                         onClick={() => void save()}

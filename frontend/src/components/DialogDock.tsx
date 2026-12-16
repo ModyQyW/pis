@@ -1,6 +1,7 @@
 import { ArrowRight, CircleAlert, HelpCircle, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { t } from "../lib/i18n";
 import { formatCombo } from "../lib/keybindings";
 import type { ExtensionDialog, ExtensionUIResponse } from "../lib/pi-types";
@@ -110,22 +111,22 @@ export function DialogDock({
         <div className="px-3.5 py-2.5">
           {dialog.method === "confirm" ? (
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="md"
                 disabled={responding}
                 onClick={() => respond({ confirmed: false })}
-                className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg"
               >
                 {t("Deny")}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
                 disabled={responding}
                 onClick={() => respond({ confirmed: true })}
-                className="h-8 rounded-md bg-primary px-3 text-label font-medium text-primary-foreground hover:opacity-90"
               >
                 {t("Allow")}
-              </button>
+              </Button>
             </div>
           ) : dialog.method === "select" ||
             (dialog.method === "custom" &&
@@ -161,14 +162,14 @@ export function DialogDock({
                     placeholder={t("Or type your own answer…")}
                     className="h-8 min-w-0 flex-1 rounded-md border border-control bg-canvas px-2.5 text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    variant="outline"
+                    size="md"
                     disabled={!text.trim() || responding}
                     onClick={submitText}
-                    className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
                   >
                     {t("Send")}
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -192,14 +193,14 @@ export function DialogDock({
                 <span className="mr-auto text-micro text-faint">
                   {t("{combo} to send", { combo: formatCombo("Mod+Enter") })}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  variant="primary"
+                  size="md"
                   disabled={!text.trim() || responding}
                   onClick={submitText}
-                  className="h-8 rounded-md bg-primary px-3 text-label font-medium text-primary-foreground hover:opacity-90 disabled:opacity-40"
                 >
                   {t("Send")}
-                </button>
+                </Button>
               </div>
             </div>
           )}

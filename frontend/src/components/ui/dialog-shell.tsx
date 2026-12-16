@@ -44,6 +44,19 @@ export function DialogSurface({
   );
 }
 
+export function DialogFooter({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-3",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function DialogHeader({
   title,
   description,

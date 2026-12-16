@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox, CheckboxField } from "@/components/ui/checkbox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Field, TextInput } from "@/components/ui/field";
+import { SectionLabel } from "@/components/ui/section-label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -273,9 +274,7 @@ export function MCPDialog({
                 </div>
               ) : null}
 
-              <h3 className="mt-5 text-label font-semibold uppercase tracking-label text-faint">
-                {t("Add a server")}
-              </h3>
+              <SectionLabel className="mt-5">{t("Add a server")}</SectionLabel>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <Field label={t("Name")} htmlFor={nameId}>
                   <TextInput

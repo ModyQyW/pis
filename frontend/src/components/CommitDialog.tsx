@@ -1,7 +1,12 @@
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Field, Textarea } from "@/components/ui/field";
 import { GitCommitHorizontal, Loader2, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -136,6 +141,8 @@ export function CommitDialog({
                 onCheckedChange={() => setMode("staged")}
                 ariaLabel={t("Commit staged changes")}
                 disabled={staged.length === 0}
+                className="items-start text-label leading-4"
+                checkboxClassName="mt-0.5"
               >
                 <span>
                   {t("Commit staged changes")}
@@ -148,6 +155,8 @@ export function CommitDialog({
                 checked={mode === "files"}
                 onCheckedChange={() => setMode("files")}
                 ariaLabel={t("Commit selected files")}
+                className="items-start text-label leading-4"
+                checkboxClassName="mt-0.5"
               >
                 <span>
                   {t("Commit selected files")}
@@ -184,13 +193,13 @@ export function CommitDialog({
               </div>
             ) : null}
           </div>
-          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
+          <DialogFooter>
             <Dialog.Close asChild>
               <Button variant="outline" size="md" disabled={busy}>
                 {t("Cancel")}
               </Button>
             </Dialog.Close>
-            <Button variant="brand" size="md" disabled={busy} onClick={() => void submit()}>
+            <Button variant="primary" size="md" disabled={busy} onClick={() => void submit()}>
               {busy ? (
                 <Loader2 size={12} className="animate-spin" />
               ) : (
@@ -198,7 +207,7 @@ export function CommitDialog({
               )}
               {t("Commit")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

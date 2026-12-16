@@ -3,7 +3,7 @@ import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dial
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
 import { FolderPlus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
@@ -26,6 +26,7 @@ export function WorkspaceRootsDialog({
   const [trusted, setTrusted] = useState(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const inputId = useId();
 
   const load = async () => {
     if (!workspace) {
@@ -136,8 +137,9 @@ export function WorkspaceRootsDialog({
                 </div>
                 <div className="mt-4 flex items-end gap-2 border-t border-border pt-3">
                   <div className="min-w-0 flex-1">
-                    <Field label={t("Add root path")}>
+                    <Field label={t("Add root path")} htmlFor={inputId}>
                       <TextInput
+                        id={inputId}
                         value={input}
                         onChange={(event) => setInput(event.target.value)}
                         placeholder="/path/to/shared"
@@ -146,6 +148,7 @@ export function WorkspaceRootsDialog({
                     </Field>
                   </div>
                   <Button
+                    variant="primary"
                     size="sm"
                     disabled={busy || !input.trim()}
                     onClick={() => void save([...roots, input.trim()])}

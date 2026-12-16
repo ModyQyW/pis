@@ -104,6 +104,8 @@ export function MemorySettings({
           checked={enabled}
           onCheckedChange={(next) => void toggleEnabled(next)}
           ariaLabel={t("Enable memory")}
+          className="flex-1 items-start gap-2 text-label leading-4"
+          checkboxClassName="mt-0.5"
         >
           <span>
             {t("Enable memory")}
@@ -161,7 +163,7 @@ export function MemorySettings({
           >
             {t("Pinned")}
           </CheckboxField>
-          <Button variant="brand" size="sm" disabled={busy} onClick={() => void save()}>
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
             {busy ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />}
             {editing ? t("Save memory") : t("Add memory")}
           </Button>

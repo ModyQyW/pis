@@ -134,7 +134,7 @@ function PrewalkSettings({ settings, busy, setBusy, savePref }: SectionProps) {
           "The session plans and writes a todo list with the strong model, then switches after the first edit. Use /pis-prewalk off to cancel in a session.",
         )}
       </p>
-      <Button size="sm" disabled={busy} onClick={() => void save()}>
+      <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
         {t("Save prewalk")}
       </Button>
     </div>
@@ -230,7 +230,7 @@ function AdvisorSettings({ settings, busy, setBusy, savePref }: SectionProps) {
           "The advisor reads recent messages and sends at most two notes: nit, concern, or blocker.",
         )}
       </p>
-      <Button size="sm" disabled={busy} onClick={() => void save()}>
+      <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
         {t("Save advisor")}
       </Button>
     </div>
@@ -308,7 +308,7 @@ function VoiceSettings({ settings, busy, setBusy, savePref }: SectionProps) {
       <p className="text-micro leading-4 text-faint">
         {t("Dictation uses the browser speech engine when it is available.")}
       </p>
-      <Button size="sm" disabled={busy} onClick={() => void save()}>
+      <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
         {t("Save voice")}
       </Button>
     </div>
@@ -364,7 +364,7 @@ function CompactionSettings({ settings, busy, setBusy, savePref }: SectionProps)
           "Use /pis-handoff for a structured checkpoint and /pis-shake to drop bulk tool output, images, or thinking without a model call.",
         )}
       </p>
-      <Button size="sm" disabled={busy} onClick={() => void save()}>
+      <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
         {t("Save compaction")}
       </Button>
     </div>
@@ -395,7 +395,7 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
       {rules.length === 0 ? <p className="text-label text-faint">{t("No stream rules.")}</p> : null}
       {rules.map((rule, index) => (
         <div key={index} className="space-y-1.5 rounded-lg border border-border p-2.5">
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <TextInput
               id={`${id}-name-${index}`}
               value={rule.name ?? ""}
@@ -451,8 +451,8 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
       ))}
       <div className="flex gap-2">
         <Button
-          size="xs"
           variant="outline"
+          size="sm"
           disabled={busy}
           onClick={() =>
             setRules((list) => [
@@ -463,7 +463,7 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
         >
           {t("Add rule")}
         </Button>
-        <Button size="xs" disabled={busy} onClick={() => void save()}>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
           {t("Save stream rules")}
         </Button>
       </div>
@@ -518,10 +518,10 @@ function KeybindingsSettings({ settings, busy, setBusy, savePref }: SectionProps
         ))}
       </div>
       <div className="flex gap-2">
-        <Button size="xs" variant="outline" disabled={busy} onClick={() => setBindings({})}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => setBindings({})}>
           {t("Reset defaults")}
         </Button>
-        <Button size="xs" disabled={busy} onClick={() => void save()}>
+        <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
           {t("Save keybindings")}
         </Button>
       </div>
@@ -598,7 +598,12 @@ function ProfilesSettings({ boot, onReload }: { boot: Bootstrap; onReload: () =>
           aria-label={t("New profile name")}
           spellCheck={false}
         />
-        <Button size="sm" disabled={busy || !newName.trim()} onClick={() => void create()}>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy || !newName.trim()}
+          onClick={() => void create()}
+        >
           {t("Create and switch")}
         </Button>
       </div>

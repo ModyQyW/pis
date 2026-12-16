@@ -24,8 +24,9 @@ import type { SurfacePackage, UpdateStatus } from "../mygo";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DialogHeader, DialogOverlay, DialogSurface } from "./ui/dialog-shell";
 import { CheckboxField } from "./ui/checkbox";
+import { Button } from "./ui/button";
 import { FormSection } from "./ui/form-section";
-import { Textarea } from "./ui/field";
+import { TextInput, Textarea } from "./ui/field";
 import { MemorySettings } from "./MemorySettings";
 import { PiConfigPanel, type PiConfigSection } from "./PiConfigDialog";
 import { RepositorySettings } from "./RepositorySettings";
@@ -1060,8 +1061,10 @@ export function SettingsDialog({
                             </span>
                           </span>
                         </CheckboxField>
-                        <button
-                          type="button"
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-2"
                           disabled={busy || !boot.settings.notifications}
                           onClick={async () => {
                             try {
@@ -1070,10 +1073,9 @@ export function SettingsDialog({
                               toast.error(err instanceof Error ? err.message : String(err));
                             }
                           }}
-                          className="mt-2 h-7 rounded-md border border-control px-2.5 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
                         >
                           {tr("Test notification")}
-                        </button>
+                        </Button>
                       </FormSection>
                     ) : null}
 
@@ -1145,39 +1147,40 @@ export function SettingsDialog({
                           "PiS uses a compatible installed pi. Without one, it uses the bundled copy.",
                         )}
                       >
-                        <div className="flex gap-2">
-                          <input
+                        <div className="flex items-center gap-2">
+                          <TextInput
                             value={path}
                             onChange={(e) => setPath(e.target.value)}
                             placeholder={tr("Auto-detect pi")}
-                            className="h-8 min-w-0 flex-1 rounded-md border border-control bg-canvas px-2.5 text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
+                            aria-label={tr("pi executable")}
+                            className="min-w-0 flex-1"
                             spellCheck={false}
                           />
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
+                            size="md"
                             disabled={busy}
                             onClick={() => void savePath()}
-                            className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             {tr("Use path")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="md"
                             disabled={busy}
                             onClick={() => void useBuiltin()}
-                            className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             {tr("Use built-in")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="md"
                             disabled={busy || checking}
                             onClick={check}
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
                             {tr("Check")}
-                          </button>
+                          </Button>
                         </div>
                         <div className="mt-2 flex items-center gap-2 text-label text-faint">
                           <span
@@ -1290,9 +1293,10 @@ export function SettingsDialog({
                                   </p>
                                   <div className="mt-1 flex flex-wrap gap-1.5">
                                     {conflict.sources.map((source) => (
-                                      <button
+                                      <Button
                                         key={source}
-                                        type="button"
+                                        variant="outline"
+                                        size="sm"
                                         disabled={busy}
                                         onClick={() => {
                                           setBusy(true);
@@ -1309,10 +1313,9 @@ export function SettingsDialog({
                                             )
                                             .finally(() => setBusy(false));
                                         }}
-                                        className="h-7 rounded-md border border-control bg-surface px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                                       >
                                         {tr("Disable {source}", { source })}
-                                      </button>
+                                      </Button>
                                     ))}
                                   </div>
                                 </div>
@@ -1385,14 +1388,14 @@ export function SettingsDialog({
                               className="mt-1.5 font-mono text-label"
                             />
                             <div className="mt-1.5 flex items-center gap-2">
-                              <button
-                                type="button"
+                              <Button
+                                variant="primary"
+                                size="sm"
                                 disabled={busy || rules === (boot.settings.permissions.rules ?? "")}
                                 onClick={() => void saveRules()}
-                                className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                               >
                                 {tr("Save rules")}
-                              </button>
+                              </Button>
                               <span className="text-micro leading-4 text-faint">
                                 {tr("Rules apply to new sessions.")}
                               </span>
@@ -1417,14 +1420,14 @@ export function SettingsDialog({
                                   ))}
                                 </div>
                                 <div className="mt-1.5 flex items-center gap-2">
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
                                     disabled={busy}
                                     onClick={() => void clearGrants()}
-                                    className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                                   >
                                     {tr("Clear saved grants")}
-                                  </button>
+                                  </Button>
                                   <span className="text-micro leading-4 text-faint">
                                     {tr("Saved grants apply to new sessions.")}
                                   </span>
@@ -1558,9 +1561,10 @@ export function SettingsDialog({
                                 .flatMap((conflict) => conflict.sources)
                                 .filter((source, index, list) => list.indexOf(source) === index)
                                 .map((source) => (
-                                  <button
+                                  <Button
                                     key={source}
-                                    type="button"
+                                    variant="outline"
+                                    size="sm"
                                     disabled={busy}
                                     onClick={() => {
                                       setBusy(true);
@@ -1577,10 +1581,9 @@ export function SettingsDialog({
                                         )
                                         .finally(() => setBusy(false));
                                     }}
-                                    className="h-7 rounded-md border border-control bg-surface px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                                   >
                                     {tr("Disable {source}", { source })}
-                                  </button>
+                                  </Button>
                                 ))}
                             </div>
                           </div>
@@ -1676,6 +1679,8 @@ export function SettingsDialog({
                           disabled={busy}
                           onCheckedChange={(checked) => void savePref({ webSearch: checked })}
                           ariaLabel={tr("Enable web search")}
+                          className="items-start gap-2 text-label leading-4 text-subtle"
+                          checkboxClassName="mt-0.5"
                         >
                           <span>
                             {tr("Enable web search")}
@@ -1834,8 +1839,9 @@ export function SettingsDialog({
                         )}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
+                          <Button
+                            variant="outline"
+                            size="sm"
                             disabled={busy || updating || update?.blocked}
                             onClick={async () => {
                               setBusy(true);
@@ -1849,13 +1855,13 @@ export function SettingsDialog({
                                 setBusy(false);
                               }
                             }}
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             <RefreshCw size={12} className={updating ? "animate-spin" : ""} />
                             {tr("Check for updates…")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
                             disabled={busy || downloading || update?.ready || update?.blocked}
                             onClick={async () => {
                               setDownloading(true);
@@ -1868,23 +1874,22 @@ export function SettingsDialog({
                                 setDownloading(false);
                               }
                             }}
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             <Download size={12} className={downloading ? "animate-pulse" : ""} />
                             {tr("Download update")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             onClick={() =>
                               void api.openExternal(
                                 "https://github.com/ModyQyW/pis/releases/latest",
                               )
                             }
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg"
                           >
                             <ExternalLink size={12} />
                             {tr("Release page")}
-                          </button>
+                          </Button>
                         </div>
                         <p className="mt-1.5 text-micro leading-4 text-faint">
                           {update?.ready
@@ -1923,6 +1928,8 @@ export function SettingsDialog({
                               }
                             }}
                             ariaLabel={tr("Check for updates automatically")}
+                            className="items-start gap-2 text-label leading-4 text-subtle"
+                            checkboxClassName="mt-0.5"
                           >
                             <span>
                               {tr("Check for updates automatically")}
@@ -1967,6 +1974,8 @@ export function SettingsDialog({
                               }
                             }}
                             ariaLabel={tr("Download updates automatically")}
+                            className="items-start gap-2 text-label leading-4 text-subtle"
+                            checkboxClassName="mt-0.5"
                           >
                             <span>
                               {tr("Download updates automatically")}
@@ -1982,6 +1991,8 @@ export function SettingsDialog({
                               void savePref({ showUpdateButton: checked })
                             }
                             ariaLabel={tr("Show a restart button in the top bar")}
+                            className="items-start gap-2 text-label leading-4 text-subtle"
+                            checkboxClassName="mt-0.5"
                           >
                             <span>
                               {tr("Show a restart button in the top bar")}
@@ -1997,6 +2008,8 @@ export function SettingsDialog({
                               void savePref({ resumeAfterUpdate: checked })
                             }
                             ariaLabel={tr("Continue the chat after a restart")}
+                            className="items-start gap-2 text-label leading-4 text-subtle"
+                            checkboxClassName="mt-0.5"
                           >
                             <span>
                               {tr("Continue the chat after a restart")}
@@ -2012,6 +2025,8 @@ export function SettingsDialog({
                               void savePref({ blockWhileRunning: checked })
                             }
                             ariaLabel={tr("Do not update while a chat is running")}
+                            className="items-start gap-2 text-label leading-4 text-subtle"
+                            checkboxClassName="mt-0.5"
                           >
                             <span>
                               {tr("Do not update while a chat is running")}
@@ -2143,16 +2158,13 @@ export function SettingsDialog({
                           ))}
                         </div>
                         <div className="mt-2 flex gap-2">
-                          <button
-                            type="button"
-                            onClick={copyReport}
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg"
-                          >
+                          <Button variant="outline" size="sm" onClick={copyReport}>
                             <Clipboard size={12} />
                             {tr("Copy report")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             disabled={bundleBusy}
                             onClick={() => {
                               setBundleBusy(true);
@@ -2170,19 +2182,18 @@ export function SettingsDialog({
                                 )
                                 .finally(() => setBundleBusy(false));
                             }}
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-50"
                           >
                             <Download size={12} />
                             {tr("Save diagnostics bundle…")}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => api.reveal(boot.dataDir)}
-                            className="flex h-8 items-center gap-1.5 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg"
                           >
                             <FolderOpen size={12} />
                             {tr("Reveal data folder")}
-                          </button>
+                          </Button>
                         </div>
                       </FormSection>
                     ) : null}

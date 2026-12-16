@@ -123,7 +123,12 @@ export function ScheduleDialog({
                 />
               </Field>
               <div className="flex justify-end">
-                <Button size="sm" disabled={busy || !message.trim()} onClick={() => void add()}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={busy || !message.trim()}
+                  onClick={() => void add()}
+                >
                   {t("Schedule")}
                 </Button>
               </div>

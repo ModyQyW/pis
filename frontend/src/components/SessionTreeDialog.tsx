@@ -1,6 +1,12 @@
 import * as Dialog from "@/components/ui/dialog-compat";
+import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { GitBranch, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -133,7 +139,7 @@ export function SessionTreeDialog({
             )}
           </div>
 
-          <div className="flex items-center gap-3 border-t border-border px-4 py-2.5">
+          <DialogFooter className="justify-between">
             <CheckboxField
               checked={summarize}
               onCheckedChange={setSummarize}
@@ -142,8 +148,10 @@ export function SessionTreeDialog({
             >
               {t("Summarize the branch I leave")}
             </CheckboxField>
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="md"
+              disabled={busy !== null}
               onClick={async () => {
                 setBusy("clone");
                 try {
@@ -155,13 +163,11 @@ export function SessionTreeDialog({
                   setBusy(null);
                 }
               }}
-              disabled={busy !== null}
-              className="ml-auto flex h-7 items-center gap-1.5 rounded-md border border-control px-2.5 text-label text-subtle hover:bg-surface-2 hover:text-fg disabled:opacity-40"
             >
               <GitBranch size={12} />
               {t("Clone branch")}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

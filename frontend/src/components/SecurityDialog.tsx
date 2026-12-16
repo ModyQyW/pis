@@ -1,6 +1,7 @@
 import * as Dialog from "@/components/ui/dialog-compat";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Button } from "@/components/ui/button";
+import { CheckboxField } from "@/components/ui/checkbox";
 import { Field, TextInput } from "@/components/ui/field";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
@@ -156,14 +157,14 @@ export function SecurityDialog({
                         {t("Scan stopped at the file or finding limit.")}
                       </span>
                     ) : null}
-                    <label className="ml-auto flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={showDismissed}
-                        onChange={(event) => setShowDismissed(event.target.checked)}
-                      />
+                    <CheckboxField
+                      checked={showDismissed}
+                      onCheckedChange={setShowDismissed}
+                      className="ml-auto flex items-center gap-1.5 text-micro text-faint"
+                      ariaLabel={t("Show dismissed")}
+                    >
                       {t("Show dismissed")}
-                    </label>
+                    </CheckboxField>
                   </div>
                 ) : null}
                 <div className="mt-3 space-y-1.5">

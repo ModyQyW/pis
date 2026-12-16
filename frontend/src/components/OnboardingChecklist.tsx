@@ -22,7 +22,7 @@ export function OnboardingChecklist({
   const authDone = Boolean(auth?.ready);
   return (
     <div className="mx-auto mb-3 w-full max-w-chat px-5">
-      <div className="rounded-xl border border-brand/25 bg-surface p-3.5 shadow-soft">
+      <div className="rounded-xl border border-brand/25 bg-surface p-3.5">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h2 className="text-label font-semibold text-fg">{t("Finish setup")}</h2>

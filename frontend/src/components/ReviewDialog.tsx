@@ -1,6 +1,11 @@
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
-import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogSurface,
+} from "@/components/ui/dialog-shell";
 import { Field, TextInput } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
 import { Loader2, ScanSearch } from "lucide-react";
@@ -110,14 +115,14 @@ export function ReviewDialog({
               </p>
             ) : null}
           </div>
-          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
+          <DialogFooter>
             <Dialog.Close asChild>
               <Button variant="outline" size="md" disabled={busy}>
                 {t("Cancel")}
               </Button>
             </Dialog.Close>
             <Button
-              variant="brand"
+              variant="primary"
               size="md"
               disabled={busy || !sessionId}
               onClick={() => void run()}
@@ -125,7 +130,7 @@ export function ReviewDialog({
               {busy ? <Loader2 size={12} className="animate-spin" /> : <ScanSearch size={12} />}
               {t("Start review")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

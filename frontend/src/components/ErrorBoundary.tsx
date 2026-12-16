@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
+import { Button } from "@/components/ui/button";
 import { t } from "../lib/i18n";
 
 type State = { error: Error | null };
@@ -30,13 +31,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
         <pre className="max-w-[720px] overflow-auto rounded-md border border-border bg-surface px-3 py-2 text-left font-mono text-micro text-danger">
           {this.state.error.message}
         </pre>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="h-8 rounded-md border border-control px-3 text-label text-subtle hover:bg-surface-2 hover:text-fg"
-        >
+        <Button variant="primary" size="md" onClick={() => window.location.reload()}>
           {t("Reload")}
-        </button>
+        </Button>
       </div>
     );
   }

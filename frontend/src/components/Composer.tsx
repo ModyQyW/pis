@@ -23,7 +23,7 @@ import {
   AttachmentMedia,
   AttachmentTitle,
 } from "@/components/ui/attachment";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "../lib/api";
@@ -721,19 +721,20 @@ export function Composer({
                       />
                       <div className="mt-2 flex justify-end gap-1.5">
                         {goal ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="outline"
+                            size="sm"
                             onClick={() => {
                               onClearGoal?.();
                               setGoalOpen(false);
                             }}
-                            className="flex h-7 items-center rounded-md border border-control px-2 text-micro text-subtle hover:bg-surface-2 hover:text-fg"
                           >
                             {t("Clear goal")}
-                          </button>
+                          </Button>
                         ) : null}
-                        <button
-                          type="button"
+                        <Button
+                          variant="primary"
+                          size="sm"
                           disabled={!goalDraft.trim()}
                           onClick={() => {
                             const next = goalDraft.trim();
@@ -742,10 +743,9 @@ export function Composer({
                             setGoalDraft("");
                             setGoalOpen(false);
                           }}
-                          className="flex h-7 items-center rounded-md bg-brand px-2.5 text-micro text-brand-fg hover:bg-brand/90 disabled:opacity-50"
                         >
                           {t("Set goal")}
-                        </button>
+                        </Button>
                       </div>
                     </PopoverContent>
                   </Popover>

@@ -58,7 +58,7 @@ export function CheckboxField({
 }) {
   return (
     <label
-      className={className}
+      className={cn("flex items-center gap-2", className)}
       onClick={(event) => {
         if ((event.target as Element).closest("[role=checkbox]")) return;
         event.preventDefault();
