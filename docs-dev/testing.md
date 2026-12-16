@@ -187,6 +187,14 @@ Browser mode uses mock data. It does not replace a real pi test.
 
 Record the gate result and any skipped check for each release here and in the release checklist. Older records are in Git history.
 
+### 0.0.38 (2026-12-16)
+
+- `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 136 files and lints 124 files; bridge 116 tests in 6 files; Vitest 59 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
+- This release adds no unit tests. It changes UI presentation only. Browser checks with `bun run dev:web` and ego-browser verified checkbox rows, primary button colors, dialog footers, stream rule rows, and section labels in Settings, dialogs, and the composer Goal popover. `PlanReviewDialog` has no trigger in the mock preview. Typecheck and build passed.
+- Release workflow `49710752973`: all jobs passed (draft, quality, macOS, Linux, Windows, verify). Release `v0.0.38` is published and latest with 23 assets and no delta files. CI workflow `49710203675` for `ee0d7a4` and CI workflow `49710747780` for `d0efe08` passed.
+- Manual desktop check: not run; the change is layout-only, so `bun run dev:web` covered the browser check.
+- Update from 0.0.37, manual Windows/Linux desktop QA, and packaged desktop QA: skipped. No old installation or test machines are available.
+
 ### 0.0.37 (2026-12-16)
 
 - `bun run check`: pass. Go format, build, vet, and tests; i18n coverage checks 105 files; Vite+ formats 136 files and lints 124 files; bridge 116 tests in 6 files; Vitest 59 tests in 12 files; 481 local links in 68 files; frontend and docs builds (38 pages).
