@@ -14,6 +14,7 @@ import {
   type SessionStats,
 } from "../lib/pi-types";
 import type { LiveAssistant, ToolRunView } from "../lib/transcript";
+import { useDiffComments } from "./diff-comments";
 
 export type SessionStatus = "loading" | "ready" | "error" | "exited";
 
@@ -272,12 +273,14 @@ export const useChat = create<Store>((set, get) => ({
         };
       });
       if (!kept) {
+        useDiffComments.getState().clearSession(tempKey);
         const stillOpen = Object.values(get().sessions).some(
           (s) => s.appId === info.id || s.path === path || (info.file && s.path === info.file),
         );
         if (!stillOpen) closeLateStart(info.id);
         return;
       }
+      useDiffComments.getState().renameSession(tempKey, info.id);
       void loadModelData(set, info.id);
       refreshStats(set, info.id, info.id);
       void api
@@ -306,6 +309,7 @@ export const useChat = create<Store>((set, get) => ({
           activeKey: state.activeKey === tempKey ? fallback : state.activeKey,
         };
       });
+      useDiffComments.getState().clearSession(tempKey);
       throw err;
     }
   },
@@ -356,9 +360,11 @@ export const useChat = create<Store>((set, get) => ({
         };
       });
       if (!kept) {
+        useDiffComments.getState().clearSession(tempKey);
         closeLateStart(info.id);
         return null;
       }
+      useDiffComments.getState().renameSession(tempKey, info.id);
       void loadModelData(set, info.id);
       refreshStats(set, info.id, info.id);
       void api
@@ -388,6 +394,7 @@ export const useChat = create<Store>((set, get) => ({
           activeKey: state.activeKey === tempKey ? fallback : state.activeKey,
         };
       });
+      useDiffComments.getState().clearSession(tempKey);
       throw err;
     }
   },
@@ -395,6 +402,7 @@ export const useChat = create<Store>((set, get) => ({
   async close(key) {
     const s = get().sessions[key];
     if (!s) return;
+    useDiffComments.getState().clearSession(key);
     if (s.appId) {
       markClosed(s.appId);
       await api.closeSession(s.appId).catch(() => {});
@@ -461,6 +469,7 @@ export const useChat = create<Store>((set, get) => ({
         behavior: s.streaming ? (behavior ?? "steer") : undefined,
       });
       if (!preserveDraft) {
+        useDiffComments.getState().clearSent(key, message);
         set((state) => {
           const cur = state.sessions[key];
           if (!cur) return state;

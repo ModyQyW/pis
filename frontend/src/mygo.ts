@@ -1055,7 +1055,8 @@ export const Desktop = {
   checkPi: bind<[], PiStatus>("Desktop.CheckPi", () => []),
   /**
    * CheckUpdates opens the update window and checks for a new release, as the
-   * menu item and the Settings button do.
+   * menu item and the Settings button do. It returns an error while a chat runs
+   * if the setting blocks updates during a run.
    */
   checkUpdates: bind<[], void>("Desktop.CheckUpdates", () => []),
   /**

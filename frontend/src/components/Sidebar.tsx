@@ -298,7 +298,7 @@ export function Sidebar({
             {t("Open a project folder")}
           </button>
         ) : visibleNodes.length === 0 ? (
-          <div className="rounded-lg px-2 py-2 text-label leading-4 text-faint">
+          <div className="rounded-lg p-2 text-label leading-4 text-faint">
             {t("No projects or chats match.")}
           </div>
         ) : (
@@ -410,7 +410,7 @@ export function Sidebar({
                         <Tooltip>
                           <TooltipTrigger
                             onClick={() => onNewChat(project)}
-                            className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg sm:opacity-0 sm:group-hover:opacity-100"
+                            className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100"
                             aria-label={t("New chat in {name}", { name: project.name })}
                           >
                             <Plus size={12} />
@@ -443,7 +443,7 @@ export function Sidebar({
                         <Tooltip>
                           <TooltipTrigger
                             onClick={() => onRemoveProject(project)}
-                            className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger sm:opacity-0 sm:group-hover:opacity-100"
+                            className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100"
                             aria-label={t("Remove project")}
                           >
                             <Trash2 size={11} />
@@ -512,11 +512,11 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="no-drag border-t border-border/70 px-2 py-2">
+      <div className="no-drag border-t border-border/70 p-2">
         <button
           type="button"
           onClick={onSettings}
-          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-label text-subtle transition-colors hover:bg-surface-2 hover:text-fg"
+          className="flex w-full items-center gap-2 rounded-lg p-2 text-left text-label text-subtle transition-colors hover:bg-surface-2 hover:text-fg"
         >
           <Settings2 size={14} />
           {t("Settings")}
@@ -613,8 +613,8 @@ function ChatRow({
             <TooltipTrigger
               onClick={onPin}
               className={cn(
-                "flex size-6 shrink-0 items-center justify-center rounded-md text-faint transition-opacity hover:bg-surface-2 hover:text-brand-ink focus-visible:opacity-100 sm:group-hover:opacity-100",
-                pinned ? "text-brand-ink opacity-100" : "opacity-60 sm:opacity-0",
+                "flex size-6 shrink-0 items-center justify-center rounded-md text-faint transition-opacity hover:bg-surface-2 hover:text-brand-ink focus-visible:opacity-100 group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100",
+                pinned ? "text-brand-ink opacity-100" : "opacity-60 pointer-fine:sm:opacity-0",
               )}
               aria-label={pinned ? t("Unpin chat") : t("Pin chat")}
             >
@@ -627,7 +627,7 @@ function ChatRow({
           <Tooltip>
             <TooltipTrigger
               onClick={onDelete}
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-faint opacity-60 transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+              className="flex size-6 shrink-0 items-center justify-center rounded-md text-faint opacity-60 transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100"
               aria-label={t("Delete {name}", { name: title })}
             >
               <Trash2 size={11} />

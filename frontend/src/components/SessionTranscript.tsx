@@ -277,7 +277,9 @@ function UserMessage({
                     key={i}
                     src={`data:${img.mimeType};base64,${img.data}`}
                     alt={t("Attached")}
-                    className="max-h-[280px] rounded-md border border-border object-contain"
+                    width={320}
+                    height={240}
+                    className="h-auto max-h-[280px] w-auto max-w-full rounded-md border border-border object-contain"
                   />
                 ))}
               </span>
@@ -285,7 +287,7 @@ function UserMessage({
           </BubbleContent>
         </Bubble>
         <MessageFooter className="gap-1">
-          <span className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100">
+          <span className="flex items-center gap-0.5 opacity-0 transition-opacity focus-visible:opacity-100 group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100">
             <Button
               variant="ghost"
               size="xs"

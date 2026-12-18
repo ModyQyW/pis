@@ -142,7 +142,7 @@ export function ScheduleDialog({
                   {list.map((item) => (
                     <li
                       key={item.id}
-                      className="flex items-start gap-2 rounded-md border border-border px-2.5 py-1.5"
+                      className="flex items-start gap-2 rounded-md border border-border px-2.5 py-2"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-label text-fg">{item.message}</p>

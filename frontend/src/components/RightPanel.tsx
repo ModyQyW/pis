@@ -296,6 +296,7 @@ export function RightPanel({
           onOpenChange={(open) => !open && setDiffPath(null)}
           workspace={status?.root || workspace.path}
           path={diffPath}
+          sessionKey={session?.key}
           onChanged={() => setRefresh((value) => value + 1)}
         />
       ) : null}
@@ -436,7 +437,7 @@ function tabChanges(
           <Tooltip>
             <TooltipTrigger
               onClick={() => void (file.staged ? onUnstage([file.path]) : onStage([file.path]))}
-              className="flex size-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-surface-2 hover:text-fg group-hover:opacity-100"
+              className="flex size-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-surface-2 hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
               aria-label={
                 file.staged
                   ? t("Unstage {path}", { path: file.path })
@@ -451,7 +452,7 @@ function tabChanges(
             <Tooltip>
               <TooltipTrigger
                 onClick={() => onRevert(file.path)}
-                className="flex size-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger group-hover:opacity-100"
+                className="flex size-6 shrink-0 items-center justify-center rounded text-faint opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
                 aria-label={`Revert ${file.path}`}
               >
                 <Undo2 size={11} />
@@ -617,7 +618,7 @@ function TabButton({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-label font-medium transition-colors",
+        "flex h-7 items-center gap-1.5 rounded-md px-2 text-label font-medium transition-colors",
         active ? "bg-surface-3 text-fg" : "text-subtle hover:bg-surface-2 hover:text-fg",
       )}
     >

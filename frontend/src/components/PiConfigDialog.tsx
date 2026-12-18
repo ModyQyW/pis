@@ -1227,7 +1227,7 @@ function ProviderForm({
           {input.models.map((model, index) => (
             <div
               key={index}
-              className="space-y-1.5 rounded-md border border-border bg-surface px-2 py-1.5"
+              className="space-y-1.5 border-b border-border/50 pb-2 last:border-0 last:pb-0"
             >
               <div className="flex gap-1.5">
                 <input

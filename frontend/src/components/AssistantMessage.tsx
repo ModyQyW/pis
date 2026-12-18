@@ -78,7 +78,9 @@ export function AssistantMessage({ item }: { item: AssistantItem }) {
                 key={i}
                 src={`data:${block.image.mimeType};base64,${block.image.data}`}
                 alt={t("Assistant image")}
-                className="my-2 max-h-[360px] rounded-lg border border-border object-contain"
+                width={480}
+                height={320}
+                className="my-2 h-auto max-h-[360px] w-auto max-w-full rounded-lg border border-border object-contain"
               />
             );
           }
@@ -99,7 +101,7 @@ export function AssistantMessage({ item }: { item: AssistantItem }) {
           <MessageFooter className="mt-1 gap-2 text-micro tabular-nums text-faint">
             {time ? <time dateTime={item.timestamp}>{time}</time> : null}
             {item.usage ? (
-              <span className="flex items-center gap-2 opacity-0 transition-opacity group-hover/message:opacity-100">
+              <span className="flex items-center gap-2 opacity-0 transition-opacity focus-visible:opacity-100 group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100">
                 {item.model ? (
                   <span className="flex items-center gap-1">
                     <Cpu size={10} />

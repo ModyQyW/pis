@@ -2,13 +2,23 @@ import * as Dialog from "@/components/ui/dialog-compat";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
-import { Clipboard, FolderOpen, Loader2, Minus, Plus, Undo2 } from "lucide-react";
+import {
+  Clipboard,
+  FolderOpen,
+  Loader2,
+  MessageSquarePlus,
+  Minus,
+  Plus,
+  Undo2,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
 
 import { api } from "../lib/api";
-import { hunkLabel, hunkStats, selectHunks, splitDiff } from "../lib/diff";
+import { formatDiffComments, hunkLabel, hunkStats, selectHunks, splitDiff } from "../lib/diff";
+import { useChat } from "../store/chat";
+import { commentsNotInDraft, sessionComments, useDiffComments } from "../store/diff-comments";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DiffView } from "./DiffView";
 
@@ -17,12 +27,14 @@ export function DiffDialog({
   onOpenChange,
   workspace,
   path,
+  sessionKey,
   onChanged,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspace: string;
   path: string;
+  sessionKey?: string;
   onChanged?: () => void;
 }) {
   const [diff, setDiff] = useState("");
@@ -67,6 +79,34 @@ export function DiffDialog({
   const stats = useMemo(() => hunkStats(parts.hunks), [parts.hunks]);
   const patch = useMemo(() => selectHunks(unstaged, selected), [unstaged, selected]);
   const fullPath = `${workspace.replace(/\/$/, "")}/${path}`;
+  const comments = useDiffComments((state) => state.comments);
+  const pendingComments = useMemo(
+    () => sessionComments(comments, sessionKey),
+    [comments, sessionKey],
+  );
+  const draft = useChat((state) => (sessionKey ? (state.sessions[sessionKey]?.draft ?? "") : ""));
+  const commentsToSend = useMemo(
+    () => commentsNotInDraft(pendingComments, draft),
+    [pendingComments, draft],
+  );
+
+  const sendComments = () => {
+    if (!sessionKey || commentsToSend.length === 0) return;
+    const session = useChat.getState().sessions[sessionKey];
+    if (!session) {
+      toast.error(t("Could not add comments to the prompt"));
+      return;
+    }
+    const block = formatDiffComments(commentsToSend);
+    const current = session.draft.replace(/\s+$/, "");
+    useChat.getState().setDraft(sessionKey, current ? `${current}\n\n${block}` : block);
+    useDiffComments.getState().queueComments(
+      sessionKey,
+      commentsToSend.map((comment) => comment.id),
+    );
+    toast.success(t("Comments added to the prompt"));
+    onOpenChange(false);
+  };
 
   const toggle = (index: number) => {
     setSelected((current) => {
@@ -106,6 +146,18 @@ export function DiffDialog({
               closeLabel={t("Close diff")}
               actions={
                 <>
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    disabled={!sessionKey || commentsToSend.length === 0}
+                    onClick={sendComments}
+                  >
+                    <MessageSquarePlus size={11} />
+                    {t("Send comments to prompt")}
+                    {commentsToSend.length > 0 ? (
+                      <span className="text-faint">· {commentsToSend.length}</span>
+                    ) : null}
+                  </Button>
                   <Button
                     variant="outline"
                     size="xs"
@@ -174,7 +226,7 @@ export function DiffDialog({
                         key={`${hunkLabel(hunk)}-${index}`}
                         className="overflow-hidden rounded-md border border-border"
                       >
-                        <div className="flex items-center gap-2 border-b border-border/70 bg-surface-2/50 px-2 py-1.5">
+                        <div className="flex items-center gap-2 border-b border-border/70 bg-surface-2/50 p-2">
                           <CheckboxField
                             checked={selected.has(index)}
                             onCheckedChange={() => toggle(index)}
@@ -189,7 +241,13 @@ export function DiffDialog({
                             <span className="text-danger">−{summary.deletions}</span>
                           </span>
                         </div>
-                        <DiffView diff={hunk} className="rounded-none border-0" />
+                        <DiffView
+                          diff={hunk}
+                          className="rounded-none border-0"
+                          showHunkHeader={false}
+                          sessionKey={sessionKey}
+                          filePath={path}
+                        />
                       </div>
                     );
                   })}
@@ -200,7 +258,7 @@ export function DiffDialog({
                     <Undo2 size={11} />
                     {t("These changes are already staged. Unstage the file to edit its hunks.")}
                   </div>
-                  <DiffView diff={diff} />
+                  <DiffView diff={diff} sessionKey={sessionKey} filePath={path} />
                 </div>
               ) : (
                 <div className="px-3 py-12 text-center text-label text-faint">

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../mygo";
 import { buildTranscript } from "../lib/transcript";
 import { useChat } from "./chat";
+import { diffCommentKey, useDiffComments } from "./diff-comments";
 
 /** The transcript the page builds from one session's state. */
 function transcriptOf(key: string) {
@@ -57,6 +58,7 @@ function info(id: string): SessionInfo {
 
 beforeEach(() => {
   useChat.setState({ sessions: {}, activeKey: null, orphan: {} });
+  useDiffComments.setState({ comments: {}, queued: {} });
   localStorage.clear();
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.closeSession.mockResolvedValue(undefined);
@@ -126,6 +128,39 @@ describe("chat store", () => {
     const session = useChat.getState().sessions[key];
     expect(session?.draft).toBe("first prompt\n\nsecond prompt");
     expect(session?.attachments.map((item) => item.id)).toEqual(["a1", "a2"]);
+  });
+
+  it("keeps diff comments after a failed send and clears them after a successful send", async () => {
+    mocks.startSession.mockResolvedValue(info("diff-1"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    const key = "diff-1";
+    const id = diffCommentKey(key, "src/cache.ts", "new", 12);
+    useDiffComments.getState().setComment({
+      sessionKey: key,
+      filePath: "src/cache.ts",
+      side: "new",
+      lineNumber: 12,
+      snippet: "const seen = new Set()",
+      text: "Reuse the existing set.",
+    });
+    useDiffComments.getState().queueComments(key, [id]);
+    const block =
+      "- `src/cache.ts:12` (new)\n  > const seen = new Set()\n  Reuse the existing set.";
+    useChat.getState().setDraft(key, block);
+    mocks.prompt.mockRejectedValueOnce(new Error("pi exited"));
+
+    const failed = await useChat.getState().send(key, block);
+
+    expect(failed).toBe(false);
+    expect(useDiffComments.getState().comments[id]).toBeDefined();
+    expect(useDiffComments.getState().queued[key]).toEqual([id]);
+
+    mocks.prompt.mockResolvedValueOnce(undefined);
+    const sent = await useChat.getState().send(key, block);
+
+    expect(sent).toBe(true);
+    expect(useDiffComments.getState().comments[id]).toBeUndefined();
+    expect(useDiffComments.getState().queued[key]).toBeUndefined();
   });
 
   it("sends a programmatic prompt without using the composer draft or attachments", async () => {

@@ -377,7 +377,12 @@ export function Composer({
                 <AttachmentChip key={a.id} size="xs">
                   <AttachmentMedia variant={a.kind === "image" && a.data ? "image" : "icon"}>
                     {a.kind === "image" && a.data ? (
-                      <img src={`data:${a.mimeType};base64,${a.data}`} alt={a.name} />
+                      <img
+                        src={`data:${a.mimeType};base64,${a.data}`}
+                        alt={a.name}
+                        width={28}
+                        height={28}
+                      />
                     ) : (
                       <FileText />
                     )}

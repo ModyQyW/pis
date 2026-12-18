@@ -21,7 +21,7 @@
 :root {
   color-scheme: light dark;
   --sidebar-width: 280px;
-  --right-width: 360px;
+  --right-width: 420px;
   /* Terminal stays dark in every mode so ANSI colors keep their intended contrast. */
   --term-bg: #141413;
   --term-fg: #edeae3;
@@ -357,7 +357,7 @@
       inset: 0 0 0 auto;
       z-index: 30;
       display: block;
-      width: min(380px, calc(100vw - 64px));
+      width: min(var(--right-width), calc(100vw - 64px));
       background: var(--surface);
       box-shadow: var(--shadow-dialog);
     }

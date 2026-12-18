@@ -517,6 +517,9 @@ const zh: Record<string, string> = {
   custom: "自定义",
   label: "标记",
   General: "通用",
+  "Agents & tools": "代理与工具",
+  "Safety & sandbox": "安全与沙箱",
+  Advanced: "高级",
   "These controls read and write pi's own settings. The file paths are shown below.":
     "这些控件读取并写入 pi 自己的设置。文件路径显示在下方。",
   "Pi configuration": "pi 配置",
@@ -676,7 +679,8 @@ const zh: Record<string, string> = {
   "Continue the chat after a restart": "重启后继续对话",
   "PiS reopens the chat that was active before the restart.": "PiS 重新打开重启前的对话。",
   "Do not update while a chat is running": "对话进行时不允许更新",
-  "PiS refuses to download or restart until the run stops.": "运行结束前，PiS 不会下载或重启。",
+  "PiS refuses to check, download, or restart until the run stops.":
+    "运行结束前，PiS 不会检查、下载或重启。",
   "Restart to update": "重启并更新",
   "Restart and apply the downloaded update": "重启并应用已下载的更新",
   "Reload pi configuration": "重新加载 pi 配置",
@@ -1302,6 +1306,12 @@ const zh: Record<string, string> = {
   "Assistant image": "助手图片",
   "Tool result": "工具结果",
   "{count}k tokens": "{count}k token",
+  "Comment on line {line}": "评论第 {line} 行",
+  "Edit comment on line {line}": "编辑第 {line} 行的评论",
+  "Write a comment…": "写评论…",
+  "Send comments to prompt": "将评论加入提示词",
+  "Comments added to the prompt": "评论已加入提示词",
+  "Could not add comments to the prompt": "无法将评论加入提示词",
 };
 
 /** The Chinese translation map; the coverage check imports it. */

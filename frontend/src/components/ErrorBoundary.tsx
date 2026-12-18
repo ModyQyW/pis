@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     return (
       <div
         role="alert"
-        className="flex h-screen flex-col items-center justify-center gap-3 bg-canvas px-6 text-center"
+        className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-canvas px-6 text-center"
       >
         <h1 className="text-title font-semibold">{t("PiS hit an error")}</h1>
         <p className="max-w-[520px] text-label leading-5 text-subtle">

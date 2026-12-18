@@ -99,7 +99,7 @@ export function ToolCard({ tool }: { tool: ToolBlock }) {
                   {output}
                 </pre>
                 {longOutput && !expanded ? (
-                  <div className="pointer-events-none absolute inset-x-px bottom-px h-10 rounded-b-md bg-gradient-to-t from-canvas to-transparent" />
+                  <div className="pointer-events-none absolute inset-x-px bottom-px h-10 rounded-b-md bg-linear-to-t from-canvas to-transparent" />
                 ) : null}
               </div>
               {longOutput ? (
@@ -120,7 +120,9 @@ export function ToolCard({ tool }: { tool: ToolBlock }) {
                   key={i}
                   src={`data:${img.mimeType};base64,${img.data}`}
                   alt={t("Tool result")}
-                  className="max-h-[260px] w-full rounded-md border border-border object-contain"
+                  width={400}
+                  height={300}
+                  className="h-auto max-h-[260px] w-full rounded-md border border-border object-contain"
                 />
               ))}
             </div>
@@ -221,7 +223,7 @@ function FindingRow({ finding }: { finding: ReviewFinding }) {
         ? "text-warning"
         : "text-subtle";
   return (
-    <li className="rounded-md border border-border/70 bg-surface/60 px-2 py-1.5">
+    <li className="rounded-md border border-border/70 bg-surface/60 p-2">
       <div className="flex items-center gap-2 text-micro">
         <CircleAlert size={11} className={tone} />
         <span className="truncate font-mono text-faint">

@@ -137,7 +137,9 @@ export function FilePreviewDialog({
               <img
                 src={view.dataUrl}
                 alt={path}
-                className="mx-auto max-h-[65vh] max-w-full rounded-md object-contain"
+                width={960}
+                height={720}
+                className="mx-auto h-auto max-h-[65vh] w-auto max-w-full rounded-md object-contain"
               />
             ) : kind === "video" && view.dataUrl ? (
               <video
