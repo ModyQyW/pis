@@ -70,6 +70,40 @@ func TestScanFindsAndMasksSecretsAndTracksDismissal(t *testing.T) {
 	}
 }
 
+func TestScanMasksSecretsOnShellFindingLine(t *testing.T) {
+	workspace := t.TempDir()
+	line := `child_process.exec("curl -H 'Authorization: Bearer sk-abcdefghijklmnopqrstu'");` + "\n"
+	if err := os.WriteFile(filepath.Join(workspace, "run.js"), []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := New(t.TempDir()).Scan(workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shell bool
+	for _, finding := range result.Findings {
+		if strings.Contains(finding.Excerpt, "abcdefghijklmnopqrstu") {
+			t.Fatalf("secret leaked in %q excerpt: %q", finding.Rule, finding.Excerpt)
+		}
+		if finding.Rule == "shell-true" {
+			shell = true
+			if !strings.Contains(finding.Excerpt, "[REDACTED]") {
+				t.Fatalf("non-secret rule excerpt is unmasked: %q", finding.Excerpt)
+			}
+		}
+	}
+	if !shell {
+		t.Fatalf("shell finding missing: %+v", result.Findings)
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "abcdefghijklmnopqrstu") {
+		t.Fatal("secret leaked in result JSON")
+	}
+}
+
 func TestIngestModelFindingsKeepsDismissedFindings(t *testing.T) {
 	svc := New(t.TempDir())
 	workspace := t.TempDir()

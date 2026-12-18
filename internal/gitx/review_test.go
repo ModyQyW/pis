@@ -57,6 +57,24 @@ func TestReviewWorkingIncludesUntracked(t *testing.T) {
 	}
 }
 
+func TestReviewIgnoresExternalDiff(t *testing.T) {
+	dir := reviewRepo(t)
+	cmd := exec.Command("git", "-C", dir, "config", "diff.external", "false")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("configure external diff: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := New().ReviewDiff(context.Background(), dir, "working", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.Diff, "+new") {
+		t.Fatalf("external diff changed the review patch:\n%s", got.Diff)
+	}
+}
+
 func TestReviewCommitAndRange(t *testing.T) {
 	dir := reviewRepo(t)
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("two\n"), 0o600); err != nil {

@@ -62,6 +62,36 @@ func TestUpdateRoundTripAndValidation(t *testing.T) {
 	}
 }
 
+func TestUpdateFailureDoesNotMutateStoredSettings(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := &Store{path: filepath.Join(blocker, "settings.json"), cfg: Defaults()}
+	store.cfg.Recents = []Recent{
+		{Path: "/a", Name: "A"},
+		{Path: "/b", Name: "B"},
+		{Path: "/c", Name: "C"},
+	}
+	err := store.Update(func(c *Settings) error {
+		next := c.Recents[:0]
+		for _, r := range c.Recents {
+			if r.Path != "/b" {
+				next = append(next, r)
+			}
+		}
+		c.Recents = next
+		return nil
+	})
+	if err == nil {
+		t.Fatal("write to an invalid path succeeded")
+	}
+	got := store.Snapshot().Recents
+	if len(got) != 3 || got[0].Name != "A" || got[1].Name != "B" || got[2].Name != "C" {
+		t.Fatalf("failed update changed stored recents: %+v", got)
+	}
+}
+
 func TestUpdateBacksUpCorruptFile(t *testing.T) {
 	dir := t.TempDir()
 	original := []byte("{")

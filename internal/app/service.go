@@ -169,8 +169,7 @@ func (s *Service) Bootstrap() Bootstrap {
 	cfg.LastWorkspace = canonicalPath(cfg.LastWorkspace)
 	s.startPiDiscovery()
 	trusted := workspaceTrusted(cfg, cfg.LastWorkspace)
-	computer, browser := guard.Surfaces(sessions.AgentDir(), cfg.LastWorkspace, trusted)
-	conflicts := guard.Conflicts(sessions.AgentDir(), cfg.LastWorkspace, trusted)
+	report := guard.Inspect(sessions.AgentDir(), cfg.LastWorkspace, trusted)
 	return Bootstrap{
 		AppName:    mygo.App.Name(),
 		AppVersion: mygo.App.Version(),
@@ -180,20 +179,23 @@ func (s *Service) Bootstrap() Bootstrap {
 		Settings:   cfg,
 		Recents:    recents(cfg),
 		Pi:         s.piStatus(),
-		Guard:      s.guardStatus(cfg),
-		Plan:       s.planStatus(cfg),
-		Goal:       s.goalStatus(cfg),
-		Computer:   computer,
-		Browser:    browser,
+		Guard:      s.guardStatusFor(cfg, report.Detected),
+		Plan:       planStatusFor(cfg, report.Plan),
+		Goal:       goalStatusFor(cfg, report.Goal),
+		Computer:   report.Computer,
+		Browser:    report.Browser,
 		Locale:     ResolveLocale(cfg.Language),
-		Conflicts:  conflicts,
+		Conflicts:  report.Conflicts,
 	}
 }
 
 // planStatus resolves the plan implementation. Pis is the default; an
 // installed package wins only after the user selects it in settings.
 func (s *Service) planStatus(cfg settings.Settings) PlanStatus {
-	installed := guard.PlanPackages(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace))
+	return planStatusFor(cfg, guard.PlanPackages(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace)))
+}
+
+func planStatusFor(cfg settings.Settings, installed []guard.PlanPackage) PlanStatus {
 	mode := cfg.PlanMode
 	if mode == "" || mode == guard.PlanModePis {
 		mode = guard.PlanModePis
@@ -218,7 +220,10 @@ func (s *Service) planStatus(cfg settings.Settings) PlanStatus {
 // hides the Goal button; an installed package wins only after the user
 // selects it, and a package that disappears falls back to Pis.
 func (s *Service) goalStatus(cfg settings.Settings) GoalStatus {
-	installed := guard.GoalPackages(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace))
+	return goalStatusFor(cfg, guard.GoalPackages(sessions.AgentDir(), cfg.LastWorkspace, workspaceTrusted(cfg, cfg.LastWorkspace)))
+}
+
+func goalStatusFor(cfg settings.Settings, installed []guard.GoalPackage) GoalStatus {
 	mode := cfg.GoalMode
 	if mode == "" {
 		mode = guard.GoalModePis
@@ -239,7 +244,10 @@ func (s *Service) goalStatus(cfg settings.Settings) GoalStatus {
 }
 
 func (s *Service) guardStatus(cfg settings.Settings) GuardStatus {
-	detected := DetectedGuards(cfg)
+	return s.guardStatusFor(cfg, DetectedGuards(cfg))
+}
+
+func (s *Service) guardStatusFor(cfg settings.Settings, detected []guard.GuardPackage) GuardStatus {
 	policy := EffectiveGuardPolicy(cfg, detected)
 	status := GuardStatus{
 		Policy:           policy,

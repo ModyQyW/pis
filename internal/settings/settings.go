@@ -404,8 +404,8 @@ type Settings struct {
 	ShowUpdateButton bool `json:"showUpdateButton"`
 	// ResumeAfterUpdate reopens the active chat after a restart for an update.
 	ResumeAfterUpdate bool `json:"resumeAfterUpdate"`
-	// BlockUpdateWhileRunning refuses to download or restart an update while a
-	// session runs.
+	// BlockUpdateWhileRunning refuses to check, download, or restart an update
+	// while a session runs.
 	BlockUpdateWhileRunning bool `json:"blockUpdateWhileRunning"`
 	// Roles assigns models to jobs. A missing role uses pi's current model.
 	Roles map[string]Role `json:"roles,omitempty"`
@@ -769,27 +769,31 @@ func validChoices(in []ModelChoice) []ModelChoice {
 func (s *Store) Snapshot() Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	cfg := s.cfg
-	cfg.Recents = append([]Recent(nil), s.cfg.Recents...)
-	cfg.Trust = make(map[string]TrustDecision, len(s.cfg.Trust))
-	for k, v := range s.cfg.Trust {
+	return cloneSettings(s.cfg)
+}
+
+func cloneSettings(src Settings) Settings {
+	cfg := src
+	cfg.Recents = append([]Recent(nil), src.Recents...)
+	cfg.Trust = make(map[string]TrustDecision, len(src.Trust))
+	for k, v := range src.Trust {
 		cfg.Trust[k] = v
 	}
-	cfg.TrustResources = make(map[string]string, len(s.cfg.TrustResources))
-	for k, v := range s.cfg.TrustResources {
+	cfg.TrustResources = make(map[string]string, len(src.TrustResources))
+	for k, v := range src.TrustResources {
 		cfg.TrustResources[k] = v
 	}
-	cfg.StreamRules = append([]StreamRule(nil), s.cfg.StreamRules...)
-	cfg.Keybindings = make(map[string]string, len(s.cfg.Keybindings))
-	for k, v := range s.cfg.Keybindings {
+	cfg.StreamRules = append([]StreamRule(nil), src.StreamRules...)
+	cfg.Keybindings = make(map[string]string, len(src.Keybindings))
+	for k, v := range src.Keybindings {
 		cfg.Keybindings[k] = v
 	}
-	cfg.Roles = make(map[string]Role, len(s.cfg.Roles))
-	for id, role := range s.cfg.Roles {
+	cfg.Roles = make(map[string]Role, len(src.Roles))
+	for id, role := range src.Roles {
 		role.Fallbacks = append([]ModelChoice(nil), role.Fallbacks...)
 		cfg.Roles[id] = role
 	}
-	cfg.Presets = append([]Preset(nil), s.cfg.Presets...)
+	cfg.Presets = append([]Preset(nil), src.Presets...)
 	return cfg
 }
 
@@ -800,12 +804,12 @@ func (s *Store) LoadError() error {
 	return s.loadErr
 }
 
-// Update applies fn and writes atomically. A write error leaves the in-memory
-// value changed but reports the failure; the next Update retries.
+// Update applies fn to a copy and writes atomically. A write error leaves the
+// stored value unchanged and reports the failure.
 func (s *Store) Update(fn func(*Settings) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cfg := s.cfg
+	cfg := cloneSettings(s.cfg)
 	if err := fn(&cfg); err != nil {
 		return err
 	}

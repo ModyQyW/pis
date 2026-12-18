@@ -40,11 +40,20 @@ func goalSlug(source string) string {
 	return ""
 }
 
+var goalPackageRels = []string{"pi-goal-x", "pi-codex-goal"}
+
 // GoalPackages returns active goal extensions. A package is classified by the
 // tools it declares when its files are available; a missing package keeps the
 // legacy source-name match. User packages come first; a project-local package
 // counts only when the project is trusted. Detection is advisory.
 func GoalPackages(agentDir, workspace string, trusted bool) []GoalPackage {
+	return goalPackagesFrom(
+		activePackageInfos(agentDir, workspace, trusted),
+		installedSources(agentDir, workspace, trusted, goalPackageRels),
+	)
+}
+
+func goalPackagesFrom(infos []packageInfo, installed []string) []GoalPackage {
 	out := []GoalPackage{}
 	seen := map[string]bool{}
 	add := func(mode, source string, tools []string) {
@@ -54,7 +63,7 @@ func GoalPackages(agentDir, workspace string, trusted bool) []GoalPackage {
 		seen[mode] = true
 		out = append(out, GoalPackage{Mode: mode, Source: source, Tools: tools})
 	}
-	for _, info := range activePackageInfos(agentDir, workspace, trusted) {
+	for _, info := range infos {
 		mode := goalSlug(info.Source)
 		if info.Dir != "" && len(info.Tools) > 0 {
 			matched := false
@@ -77,7 +86,7 @@ func GoalPackages(agentDir, workspace string, trusted bool) []GoalPackage {
 			add(mode, info.Source, info.Tools)
 		}
 	}
-	for _, source := range installedSources(agentDir, workspace, trusted, []string{"pi-goal-x", "pi-codex-goal"}) {
+	for _, source := range installed {
 		add(goalSlug(source), source, nil)
 	}
 	return out

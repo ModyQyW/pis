@@ -355,6 +355,10 @@ func (s *Service) FollowUp(ctx context.Context, runID, workerID, message string)
 		s.mu.Unlock()
 		return Run{}, errors.New("worker is stopped or failed")
 	}
+	behavior := ""
+	if worker.Status == WorkerStarting || worker.Status == WorkerRunning {
+		behavior = "steer"
+	}
 	oldReviewer := run.ReviewerSession
 	if oldReviewer != "" {
 		delete(s.sessions, oldReviewer)
@@ -372,7 +376,7 @@ func (s *Service) FollowUp(ctx context.Context, runID, workerID, message string)
 	if oldReviewer != "" {
 		s.runner.Close(oldReviewer)
 	}
-	if _, err := s.runner.Prompt(ctx, agent.PromptRequest{SessionID: sessionID, Message: message}); err != nil {
+	if _, err := s.runner.Prompt(ctx, agent.PromptRequest{SessionID: sessionID, Message: message, Behavior: behavior}); err != nil {
 		s.mu.Lock()
 		if cur := s.runs[runID]; cur != nil && idx < len(cur.Workers) {
 			cur.Workers[idx].Status = WorkerError

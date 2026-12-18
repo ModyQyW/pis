@@ -1717,18 +1717,19 @@ func fingerprint(snap Snapshot) string {
 			if resource.Project {
 				continue
 			}
-			fmt.Fprintf(&b, "resource|%s\n", resource.Path)
+			fmt.Fprintf(&b, "resource|%s|%t\n", resource.Path, resource.Active)
 		}
 	}
 	for _, pkg := range snap.Packages {
 		if !pkg.Project {
-			fmt.Fprintf(&b, "package|%s\n", pkg.Source)
+			fmt.Fprintf(&b, "package|%s|%t\n", pkg.Source, pkg.Active)
 		}
 	}
 	for _, server := range snap.MCP {
 		if server.Source == "user" {
-			fmt.Fprintf(&b, "mcp|%s|%t|%s|%s|%s|%s\n",
-				server.Name, server.Enabled, server.Kind, server.URL, server.Command, strings.Join(server.Args, "\x00"))
+			fmt.Fprintf(&b, "mcp|%s|%t|%s|%s|%s|%s|%s|%s|%s\n",
+				server.Name, server.Enabled, server.Kind, server.URL, server.Command,
+				strings.Join(server.Args, "\x00"), server.Description, server.Exposure, server.Fingerprint)
 		}
 	}
 	sum := sha256.Sum256([]byte(b.String()))

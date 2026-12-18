@@ -26,4 +26,11 @@ func TestAllowedPath(t *testing.T) {
 	if AllowedPath(filepath.Join(base, "x.txt"), nil) {
 		t.Fatal("non-jsonl should be rejected")
 	}
+	link := filepath.Join(base, "link.jsonl")
+	if err := os.Symlink(outside, link); err != nil {
+		t.Skipf("cannot create symlink: %v", err)
+	}
+	if AllowedPath(link, nil) {
+		t.Fatal("symlink escaping the session directory should be rejected")
+	}
 }

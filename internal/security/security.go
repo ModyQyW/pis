@@ -344,11 +344,7 @@ func scanFile(workspace, path string, rel string, now time.Time, out *[]Finding)
 				if r.id == "hardcoded-secret" && skipLineSecret(line) {
 					continue
 				}
-				excerpt := line
-				if r.secret {
-					excerpt = maskSecret(line)
-				}
-				excerpt = strings.TrimSpace(excerpt)
+				excerpt := strings.TrimSpace(maskSecret(line))
 				if len(excerpt) > 200 {
 					excerpt = excerpt[:200] + "…"
 				}

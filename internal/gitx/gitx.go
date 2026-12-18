@@ -249,7 +249,7 @@ func (s *Service) Diff(ctx context.Context, workspace, path string) (string, err
 		return out, nil
 	}
 	info, statErr := os.Stat(resolved)
-	if statErr != nil || info.IsDir() || info.Size() > 2<<20 {
+	if statErr != nil || !info.Mode().IsRegular() || info.Size() > 2<<20 {
 		return out, nil
 	}
 	data, readErr := os.ReadFile(resolved)

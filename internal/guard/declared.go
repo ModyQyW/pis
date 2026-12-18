@@ -218,7 +218,10 @@ func configuredPackages(agentDir, workspace string, trusted bool) []string {
 }
 
 func activePackageInfos(agentDir, workspace string, trusted bool) []packageInfo {
-	sources := configuredPackages(agentDir, workspace, trusted)
+	return configuredPackageInfos(configuredPackages(agentDir, workspace, trusted), agentDir, workspace, trusted)
+}
+
+func configuredPackageInfos(sources []string, agentDir, workspace string, trusted bool) []packageInfo {
 	seen := map[string]bool{}
 	out := []packageInfo{}
 	for _, source := range sources {
@@ -237,15 +240,15 @@ func activePackageInfos(agentDir, workspace string, trusted bool) []packageInfo 
 
 // Conflicts returns shared declared tool names between active packages.
 func Conflicts(agentDir, workspace string, trusted bool) []PackageConflict {
+	return conflictsFrom(activePackageInfos(agentDir, workspace, trusted))
+}
+
+func conflictsFrom(infos []packageInfo) []PackageConflict {
 	byTool := map[string][]string{}
-	for _, pkg := range activePackageInfos(agentDir, workspace, trusted) {
+	for _, pkg := range infos {
 		for _, tool := range pkg.Tools {
 			byTool[tool] = append(byTool[tool], pkg.Source)
 		}
-	}
-	type pair struct {
-		key   string
-		items []string
 	}
 	pairs := map[string]*PackageConflict{}
 	for tool, sources := range byTool {

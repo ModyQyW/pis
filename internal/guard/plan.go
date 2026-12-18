@@ -39,11 +39,20 @@ func planSlug(source string) string {
 	return ""
 }
 
+var planPackageRels = []string{"pi-plan-mode", "@narumitw/pi-plan-mode", "@plannotator/pi-extension"}
+
 // PlanPackages returns active planning extensions. Declared tools decide the
 // match when package files are available; a missing package keeps the legacy
 // source-name match. User packages come first; a project-local package counts
 // only when the project is trusted. Detection is advisory.
 func PlanPackages(agentDir, workspace string, trusted bool) []PlanPackage {
+	return planPackagesFrom(
+		activePackageInfos(agentDir, workspace, trusted),
+		installedSources(agentDir, workspace, trusted, planPackageRels),
+	)
+}
+
+func planPackagesFrom(infos []packageInfo, installed []string) []PlanPackage {
 	out := []PlanPackage{}
 	seen := map[string]bool{}
 	add := func(mode, source string, tools []string) {
@@ -53,7 +62,7 @@ func PlanPackages(agentDir, workspace string, trusted bool) []PlanPackage {
 		seen[mode] = true
 		out = append(out, PlanPackage{Mode: mode, Source: source, Tools: tools})
 	}
-	for _, info := range activePackageInfos(agentDir, workspace, trusted) {
+	for _, info := range infos {
 		mode := planSlug(info.Source)
 		if info.Dir != "" && len(info.Tools) > 0 {
 			matched := false
@@ -76,8 +85,7 @@ func PlanPackages(agentDir, workspace string, trusted bool) []PlanPackage {
 			add(mode, info.Source, info.Tools)
 		}
 	}
-	rels := []string{"pi-plan-mode", "@narumitw/pi-plan-mode", "@plannotator/pi-extension"}
-	for _, source := range installedSources(agentDir, workspace, trusted, rels) {
+	for _, source := range installed {
 		add(planSlug(source), source, nil)
 	}
 	return out

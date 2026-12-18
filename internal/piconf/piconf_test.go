@@ -832,6 +832,39 @@ func TestFingerprintTracksUserMCP(t *testing.T) {
 	if one.Fingerprint == two.Fingerprint {
 		t.Fatal("a user MCP change must change the fingerprint")
 	}
+	writeFile(t, path, `{"mcpServers":{"docs":{"url":"https://b.example/mcp","headers":{"Authorization":"Bearer one"}}}}`)
+	three, err := svc.Inspect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if two.Fingerprint == three.Fingerprint {
+		t.Fatal("an added MCP header must change the fingerprint")
+	}
+	writeFile(t, path, `{"mcpServers":{"docs":{"url":"https://b.example/mcp","headers":{"Authorization":"Bearer two"}}}}`)
+	four, err := svc.Inspect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if three.Fingerprint == four.Fingerprint {
+		t.Fatal("a changed MCP header must change the fingerprint")
+	}
+}
+
+func TestFingerprintTracksActiveResourcesAndPackages(t *testing.T) {
+	base := Snapshot{
+		Skills:   []Resource{{Path: "/skills/a", Active: true}},
+		Packages: []Package{{Source: "npm:a", Active: true}},
+	}
+	changed := base
+	changed.Skills = []Resource{{Path: "/skills/a", Active: false}}
+	if fingerprint(base) == fingerprint(changed) {
+		t.Fatal("a disabled skill must change the fingerprint")
+	}
+	changed = base
+	changed.Packages = []Package{{Source: "npm:a", Active: false}}
+	if fingerprint(base) == fingerprint(changed) {
+		t.Fatal("a disabled package must change the fingerprint")
+	}
 }
 
 func TestAddPathCreatesMissingAgentDir(t *testing.T) {

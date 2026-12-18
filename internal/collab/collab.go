@@ -251,10 +251,10 @@ func (s *Service) StopRecording(sessionID string) (Recording, error) {
 		_ = active.file.Close()
 		active.file = nil
 	}
-	active.mu.Unlock()
 	s.mu.Lock()
 	s.meta[rec.ID] = rec
 	s.mu.Unlock()
+	active.mu.Unlock()
 	if err := s.writeMeta(rec); err != nil {
 		return rec, err
 	}
@@ -299,12 +299,12 @@ func (s *Service) Observe(ev agent.Event) {
 			if active.file != nil {
 				_, _ = active.file.Write(append(line, '\n'))
 				active.meta.Events++
+				rec := active.meta
+				s.mu.Lock()
+				s.meta[rec.ID] = rec
+				s.mu.Unlock()
 			}
-			rec := active.meta
 			active.mu.Unlock()
-			s.mu.Lock()
-			s.meta[rec.ID] = rec
-			s.mu.Unlock()
 		}
 	}
 	if share != nil {

@@ -22,10 +22,11 @@ type UpdateStatus struct {
 	Blocked bool `json:"blocked"`
 }
 
+var errUpdateRunning = errors.New("a session is running; stop it before updating")
+
 // UpdateStatus reads the updater state and the app settings. It is safe to
 // call repeatedly; the page calls it when Settings opens and after a change.
 func (s *Service) UpdateStatus() UpdateStatus {
-	cfg := s.store.Snapshot()
 	s.updateMu.Lock()
 	ready, version := s.updateReady, s.updateVersion
 	s.updateMu.Unlock()
@@ -39,7 +40,7 @@ func (s *Service) UpdateStatus() UpdateStatus {
 		Ready:              ready,
 		AutomaticChecks:    updater.AutomaticChecks(),
 		AutomaticDownloads: updater.AutomaticDownloads(),
-		Blocked:            cfg.BlockUpdateWhileRunning && s.running(),
+		Blocked:            s.updateBlocked(),
 	}
 	if last := updater.LastCheck(); !last.IsZero() {
 		st.LastCheck = last.Format(time.RFC3339)
@@ -48,17 +49,21 @@ func (s *Service) UpdateStatus() UpdateStatus {
 }
 
 // CheckUpdates opens the update window and checks for a new release, as the
-// menu item and the Settings button do.
-func (s *Service) CheckUpdates() {
+// menu item and the Settings button do. It returns an error while a chat runs
+// if the setting blocks updates during a run.
+func (s *Service) CheckUpdates() error {
+	if s.updateBlocked() {
+		return errUpdateRunning
+	}
 	updater.CheckForUpdates()
+	return nil
 }
 
 // DownloadUpdate checks for a release and stages it, without restarting. The
 // top-bar button applies it after a restart.
 func (s *Service) DownloadUpdate() (UpdateStatus, error) {
-	cfg := s.store.Snapshot()
-	if cfg.BlockUpdateWhileRunning && s.running() {
-		return s.UpdateStatus(), errors.New("a session is running; stop it before updating")
+	if s.updateBlocked() {
+		return s.UpdateStatus(), errUpdateRunning
 	}
 	s.updateMu.Lock()
 	if s.updateBusy {
@@ -105,9 +110,8 @@ func (s *Service) MarkUpdateInstalled() {
 // RestartToUpdate quits and starts the app again into the staged update. The
 // page forgets the last chat first when the user turned off resume.
 func (s *Service) RestartToUpdate() error {
-	cfg := s.store.Snapshot()
-	if cfg.BlockUpdateWhileRunning && s.running() {
-		return errors.New("a session is running; stop it before updating")
+	if s.updateBlocked() {
+		return errUpdateRunning
 	}
 	mygo.App.Relaunch()
 	return nil
@@ -147,4 +151,9 @@ func (s *Service) broadcastUpdate() {
 // running reports whether any session is working.
 func (s *Service) running() bool {
 	return s.agent != nil && s.agent.RunningCount() > 0
+}
+
+// updateBlocked reports whether the setting forbids updates during a run.
+func (s *Service) updateBlocked() bool {
+	return s.store.Snapshot().BlockUpdateWhileRunning && s.running()
 }

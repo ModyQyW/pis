@@ -39,7 +39,7 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 	case "working":
 		var out string
 		if hasHead(ctx, dir) {
-			diff, err := run(ctx, dir, "diff", "HEAD", "--no-ext-diff", "--no-color")
+			diff, err := run(ctx, dir, "diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color")
 			if err != nil {
 				return ReviewDiff{}, err
 			}
@@ -47,11 +47,11 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 		} else {
 			// An unborn branch has no HEAD. Show staged and unstaged changes
 			// separately so staged files are not dropped.
-			staged, err := run(ctx, dir, "diff", "--cached", "--no-ext-diff", "--no-color")
+			staged, err := run(ctx, dir, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--no-color")
 			if err != nil {
 				return ReviewDiff{}, err
 			}
-			unstaged, err := run(ctx, dir, "diff", "--no-ext-diff", "--no-color")
+			unstaged, err := run(ctx, dir, "diff", "--no-ext-diff", "--no-textconv", "--no-color")
 			if err != nil {
 				return ReviewDiff{}, err
 			}
@@ -64,7 +64,7 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 		if !reviewRef.MatchString(value) {
 			return ReviewDiff{}, errors.New("invalid commit")
 		}
-		out, err := run(ctx, dir, "show", "--format=", "--no-ext-diff", "--no-color", value)
+		out, err := run(ctx, dir, "show", "--format=", "--no-ext-diff", "--no-textconv", "--no-color", value)
 		if err != nil {
 			return ReviewDiff{}, err
 		}
@@ -84,7 +84,7 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 		if !reviewRef.MatchString(head) {
 			return ReviewDiff{}, errors.New("invalid head revision")
 		}
-		out, err := run(ctx, dir, "diff", base+"..."+head, "--no-ext-diff", "--no-color")
+		out, err := run(ctx, dir, "diff", base+"..."+head, "--no-ext-diff", "--no-textconv", "--no-color")
 		if err != nil {
 			return ReviewDiff{}, err
 		}
@@ -111,7 +111,7 @@ func untrackedPatches(ctx context.Context, dir string) string {
 			break
 		}
 		cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		cmd := exec.CommandContext(cctx, "git", "-C", dir, "diff", "--no-index", "--no-color", "--", "/dev/null", path)
+		cmd := exec.CommandContext(cctx, "git", "-C", dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path)
 		stdout := &capbuf.Buffer{Limit: maxReviewBytes - buf.Len()}
 		cmd.Stdout = stdout
 		cmd.Stderr = nil

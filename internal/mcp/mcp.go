@@ -5,6 +5,8 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -265,6 +267,9 @@ type Server struct {
 	Description string   `json:"description,omitempty"`
 	Exposure    string   `json:"exposure,omitempty"`
 	Enabled     bool     `json:"enabled"`
+	// Fingerprint hashes the raw entry, including env and headers that are
+	// not shown in this view. It is never sent to the UI.
+	Fingerprint string `json:"-"`
 }
 
 // AddRequest creates a simple server entry. Environment, headers, OAuth, and
@@ -578,10 +583,19 @@ func writeConfig(path string, cfg configFile) error {
 
 func serverFrom(name, source string, raw json.RawMessage, base *Server) Server {
 	out := Server{Name: name, Source: source, Enabled: true}
+	baseFingerprint := ""
 	if base != nil {
 		out = *base
 		out.Source = source
+		baseFingerprint = base.Fingerprint
 	}
+	digest := sha256.New()
+	if baseFingerprint != "" {
+		digest.Write([]byte(baseFingerprint))
+		digest.Write([]byte{0})
+	}
+	digest.Write(raw)
+	out.Fingerprint = hex.EncodeToString(digest.Sum(nil))
 	var e entry
 	if err := json.Unmarshal(raw, &e); err != nil {
 		out.Description = "invalid entry"

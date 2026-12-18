@@ -100,14 +100,29 @@ func writeSessionFile(path string, data []byte) error {
 	return nil
 }
 
+const maxSessionBytes = 128 << 20
+
 // Pack writes one session file into a tar.gz archive at dest.
 func Pack(path, dest string) error {
+	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
+		return errors.New("not a session file")
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return errors.New("not a regular session file")
+	}
+	if info.Size() > maxSessionBytes {
+		return errors.New("session file is too large (limit 128 MB)")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
-		return errors.New("not a session file")
+	if len(data) > maxSessionBytes {
+		return errors.New("session file is too large (limit 128 MB)")
 	}
 	if strings.TrimSpace(dest) == "" {
 		return errors.New("empty destination")
@@ -195,7 +210,6 @@ func Unpack(archive, cwd string, allowProject bool) (string, error) {
 			return "", err
 		}
 		if header.Name == "session.jsonl" {
-			const maxSessionBytes = 128 << 20
 			if header.Size > maxSessionBytes {
 				return "", errors.New("session file is too large (limit 128 MB)")
 			}
@@ -233,7 +247,7 @@ func CloneToWorkspace(path, workspace string, allowProject bool) (string, error)
 	if err != nil {
 		return "", err
 	}
-	if len(data) > 128<<20 {
+	if len(data) > maxSessionBytes {
 		return "", errors.New("session file is too large")
 	}
 	return installSession(data, workspace, allowProject)

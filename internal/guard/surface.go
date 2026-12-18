@@ -75,6 +75,21 @@ func surfaceSlug(source string) string {
 // PiS never disables or edits a user package. The result is never nil, so the
 // UI can read its length.
 func Surfaces(agentDir, workspace string, trusted bool) (computer, browser []SurfacePackage) {
+	return surfacesFrom(
+		activePackageInfos(agentDir, workspace, trusted),
+		installedSources(agentDir, workspace, trusted, surfacePackageRels()),
+	)
+}
+
+func surfacePackageRels() []string {
+	rels := make([]string, 0, len(surfaceSpecs))
+	for _, spec := range surfaceSpecs {
+		rels = append(rels, spec.dir)
+	}
+	return rels
+}
+
+func surfacesFrom(infos []packageInfo, installed []string) (computer, browser []SurfacePackage) {
 	computer, browser = []SurfacePackage{}, []SurfacePackage{}
 	found := map[string]string{}
 	declared := map[string]SurfacePackage{}
@@ -104,14 +119,10 @@ func Surfaces(agentDir, workspace string, trusted bool) (computer, browser []Sur
 		}
 		found[mode] = source
 	}
-	for _, info := range activePackageInfos(agentDir, workspace, trusted) {
+	for _, info := range infos {
 		add(info.Source, info.Tools)
 	}
-	rels := make([]string, 0, len(surfaceSpecs))
-	for _, spec := range surfaceSpecs {
-		rels = append(rels, spec.dir)
-	}
-	for _, source := range installedSources(agentDir, workspace, trusted, rels) {
+	for _, source := range installed {
 		add(source, nil)
 	}
 	for _, spec := range surfaceSpecs {

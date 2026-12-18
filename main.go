@@ -203,10 +203,10 @@ func main() {
 	mygo.App.WhenReady(func() {
 		app.SetMenuRefresh(func() {
 			snap := store.Snapshot()
-			mygo.App.SetMenu(buildMenu(snap.Keybindings, app.ActiveLocale()))
+			mygo.App.SetMenu(buildMenu(snap.Keybindings, app.ActiveLocale(), svc.CheckUpdates))
 		})
 		snap := store.Snapshot()
-		mygo.App.SetMenu(buildMenu(snap.Keybindings, app.ActiveLocale()))
+		mygo.App.SetMenu(buildMenu(snap.Keybindings, app.ActiveLocale(), svc.CheckUpdates))
 		openWindow()
 	})
 	mygo.App.OnWindowAllClosed(func() {
@@ -340,7 +340,7 @@ func menuAccel(bindings map[string]string, action, fallback string) string {
 	return strings.Join(out, "+")
 }
 
-func buildMenu(bindings map[string]string, locale string) *mygo.Menu {
+func buildMenu(bindings map[string]string, locale string, checkUpdates func() error) *mygo.Menu {
 	emit := func(command string) func(*mygo.MenuItem, *mygo.Window) {
 		return func(_ *mygo.MenuItem, win *mygo.Window) {
 			msg := app.MenuCommand{Command: command}
@@ -397,7 +397,15 @@ func buildMenu(bindings map[string]string, locale string) *mygo.Menu {
 		}},
 		{Role: mygo.RoleWindowMenu},
 		{Label: l("Help", "帮助"), Submenu: []*mygo.MenuItem{
-			updater.MenuItem(),
+			{Label: l("Check for Updates…", "检查更新…"), Click: func(*mygo.MenuItem, *mygo.Window) {
+				if err := checkUpdates(); err != nil {
+					_, _ = mygo.Dialog.Message(mygo.MessageOptions{
+						Type:    mygo.MessageWarning,
+						Title:   l("Updates", "更新"),
+						Message: l("A chat is running. Stop it before you update.", "对话正在运行，请先停止再更新。"),
+					})
+				}
+			}},
 			mygo.Separator(),
 			{Label: l("Pi Documentation", "pi 文档"), Click: func(*mygo.MenuItem, *mygo.Window) {
 				_ = mygo.Shell.OpenExternal("https://pi.dev/docs/latest")

@@ -990,8 +990,12 @@ func AllowedPathWithAgentDirs(path string, allowProject func(cwd string) bool, a
 	if err != nil {
 		return false
 	}
-	info, err := os.Stat(abs)
-	if err != nil || info.IsDir() {
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
 	roots := []string{}
@@ -1006,7 +1010,7 @@ func AllowedPathWithAgentDirs(path string, allowProject func(cwd string) bool, a
 			roots = append(roots, filepath.Join(agent, "sessions"))
 		}
 	}
-	if cwd := readCwd(abs); cwd != "" {
+	if cwd := readCwd(resolved); cwd != "" {
 		roots = append(roots, SessionDirs(cwd, allowProject != nil && allowProject(cwd))...)
 	}
 	for _, root := range roots {
@@ -1014,7 +1018,10 @@ func AllowedPathWithAgentDirs(path string, allowProject func(cwd string) bool, a
 		if err != nil {
 			continue
 		}
-		rel, err := filepath.Rel(rootAbs, abs)
+		if resolvedRoot, err := filepath.EvalSymlinks(rootAbs); err == nil {
+			rootAbs = resolvedRoot
+		}
+		rel, err := filepath.Rel(rootAbs, resolved)
 		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return true
 		}

@@ -165,7 +165,7 @@ func TestStartDispatchesParallelWorkersAndReviews(t *testing.T) {
 	if followed.Status != StatusRunning || followed.Review != "" || followed.Workers[1].Output != "" {
 		t.Fatalf("follow-up run = %+v", followed)
 	}
-	if last := runner.prompts[len(runner.prompts)-1]; last.SessionID != "s-2" || last.Message != "check edge cases" {
+	if last := runner.prompts[len(runner.prompts)-1]; last.SessionID != "s-2" || last.Message != "check edge cases" || last.Behavior != "" {
 		t.Fatalf("follow-up prompt = %+v", last)
 	}
 	if err := svc.Stop(context.Background(), run.ID); err != nil {
@@ -177,6 +177,30 @@ func TestStartDispatchesParallelWorkersAndReviews(t *testing.T) {
 	}
 	if len(runner.closed) < 3 {
 		t.Fatalf("closed sessions = %v", runner.closed)
+	}
+}
+
+func TestFollowUpSteersRunningWorker(t *testing.T) {
+	runner := &fakeRunner{}
+	svc := newWithRunner(runner)
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), t.TempDir(), "task", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(agent.Event{
+		SessionID: "s-1",
+		Kind:      "event",
+		Raw:       agent.RawJSON(`{"type":"agent_start"}`),
+	})
+	if _, err := svc.FollowUp(context.Background(), run.ID, "worker-1", "change direction"); err != nil {
+		t.Fatal(err)
+	}
+	runner.mu.Lock()
+	last := runner.prompts[len(runner.prompts)-1]
+	runner.mu.Unlock()
+	if last.SessionID != "s-1" || last.Behavior != "steer" {
+		t.Fatalf("running follow-up prompt = %+v", last)
 	}
 }
 

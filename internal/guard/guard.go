@@ -87,6 +87,13 @@ func packageActive(entry map[string]any) bool {
 // trusted. Detection is advisory; the app never disables a package. The
 // result is never nil, so the UI can read its length.
 func Detected(agentDir, workspace string, trusted bool) []GuardPackage {
+	sources := configuredSources(agentDir, workspace, trusted)
+	return detectPackages(sources, func(source string) bool {
+		return scanPackage(agentDir, workspace, trusted, source).Hooks
+	})
+}
+
+func detectPackages(sources []string, hooks func(source string) bool) []GuardPackage {
 	out := []GuardPackage{}
 	seen := map[string]bool{}
 	add := func(pkg GuardPackage) {
@@ -96,15 +103,14 @@ func Detected(agentDir, workspace string, trusted bool) []GuardPackage {
 		seen[pkg.Name] = true
 		out = append(out, pkg)
 	}
-	for _, source := range configuredSources(agentDir, workspace, trusted) {
+	for _, source := range sources {
 		if pkg := guardMatch(source); pkg.Name != "" {
 			add(pkg)
 			continue
 		}
 		// A package that intercepts tool calls is an approval guard even
 		// when its name is not in the known list.
-		info := scanPackage(agentDir, workspace, trusted, source)
-		if info.Hooks {
+		if hooks(source) {
 			add(GuardPackage{Name: source, Kind: KindApproval})
 		}
 	}
