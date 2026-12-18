@@ -78,6 +78,8 @@ Measured: a 243-message session took about 1.5 s for `get_messages` and returned
 
 ## Competitors
 
+### Initial pi desktop survey (2026-11-22)
+
 | Client | Strength | Lesson |
 |---|---|---|
 | pi-gpui | Closest architecture: one `pi --mode rpc` per session, JSONL sessions, small binary | Copy the principles and performance discipline, not the native-GPUI stack |
@@ -85,6 +87,16 @@ Measured: a 243-message session took about 1.5 s for `get_messages` and returned
 | ThinkRail | Deep IDE features, specs, subagents, worktrees | Take high-leverage features; do not become an IDE |
 | PI-Desktop | Permissions, plan approval, recovery, many ADRs | Use its ADRs as an edge-case checklist, not a scope template |
 | pi-web | Mature browser UI for pi | A desktop shell can win on startup, native integration, and a calmer UI |
+
+### Broader agent landscape review (2026-12-18, PiS 0.0.38)
+
+| Product | Strength | Lesson for PiS 0.1.0 |
+|---|---|---|
+| pi-kit | Multi-agent desktop app (pi, Claude Code, Codex in one thread), worktrees, artifacts browser, mobile/Cloud companion | Keep PiS pi-first before 0.1.0; adopt structured deliverable browsing and crisp worktree review without adding a hosted cloud |
+| omp | Terminal-first harness with Rust core, subagents, LSP, DAP, memory, hashline edits, stream rules | Do not mirror every harness tool inside PiS's bridge; move non-UI tools into optional pi packages so CLI and GUI share them |
+| Claude Code (desktop) | Parallel worktree sessions side by side, inline line-comment diff review, integrated terminal, dev-server preview, PR tracking | Add inline diff comments and a parallel-session status inbox; do not add a full terminal or IDE browser inside PiS |
+| OpenAI Codex (CLI/app) | Multi-project command center, side-chat tabs, `/permissions`, `/init`, git worktrees, scheduled runs | Improve cold-start project scaffolding and session triage; keep permissions explicit and inspectable |
+| Google Antigravity | Agent-first IDE, parallel orchestration, artifacts system, reusable knowledge base, browser subagent | Keep artifacts inspectable, but let installed pi packages supply browser/computer control (`ADR-022`) |
 
 ## Architecture choices
 

@@ -22,7 +22,8 @@ PiS is a desktop shell around pi. It does not implement model calls, store crede
 | [Documentation site](docs-site.md) | Build and deploy the user guide on Cloudflare Pages |
 | [Research](research.md) | Measured facts and competitor lessons |
 | [Project history](history.md) | Short timeline from origin to current state |
-| [Roadmap and requirements](roadmap.md) | Capability gaps against omp, sorted by priority |
+| [Roadmap and requirements](roadmap.md) | 0.1.0 stabilization plan, capability gaps, externalization, UI/UX, and code structure |
+| [0.1.0 execution plan](0.1.0-execution-plan.md) | Ordered, step-by-step batches and acceptance criteria for implementation agents |
 
 ## Quick start
 
@@ -46,8 +47,10 @@ internal/
   agents/              named agent definitions and run records
   app/                 projects, settings, trust, notifications, agent endpoint
   auth/                pty sign-in
-  bridge/              bundled pi extension: approvals, plan, review, goals, memory, agents, LSP, DAP
-  files/               file search and preview
+  bridge/              bundled pi extension: approvals, plan, review, workflows, memory, agents, LSP, DAP, extra tools
+  capbuf/              bounded head buffer for command output
+  collab/              session event recording, replay, and local read-only viewer
+  files/               file search and format previews
   forge/               GitHub and GitLab CLI reads and actions
   gitx/                Git status, diff, staging, commit, revert, worktrees, review diffs
   guard/               detection of guard, plan, goal, and surface packages
@@ -55,13 +58,15 @@ internal/
   mcp/                 mcp.json management
   memory/              local JSONL memory log
   permissions/         rule parsing and saved grants
-  piconf/              pi settings, models, skills, and packages
+  piconf/              pi settings, models, skills, catalog, and packages
   piinfo/              pi discovery and version checks (installed first, bundled fallback)
-  sandbox/             macOS seatbelt write boundary
-  sessions/            session JSONL reads, summaries, search
-  settings/            app settings and migration
+  sandbox/             macOS seatbelt and Linux bubblewrap write boundary
+  security/            local workspace pattern scanner and finding export
+  sessions/            session JSONL reads, index, search, and session operations
+  settings/            app settings, schema migration, and repository overrides
   shellpath/           login shell PATH
   trust/               project trust resources and pi trust record reads
+  vibe/                parallel persistent pi worker team and reviewer
 frontend/
   src/app/             root component
   src/components/      UI components

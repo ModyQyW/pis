@@ -22,7 +22,8 @@ PiS 是 pi 的桌面外壳。它不实现模型调用、不保存凭据，也不
 | [文档站维护](docs-site.zh.md) | 在 Cloudflare Pages 构建和部署用户指南 |
 | [调研](research.zh.md) | 实测事实和竞品经验 |
 | [项目历史](history.zh.md) | 从起点到当前状态的简短时间线 |
-| [路线图和需求](roadmap.zh.md) | 与 omp 的能力差距，按优先级排序 |
+| [路线图和需求](roadmap.zh.md) | 0.1.0 稳定化计划、能力缺口、外置减法、UI/UX 与代码结构 |
+| [0.1.0 执行手册](0.1.0-execution-plan.zh.md) | 供执行模型按顺序实施的分批步骤与验收标准 |
 
 ## 快速开始
 
@@ -46,8 +47,10 @@ internal/
   agents/              具名代理定义和运行记录
   app/                 项目、设置、信任、通知、代理端点
   auth/                pty 登录
-  bridge/              内置 pi 扩展：审批、计划、审查、目标、记忆、代理、LSP、DAP
-  files/               文件搜索和预览
+  bridge/              内置 pi 扩展：审批、计划、审查、工作流、记忆、代理、LSP、DAP、附加工具
+  capbuf/              命令输出有界头缓冲
+  collab/              会话事件录制、回放和本地只读查看服务
+  files/               文件搜索和格式预览
   forge/               通过 GitHub 和 GitLab CLI 读取和执行操作
   gitx/                Git 状态、差异、暂存、提交、还原、工作树、审查差异
   guard/               检测审批、计划、目标和界面控制包
@@ -55,13 +58,15 @@ internal/
   mcp/                 mcp.json 管理
   memory/              本地 JSONL 记忆日志
   permissions/         规则解析和已保存授权
-  piconf/              pi 设置、模型、技能和包
+  piconf/              pi 设置、模型、技能、目录和包
   piinfo/              pi 查找和版本检查（已装优先，内置作为后备）
-  sandbox/             macOS seatbelt 写入边界
-  sessions/            会话 JSONL 读取、摘要、搜索
-  settings/            应用设置和迁移
+  sandbox/             macOS seatbelt 与 Linux bubblewrap 写入边界
+  security/            本地工作区风险扫描与结果导出
+  sessions/            会话 JSONL 读取、索引、搜索与会话操作
+  settings/            应用设置、schema 迁移与仓库级覆盖
   shellpath/           登录 shell PATH
   trust/               项目信任资源和 pi 信任记录读取
+  vibe/                并行持久化 pi worker 团队与审查器
 frontend/
   src/app/             根组件
   src/components/      UI 组件

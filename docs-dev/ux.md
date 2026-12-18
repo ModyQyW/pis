@@ -123,6 +123,17 @@ Tokens, palettes, type scale, shadows, and accessibility floors are in [Design s
 
 The full list is in the [user guide](https://pis.modyqyw.top/guide/shortcuts).
 
+## Known UI/UX issues (pre-0.1.0)
+
+Measured against `dev:web` in `ego-browser` (`1800×1054`) and `react-doctor` on 2026-12-18 (PiS 0.0.38):
+
+- **Right panel header clipping:** At fixed `360px` (`--right-width`), four tab labels plus Refresh and Close squeeze Refresh to `13px` and clip Close past the right viewport edge (`frontend/src/components/RightPanel.tsx`).
+- **Settings sidebar density:** `SettingsDialog` lists 30 flat sections (25 General + 5 pi), mixing daily preferences with advanced bridge hooks (`frontend/src/components/SettingsDialog.tsx`).
+- **Hover-only actions:** Six action bars use `group-hover:opacity-100` without `group-focus-within` / `focus-visible` (`AssistantMessage.tsx`, `RightPanel.tsx`, `SessionTranscript.tsx`, `Sidebar.tsx`).
+- **Layout stability and padding:** Five `<img>` elements omit reserved dimensions; four containers use `<8px` padding; two dialogs nest card surfaces.
+
+Tracked with concrete fixes in [Roadmap and requirements](roadmap.md#uiux-optimizations).
+
 ## Tone
 
 - Plain and factual. No hype and no exclamation marks.

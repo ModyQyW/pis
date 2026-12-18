@@ -440,3 +440,63 @@
 **后果。** 失败或无效的操作不再破坏正常状态。多个以前直接运行的调用现在需要规则、信任或显式路径。没有新设置或依赖。
 
 **备选。** 保留默认循环上限并要求用户传入 `--max`（count 本身已经明确）；接受通配符归档成员并信任列表输出（shell 工具会展开模式，名称可能不同）；依赖文本 `;` 检查（带引号的分号会让有效查询失败）。
+
+---
+
+## ADR-032 — 使用 SHA-256 内容哈希自动推导 bridge 扩展版本（提议）
+
+**背景。** `internal/bridge/bridge.go` 使用手动递增的 `const Version = "12"` 生成解压目录名 `pis-bridge-<Version>`。开发者或自动化代理修改 `bridge.ts`、`lsp.ts`、`dap.ts`、`workflows.ts`、`tools_extra.ts` 或 `tools_web.ts` 时容易忘记递增 `Version`。即使 `writeFile` 会原地覆盖改动文件，相同的版本号也会掩盖旧目录残留问题，并增加拆分 PR 的审查成本。
+
+**决定。**
+
+- 将手动递增的 `Version` 常量替换为在 `internal/bridge/bridge.go` 中运行时从内嵌 `files` 映射计算的确定性 `Version()` 函数（或 `var Version = contentHash()`）。
+- 在计算哈希前按字典序排序映射键（`slices.Sort`），保证结果与 Go map 遍历顺序无关。
+- 对每个键，依次向 `crypto/sha256` 写入 `key`、NUL 字节（`0x00`）、内容长度十进制字节、NUL 字节和原始文件内容。
+- 取摘要前 6 字节（12 位小写十六进制字符）作为版本字符串（例如 `a1b2c3d4e5f6`）。
+- 保留 `extensionPrefix = "pis-bridge-"` 和 `legacyExtensionPrefix = "mygo-bridge-"`。`cleanupOld` 已会删除除 `keep` 外匹配任一前缀的兄弟目录，旧的数字目录和旧哈希目录都会自动清理。
+- 在 `internal/bridge/bridge_test.go` 增加单元测试，验证：(1) `Version` 为 12 位小写十六进制字符；(2) 两次调用结果一致；(3) 修改 `files` 副本中任意单字节都会改变哈希值。
+
+**后果。** 修改任意内嵌 bridge 文件后，下次启动会自动轮换解压目录名，无需手动改版本号。`TestEnsureWritesVersionedExtension` 因直接引用 `Version`，可保持兼容。不需要外部工具或额外代码生成步骤。
+
+**备选。** 保留手动整数 `Version` 并加 CI 检查（仍会造成合并冲突和额外提交）；用 `go generate` 写哈希（增加容易漂移的生成文件）。
+
+---
+
+## ADR-033 — 行级 diff 评论草稿与回合检查点不进入 pi 会话存储（提议）
+
+**背景。** A-01（行级 diff 评论）和 A-03（回合检查点）是参考 Claude Code 桌面端和 Codex 的高价值 0.1.0 候选功能。ADR-005 禁止建立第二套会话数据库或凭据存储，且 PiS 不能修改 pi 自己的会话 JSONL schema。
+
+**决定。**
+
+- **A-01（行级 diff 评论）：**
+  - 评论草稿仅保存在前端对话/UI 状态（`frontend/src/store/`）中，按 `(sessionKey, filePath, side, lineNumber)` 索引。
+  - 点击 diff 行号栏打开轻量内联输入框，支持添加、编辑、删除评论。
+  - 点击“发送评论到下一轮提示”后，前端将待发送评论格式化为紧凑 Markdown 块（文件路径、行号、引用片段、评论内容）并附加到输入框草稿；仅在发送成功后清空已发送评论状态（发送失败时按 ADR-030 保留草稿）。
+  - `0.1.0` 不将 diff 评论落盘，也不新增后端数据库表。
+- **A-03（回合检查点）：**
+  - 不自建快照目录或数据库。使用 Git shadow ref（`refs/pis/checkpoints/<sessionKey>/<turnIndex>`），且仅在 Git 仓库内启用，非 Git 目录给出明确的禁用提示。
+  - 创建检查点绝不能修改 `HEAD`、当前分支或用户暂存区/索引。恢复操作必须经过包含受影响文件数的确认对话框。
+  - 若 A-03 延后至 `0.1.0` 之后，需在 `CHANGELOG.md` 说明并隐藏入口按钮，而不是保留半成品按钮。
+
+**后果。** 不增加新数据库，也不改变 pi 的 JSONL 格式。草稿评论复用普通输入框行为且支持离线。非 Git 目录明确说明不支持检查点。
+
+**备选。** 将评论写入旁路 SQLite 数据库（违反 ADR-005 并增加迁移负担）；每回合复制整个工作区目录（大仓库慢且占磁盘）。
+
+---
+
+## ADR-034 — 可选 bridge 模块外置化契约（提议）
+
+**背景。** `internal/bridge/` 当前内置了 LSP（`lsp.ts`）、DAP（`dap.ts`）、结构化/归档/SQLite 工具（`tools_extra.ts`）、网页/文档工具（`tools_web.ts`）和工作流（`workflows.ts`）。将非 UI 工具迁移为可选 pi 包（S-01 ~ S-04）可降低 PiS 维护成本并让 CLI 与桌面端共享，但直接删代码会破坏现有用户。
+
+**决定。**
+
+- **无替代包前不在 `0.1.0` 移除代码：** 在对应独立 pi 包发布并可安装前，不删除 `lsp.ts`、`dap.ts`、`tools_extra.ts`、`tools_web.ts` 或 `workflows.ts`。
+- **检测 + 降级提示契约：** 未来每次抽离模块时，PiS 侧仅保留：
+  1. `internal/guard/` 中的包/能力检测（沿用 `plannotator` 与 `pi-plan-mode` 的现有模式）。
+  2. 清晰的 UI 开关/状态徽章，指示可选包是否已安装。
+  3. 包未安装时的非破坏性提示与安装文档链接。
+- **第一步安全重构（可在 `0.1.0` 前执行）：** 将 `internal/bridge/bridge.ts` 拆分为内聚的内部辅助文件（C-01）不改变运行时行为、不移除工具，并为后续外置化准备干净接缝。
+
+**后果。** `0.1.0` 期间现有功能保持完整。后续外置化 PR 拥有单一、可审查的接缝，并沿用现有可选包模式。
+
+**备选。** 立即删除文件并提示用户安装尚未发布的包（造成回归）；将所有可选工具永久保留在 PiS 内置 bridge 中（继续膨胀并与 pi CLI 分叉）。

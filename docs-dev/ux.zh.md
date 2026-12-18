@@ -123,6 +123,17 @@ PiS 是安静、快速、原生感的 Coding Agent。它不是 IDE，也不是�
 
 完整列表见[用户指南](https://pis.modyqyw.top/zh/guide/shortcuts)。
 
+## 已知 UI/UX 问题（0.1.0 前）
+
+2026-12-18（PiS 0.0.38）在 `ego-browser`（`1800×1054`）与 `react-doctor` 上对 `dev:web` 实测发现：
+
+- **右侧面板顶栏裁切**：固定 `360px`（`--right-width`）下，四个标签加刷新和关闭按钮把刷新按钮压窄到 `13px`，关闭按钮超出右视口边界（`frontend/src/components/RightPanel.tsx`）。
+- **设置侧边栏过密**：`SettingsDialog` 平铺了 30 个分区（25 个通用 + 5 个 pi），日常偏好与高级 bridge 钩子混在一起（`frontend/src/components/SettingsDialog.tsx`）。
+- **仅悬停显示的操作**：6 处操作条只用 `group-hover:opacity-100`，缺少 `group-focus-within` / `focus-visible`（`AssistantMessage.tsx`、`RightPanel.tsx`、`SessionTranscript.tsx`、`Sidebar.tsx`）。
+- **布局稳定与内边距**：5 处 `<img>` 未预留尺寸或宽高比，4 处容器内边距小于 `8px`，2 处对话框存在卡片嵌套。
+
+具体优化项跟踪在[路线图和需求](roadmap.zh.md#uiux-优化)。
+
 ## 语气
 
 - 平实、事实性。不要夸张，不用感叹号。

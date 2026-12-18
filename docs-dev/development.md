@@ -145,7 +145,7 @@ To add a user setting:
 
 Define the default when the field is missing. When a boolean cannot tell "unset" from `false`, use a schema version migration.
 
-The current schema version is `settings.Version` (9). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
+The current schema version is `settings.Version` (10). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
 
 Repository overrides live in `internal/settings/repo.go` and use `.pis/settings.json` in a workspace. `ResolveSettings` reports each field source. Cosmetic fields always merge. Security fields need project trust. Add a new overridable field in both `RepoConfig` and `ResolveSettings`, then update `RepositorySettings` and its tests.
 
@@ -160,7 +160,7 @@ The bridge source is in `internal/bridge/bridge.ts`.
 
 `Ensure` writes a new file and deletes old `pis-bridge-*` files. If the version does not change, an old file can be reused.
 
-The bridge registers only `pis-*` names. Do not register a common tool or command name.
+The bridge registers only `pis-*` names. Do not register a common tool or command name. Note: neither root `tsconfig.json` nor `frontend/tsconfig.json` includes `internal/bridge/*.ts`; add a dedicated bridge `tsconfig` before 0.1.0 (see [Roadmap and requirements](roadmap.md#repository-and-code-structure)).
 
 ## Change the frontend API
 

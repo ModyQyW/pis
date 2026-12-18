@@ -759,3 +759,63 @@ rely on another guard extension (not available to every user).
 **Consequences.** A failed or invalid operation no longer destroys working state. Several calls that previously ran now need a rule, trust, or an explicit path. No new setting or dependency.
 
 **Alternatives.** Keep default loop caps and tell users to pass `--max` (a count is already explicit); accept wildcard archive members and trust listing output (the shell tools expand patterns and names can differ); rely on the text `;` check (quoted semicolons fail valid queries).
+
+---
+
+## ADR-032 — Derive the bridge extension version from a SHA-256 content hash (Proposed)
+
+**Context.** `internal/bridge/bridge.go` uses a manually incremented `const Version = "12"` to build the extracted directory name `pis-bridge-<Version>`. Developers and automated agents forget to bump `Version` when editing `bridge.ts`, `lsp.ts`, `dap.ts`, `workflows.ts`, `tools_extra.ts`, or `tools_web.ts`. Even when `writeFile` updates modified files in place, keeping the same version string hides stale-directory bugs and makes bridge-split PRs harder to audit.
+
+**Decision.**
+
+- Replace the manually bumped `Version` constant with a deterministic `Version()` function (or `var Version = contentHash()`) computed at runtime in `internal/bridge/bridge.go` from the embedded `files` map.
+- Sort the map keys alphabetically (`slices.Sort`) before hashing so the digest is independent of Go map iteration order.
+- For each key, feed `key`, a NUL byte (`0x00`), the file content length as decimal bytes, a NUL byte, and the raw file bytes into `crypto/sha256`.
+- Encode the first 6 bytes (12 lowercase hex characters) of the digest as the version string (for example, `a1b2c3d4e5f6`).
+- Keep `extensionPrefix = "pis-bridge-"` and `legacyExtensionPrefix = "mygo-bridge-"`. `cleanupOld` already deletes every sibling directory matching either prefix except `keep`, so old numeric and old hash directories are both cleaned up automatically.
+- Add a unit test in `internal/bridge/bridge_test.go` that verifies: (1) `Version` is 12 lowercase hex chars, (2) two calls return the identical string, and (3) changing any single byte in a copy of `files` changes the hash.
+
+**Consequences.** Editing any embedded bridge file automatically rotates the extracted directory name on next launch without a manual version bump. `TestEnsureWritesVersionedExtension` continues to work unchanged because it references `Version`. No external tool or code-generation step is required.
+
+**Alternatives.** Keep a manual integer `Version` and add a CI check (still creates merge conflicts and extra commits); run `go generate` to write the hash (adds a generated file that drifts if a contributor skips `bun run generate`).
+
+---
+
+## ADR-033 — Keep inline diff comment drafts and turn checkpoints out of the pi session store (Proposed)
+
+**Context.** A-01 (inline diff comments) and A-03 (turn checkpoints) are high-value 0.1.0 candidates modeled on Claude Code desktop and Codex. ADR-005 forbids a second session database or credential store, and PiS must not mutate pi's own session JSONL schema.
+
+**Decision.**
+
+- **A-01 (inline diff comments):**
+  - Comment drafts live strictly in frontend chat/UI state (`frontend/src/store/`), keyed by `(sessionKey, filePath, side, lineNumber)`.
+  - Clicking a diff line gutter opens a lightweight inline textarea to add, edit, or delete a comment.
+  - When the user clicks "Send comments to next prompt", the frontend formats the pending comments as a compact Markdown block (file path, line number, quoted snippet, comment text), appends it to the composer draft, and clears the sent comment state only after the send succeeds (preserving drafts on failure per ADR-030).
+  - Do not persist diff comments to disk or add a new backend database table in `0.1.0`.
+- **A-03 (turn checkpoints):**
+  - Do not invent a custom snapshot directory or database. Use Git shadow refs (`refs/pis/checkpoints/<sessionKey>/<turnIndex>`) or keep A-03 strictly scoped to Git repositories with a clear disabled message in non-Git folders.
+  - Creating a checkpoint must never alter `HEAD`, the active branch, or the user's index/staging area. Restore must require an explicit confirmation dialog showing the affected file count.
+  - If A-03 is deferred past `0.1.0`, record that decision in `CHANGELOG.md` and keep the button hidden rather than shipping a stub.
+
+**Consequences.** Zero new databases and zero changes to pi's JSONL format. Draft comments behave like ordinary composer text and work offline. Non-Git directories stay honest about lacking checkpoint support.
+
+**Alternatives.** Write comments to a sidecar SQLite database (violates ADR-005 and adds migration overhead); copy the entire workspace directory per turn (slow and fills disk on large repositories).
+
+---
+
+## ADR-034 — Contract for externalizing optional bridge modules (Proposed)
+
+**Context.** `internal/bridge/` bundles LSP (`lsp.ts`), DAP (`dap.ts`), extra structural/archive/SQLite tools (`tools_extra.ts`), web/document tools (`tools_web.ts`), and workflows (`workflows.ts`). Moving non-UI tooling to optional pi packages (S-01 to S-04) reduces PiS maintenance burden and lets pi CLI and desktop users share the same tools, but deleting code blindly would break existing users.
+
+**Decision.**
+
+- **No removal before `0.1.0` without a replacement package:** Do not delete `lsp.ts`, `dap.ts`, `tools_extra.ts`, `tools_web.ts`, or `workflows.ts` in `0.1.0` unless the corresponding standalone pi package is published and installable.
+- **Detection + graceful degradation contract:** Whenever a module is extracted, PiS keeps only:
+  1. Package/capability detection in `internal/guard/` (already the pattern for `plannotator` and `pi-plan-mode`).
+  2. A clear UI toggle/status badge showing whether the optional package is installed.
+  3. A non-destructive disabled hint linking to installation docs when the package is absent.
+- **First modular step (safe before `0.1.0`):** Splitting `internal/bridge/bridge.ts` into cohesive internal helper files (C-01) does not change runtime behavior or remove tools, and prepares the clean seam for later extraction.
+
+**Consequences.** Existing features remain intact through `0.1.0`. Future extraction PRs have a single, auditable seam and follow the same pattern as existing optional packages.
+
+**Alternatives.** Delete the files immediately and tell users to install unbuilt packages (causes regressions); keep all optional tooling permanently inside PiS's built-in bridge (grows surface area and diverges from the pi CLI).

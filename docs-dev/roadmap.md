@@ -6,11 +6,13 @@ This page records the capability gaps against omp and the improvements PiS needs
 
 ## Scope and method
 
-Comparison date: 2026-12-15 (PiS 0.0.35). Requirements R-01 to R-09 and R-11 to R-32 are implemented and listed below. R-10 is not planned. Sources:
+Comparison date: 2026-12-18 (PiS 0.0.38). Requirements R-01 to R-09 and R-11 to R-32 are implemented and listed below. R-10 is not planned. The 0.1.0 stabilization plan below compares PiS against pi-kit, omp, Claude Code desktop, OpenAI Codex CLI/app, and Google Antigravity. Sources:
 
+- pi-kit: <https://pi-kit.dev/> and <https://pi-kit.dev/docs>.
 - omp documentation: <https://omp.sh/docs> and its full text at <https://omp.sh/llms-full.txt>.
 - pi documentation: <https://docs.pi.dev/latest>.
-- PiS: `README.md`, [Feature implementation](features.md), `docs-user/en/`, and the source.
+- Claude Code desktop (2026 redesign), OpenAI Codex CLI/app (0.169.x), and Google Antigravity (2.0).
+- PiS: `README.md`, [Feature implementation](features.md), `docs-user/en/`, `ego-browser` UI audit, and the source.
 
 "PiS has no X" means that a search of the source and the docs found no X. A capability can exist in pi or in an uninstalled pi extension and still appear here.
 
@@ -69,9 +71,71 @@ No P0, P1, or P2 requirement is open. This table records how R-01 to R-09 and R-
 | R-31 | Plan implementation modes | Settings chooses the implementation behind the Plan button: PiS built-in, Plannotator, or pi-plan-mode. `internal/settings`, `internal/app`, `frontend/src/components/SettingsDialog.tsx` |
 | R-32 | Extension controls and config import | Settings enables or disables discovered skills and extensions, shows usage history, and imports config from Claude, Codex, or OpenCode into pi settings. `internal/piconf`, `internal/app/config_import.go`, `frontend/src/components/SettingsDialog.tsx` |
 
-## P1 and P2 requirements
+## 0.1.0 stabilization plan
 
-No P1 or P2 requirement is open.
+PiS already covers core pi desktop workflows (R-01 to R-32). Before tagging `v0.1.0` and promoting publicly, focus on closing daily-use gaps, keeping the desktop shell lean by externalizing non-UI tools, fixing measured UI/UX defects, and splitting overgrown source files.
+
+### Additions
+
+| ID | Priority | Item | Layer | Target | Why |
+|---|---|---|---|---|---|
+| A-01 | P0 | Inline line-comment diff review | PiS | Pre-0.1.0 | Claude Code desktop lets reviewers comment directly on changed diff lines and feed those comments into the next prompt. PiS has hunk staging and Review mode, but lacks line-level comment drafting. |
+| A-02 | P0 | First-class worktree session workflow and parallel status inbox | PiS | Pre-0.1.0 | pi-kit, Claude Code, and Codex treat git worktrees as the primary unit for parallel work. PiS supports moving a session to a worktree, but needs a visible status inbox across active sessions and one-click worktree create/compare/cleanup. |
+| A-03 | P0 | Turn-level file checkpoints and rollback | both | Pre-0.1.0 | Users experimenting with edits need safe undo per agent turn without relying on manual `git checkout`. Add snapshot/diff/restore at turn boundaries. |
+| A-04 | P0 | Cross-platform install and update verification | PiS | Pre-0.1.0 | Verify clean install, launch, and in-app update paths on macOS (signed/notarized if certs exist), Windows, and Linux before announcing 0.1.0. |
+| A-05 | P1 | Structured deliverables/artifacts browser | PiS | Post-0.1.0 | pi-kit and Antigravity surface generated files, previews, and screenshots in a dedicated deliverables view separate from raw workspace browsing. |
+| A-06 | P1 | Scheduled task notifications and run history | PiS | Post-0.1.0 | Codex and Antigravity expose recurring/scheduled agent runs with clear status history and quiet-hours notifications. |
+| A-07 | P1 | `AGENTS.md` / repo setup quick-check (`/init` equivalent) | PiS | Post-0.1.0 | Codex's `/init` helps new users bootstrap instructions cleanly. Surface a guided action when a repository has no `AGENTS.md` or `.pis/settings.json`. |
+| A-08 | P2 | Multi-backend thread switching and remote/mobile companion | service | Post-0.1.0 | pi-kit supports switching between pi, Claude Code, and Codex plus mobile/cloud review. Keep PiS pi-first and local-first until 0.1.0 proves demand. |
+
+### Subtractions and externalization
+
+Keep PiS focused on being a fast, calm desktop shell for pi. Move non-UI domain logic out of the core bundle so CLI and GUI users can share the same packages.
+
+| ID | Area | Action | Rationale |
+|---|---|---|---|
+| S-01 | LSP and DAP bridge tools (`internal/bridge/lsp.ts`, `internal/bridge/dap.ts`) | Extract to optional pi package(s) | Protocol clients for language servers and debug adapters are heavy, language-specific, and useful in the TUI too. Keep PiS focused on detection and UI surfacing. |
+| S-02 | Extended file/AST/archive/SQLite tools (`internal/bridge/tools_extra.ts`) | Extract to optional pi package(s) | Non-UI agent tools belong in reusable pi extensions rather than inflating PiS's built-in bridge. |
+| S-03 | Web fetch and search tools (`internal/bridge/tools_web.ts`, `internal/app/local_tools.go`) | Extract behind an optional pi package or explicit toggle | Keep core bridge surface small and auditable; let users install or disable web tooling uniformly across pi CLI and PiS. |
+| S-04 | Goal loops, prewalk, advisor, and stream rules (`internal/bridge/workflows.ts`) | Consider extracting to a companion pi package | These workflow engines are valuable in headless/CLI runs too. Keep lightweight UI bindings in PiS once extracted. |
+| S-05 | Local pattern security scanner (`internal/security`) | Narrow scope or externalize | Pattern-based secret/sink scanning risks false confidence versus dedicated scanners (`gitleaks`, `semgrep`). Keep diff-review UI and integrate external scanners if installed. |
+| S-06 | Vibe parallel orchestrator (`internal/vibe`) and Web Speech voice (`frontend/src/lib/voice.ts`) | Keep minimal or move behind explicit feature flags/extensions | Both add maintenance surface relative to core single- and subagent workflows. Document browser/webview limits clearly before 0.1.0. |
+
+### UI/UX optimizations
+
+Measured on 2026-12-18 (PiS 0.0.38) against `dev:web` using `ego-browser` (`1800×1054`) and `react-doctor`:
+
+| ID | Priority | Area | Change |
+|---|---|---|---|
+| U-01 | P0 | Right panel header clipping (`RightPanel.tsx`) | At fixed `360px` (`--right-width`), four tabs plus refresh and close buttons compress refresh to `13px` and clip close off the right viewport edge. Make the panel wider or responsive, shorten tab labels, or collapse secondary actions into an overflow menu. |
+| U-02 | P0 | Settings navigation density (`SettingsDialog.tsx`) | 30 flat sections (25 general + 5 pi) mix everyday preferences with advanced bridge hooks. Group sections into 5–6 top-level categories (General, Appearance, Models, Agents & Tools, Safety & Sandbox, Advanced) and keep search prominent. |
+| U-03 | P0 | Hover-only action visibility | Six action bars rely solely on `group-hover:opacity-100` (`AssistantMessage.tsx`, `RightPanel.tsx`, `SessionTranscript.tsx`, `Sidebar.tsx`). Add `group-focus-within:opacity-100` and `focus-visible:opacity-100` for keyboard and touch accessibility. |
+| U-04 | P1 | Image layout stability (CLS) | Five `<img>` elements lack explicit width/height or aspect-ratio reservation. Add dimensions or aspect classes to prevent layout shift. |
+| U-05 | P1 | Tight container padding and nested cards | Four containers use padding smaller than `8px`, and two dialogs nest bordered cards inside bordered cards. Tighten spacing scale and flatten nested surfaces. |
+| U-06 | P1 | Diff view readability and keyboard flow | Ensure duplicate hunk headers or cramped line-number gutters do not crowd narrow viewports; prepare inline comment gutters for A-01. |
+| U-07 | P2 | First-run clarity and surface restraint | Keep the onboarding checklist crisp and surface clear limits for optional features (voice, unsigned builds, external CLIs). |
+
+### Repository and code structure
+
+| ID | Priority | Area | Change |
+|---|---|---|---|
+| C-01 | P0 | Monolith decomposition | Split oversized files into focused modules: `frontend/src/components/SettingsDialog.tsx` (~2,257 lines), `frontend/src/App.tsx` (~78 KB), `internal/bridge/bridge.ts` (~75 KB), `internal/bridge/dap.ts` (~38 KB), `internal/bridge/workflows.ts` (~40 KB), `frontend/src/lib/i18n.ts` (~70 KB), and `frontend/src/lib/api.ts` (~43 KB). |
+| C-02 | P0 | Bridge version/hash automation | Replace manual bridge version bumps with automatic SHA-256 content-hash checks so stale embedded bridge scripts cannot drift from Go code. |
+| C-03 | P0 | Unify `internal/app` responsibilities | Group `internal/app` handlers by domain (sessions, repo/git, tools, settings, diagnostics) instead of accumulating flat files in one package. |
+| C-04 | P1 | Cross-platform CI gates | Expand CI beyond `--self-check` on Windows/Linux to run relevant Go unit tests and smoke-check frontend builds and packaging scripts on all three OSes. |
+| C-05 | P1 | Deduplicate frontend plumbing | Consolidate repeated dialog shells, icon buttons, and IPC error-handling wrappers across `frontend/src/components/`. |
+| C-06 | P1 | Release hygiene and doc drift checks | Keep `CHANGELOG.md` / `CHANGELOG.zh.md` curated for `0.1.0`, remove stale version references in `docs-dev/`, and automate checking internal package list coverage in `development.md`. |
+
+### 0.1.0 release exit criteria
+
+Do not tag `v0.1.0` or begin public promotion until every item below passes:
+
+1. `bun run check` (including `check:web`, `check:i18n`, `check:docs`, Go tests, and `test:bridge`) passes cleanly.
+2. Pre-0.1.0 P0 UI/UX fixes (U-01, U-02, U-03) are verified visually with `ego-browser` on desktop and narrow window widths.
+3. Pre-0.1.0 P0 additions (A-01 to A-04) are either shipped and smoke-tested or explicitly deferred with documented scope in `CHANGELOG.md`.
+4. At least the highest-churn monoliths (`SettingsDialog.tsx`, `bridge.ts`) are split without regressions.
+5. Clean install, launch, pi detection, first-session run, and update flow are verified on macOS, Windows, and Linux (with signing/notarization status documented accurately in release notes).
+6. Public docs (`README.md`, `README.zh.md`, `docs-user/`, `CHANGELOG.md`, `CHANGELOG.zh.md`) match the exact shipped 0.1.0 feature set and known limits.
 
 ## Completed improvements
 
@@ -118,8 +182,9 @@ These omp features have no PiS plan. The reason is a boundary, a duplicate of pi
 ## Open questions
 
 1. Should model roles move to pi settings so the TUI shares them, or stay in PiS settings?
-2. Which extension packages must PiS detect for LSP and DAP servers, and should it install or only detect them?
-3. Is `gh` and `glab` the accepted GitHub and GitLab path? It avoids token storage.
+2. Which optional pi packages should be published first when extracting `internal/bridge/lsp.ts`, `dap.ts`, `tools_extra.ts`, and `tools_web.ts` (S-01 to S-03)?
+3. Should A-01 (inline diff comments) and A-03 (turn checkpoints) both block `0.1.0`, or ship `0.1.0` as soon as U-01 to U-03 and A-04 pass?
+4. Is `gh` and `glab` the accepted GitHub and GitLab path? It avoids token storage.
 
 ## Related
 
