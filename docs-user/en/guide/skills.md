@@ -31,7 +31,7 @@ read them.
 
 ## Review and add skills
 
-Open Settings → Pi configuration → Skills.
+Open Settings → Agents & tools → Skills.
 
 The Skills list shows the name, description, path, and source of each skill.
 Use the search field to filter the list. The skills.sh link opens the public

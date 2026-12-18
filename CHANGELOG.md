@@ -2,6 +2,19 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.39 (2026-12-18)
+
+- Add inline diff comments. The diff view shows old and new line numbers and hunk headers. Click a line gutter to add, edit, or delete a comment. Send comments to prompt adds a Markdown block to the composer draft. Sent comments clear only after the send succeeds.
+- Group Settings into six categories: General, Appearance, Models, Agents & tools, Safety & sandbox, and Advanced. Search filters all categories and opens the first match. Split SettingsDialog into section components under `frontend/src/components/settings/`.
+- Widen the right panel to 420 px so tab labels and controls fit. Show hover-only actions on keyboard focus. Reserve image dimensions to prevent layout shifts. Use at least 8 px padding in containers and remove nested dialog borders.
+- Derive the bridge extension version from the SHA-256 content hash of embedded files. Split `bridge.ts` into policy, rules, workspace, memory, and agent client modules. Disable git external diff and textconv helpers for review patches.
+- Mask secrets in every security scan excerpt. Reject non-regular files in Git untracked diff and session pack, and bound packed session reads to 128 MB.
+- Resolve session file symlinks before allowlist checks. Copy settings before an update callback so a failed write cannot change stored settings. Include active resources, packages, and raw MCP entries in the pi configuration fingerprint without exposing their values.
+- Serialize recording metadata updates in live collaboration. Send follow-up prompts to active Vibe workers as steer messages. Scan configured packages once per app bootstrap. Block update checks from the menu and Settings while a chat runs.
+- Tighten Smart approvals for `git restore` and `git checkout`, short-option write flags, globs, and symlink reads. Keep DAP start working when an adapter skips the initialized event. Use the platform shell for workflow commands on Windows.
+- Remove the 0.1.0 execution plan. Worktree status inbox (A-02) and turn checkpoints (A-03) stay deferred in the roadmap.
+- Update comments and documentation in ASD-STE100 style.
+
 ## 0.0.38 (2026-12-16)
 
 - Show each checkbox and its label in one row. Align the checkbox with the first line of multiline labels. Replace the native checkbox in the security scan dialog with the shared checkbox component.

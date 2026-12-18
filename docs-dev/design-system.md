@@ -38,7 +38,7 @@ Rules:
 2. Check contrast: body and 11–12 px labels at 4.5:1; icons and control boundaries at 3:1. Check both modes.
 3. Add the id to `settings.Palette` and `Valid()` in `internal/settings/settings.go`, and to `PALETTES`/`Palette` in `frontend/src/lib/types.ts`. Do not edit `frontend/src/mygo.ts`; it is generated and keeps palette ids as `string`.
 4. Add it to the palette list and Chinese names in `frontend/src/lib/i18n.ts`, and to the mock settings.
-5. Add a preview entry to `PALETTES` in `SettingsDialog.tsx`; the card renders the palette's own tokens through `data-palette`.
+5. Add a preview entry to `PALETTES` in `frontend/src/components/settings/AppearanceSection.tsx`; the card renders the palette's own tokens through `data-palette`.
 6. Run `bun run check:web`, `go test ./internal/settings/`, and add a migration test when the schema changes.
 
 ## Type
@@ -60,7 +60,7 @@ The desktop body size is intentionally below the 16 px web baseline. Do not intr
 
 ## Spacing, radius, shadows, motion
 
-- Spacing follows the 4 px Tailwind scale. Common rhythm: 2, 6, 8, 12, 16, 24.
+- Spacing follows the 4 px Tailwind scale. Common rhythm: 2, 6, 8, 12, 16, 24. Container padding is at least 8 px (`p-2`); do not use padding below 8 px around content.
 - Radius: `xs` 4, `sm` 6, `md` 8, `lg` 10, `xl` 12, `2xl` 16. Controls use `md`; cards and dialogs use `lg`/`xl`.
 - Shadows: `shadow-popover`, `shadow-dialog`, `shadow-float`. Floating layers use one of these; nothing else.
 - One scrim: `--scrim`, applied through `DialogOverlay` and the narrow-window sheet scrims.
@@ -100,6 +100,8 @@ Product-specific surfaces (tool cards, diff, approval dock, extension rail, chan
 - Never put `outline-none` on a focusable element. In Tailwind v4 it sets `--tw-outline-style: none`, which `focus-visible:outline-2` does not undo — it only sets the width. The ring silently stops painting. Use `focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]` and no `outline-none`.
 - The ring sits in the `outline-offset` gap, so it meets the surface behind the control (canvas, surface, surface-2), never the control's own fill. `--focus-ring` clears 3:1 against all of them in every palette and mode; compare it with that surface, not the control fill.
 - Prefer real text over icon-only controls; icon-only buttons need `aria-label` and a shared tooltip.
+- Hover-only action rows also use `focus-visible:opacity-100` and `group-focus-within:opacity-100`, so keyboard focus shows the action.
+- `<img>` elements set `width` and `height` attributes and CSS maximum sizes. The reserved aspect ratio prevents layout shifts.
 
 ## Responsive behavior
 

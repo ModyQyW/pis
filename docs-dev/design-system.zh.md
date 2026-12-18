@@ -38,7 +38,7 @@
 2. 校验对比度：正文和 11–12 px 标签 4.5:1；图标和控件边界 3:1。明暗两种模式都要检查。
 3. 把 id 加入 `internal/settings/settings.go` 的 `settings.Palette` 和 `Valid()`，以及 `frontend/src/lib/types.ts` 的 `PALETTES`/`Palette`。不要改 `frontend/src/mygo.ts`，它是生成文件，色板 id 保持 `string`。
 4. 在 `frontend/src/lib/i18n.ts` 增加中文名，并更新 mock 设置。
-5. 在 `SettingsDialog.tsx` 的 `PALETTES` 中增加预览项；卡片通过 `data-palette` 渲染该色板自己的 token。
+5. 在 `frontend/src/components/settings/AppearanceSection.tsx` 的 `PALETTES` 中增加预览项；卡片通过 `data-palette` 渲染该色板自己的 token。
 6. 运行 `bun run check:web`、`go test ./internal/settings/`；schema 变化时补迁移测试。
 
 ## 字体
@@ -60,7 +60,7 @@
 
 ## 间距、圆角、阴影、动效
 
-- 间距遵循 Tailwind 的 4 px 体系。常用节奏：2、6、8、12、16、24。
+- 间距遵循 Tailwind 的 4 px 体系。常用节奏：2、6、8、12、16、24。容器内边距至少为 8 px（`p-2`）；不要在内容周围使用小于 8 px 的内边距。
 - 圆角：`xs` 4、`sm` 6、`md` 8、`lg` 10、`xl` 12、`2xl` 16。控件用 `md`；卡片和对话框用 `lg`/`xl`。
 - 阴影只有 `shadow-popover`、`shadow-dialog`、`shadow-float`。浮层从中选择，不用其他阴影。
 - 只有一个遮罩 `--scrim`，由 `DialogOverlay` 和窄窗浮层使用。
@@ -100,6 +100,8 @@
 - 不要在可获得焦点的元素上写 `outline-none`。在 Tailwind v4 里它设置 `--tw-outline-style: none`，而 `focus-visible:outline-2` 不会撤销它——它只设宽度。外框会静默消失。请用 `focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]`，不要 `outline-none`。
 - 外框位于 `outline-offset` 留出的间隙里，接触的是控件背后的表面（canvas、surface、surface-2），不是控件自身填充色。`--focus-ring` 在所有色板和模式下对它们都 ≥3:1；比较对象是该表面，不是控件填充色。
 - 优先使用带文字的控件；纯图标按钮必须有 `aria-label` 和共享工具提示。
+- 仅悬停显示的操作行同时使用 `focus-visible:opacity-100` 和 `group-focus-within:opacity-100`，因此键盘聚焦时也显示操作。
+- `<img>` 元素设置 `width` 和 `height` 属性以及 CSS 最大尺寸。保留的宽高比防止布局跳动。
 
 ## 响应式行为
 

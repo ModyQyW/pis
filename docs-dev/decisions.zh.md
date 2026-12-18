@@ -443,7 +443,7 @@
 
 ---
 
-## ADR-032 — 使用 SHA-256 内容哈希自动推导 bridge 扩展版本（提议）
+## ADR-032 — 使用 SHA-256 内容哈希自动推导 bridge 扩展版本
 
 **背景。** `internal/bridge/bridge.go` 使用手动递增的 `const Version = "12"` 生成解压目录名 `pis-bridge-<Version>`。开发者或自动化代理修改 `bridge.ts`、`lsp.ts`、`dap.ts`、`workflows.ts`、`tools_extra.ts` 或 `tools_web.ts` 时容易忘记递增 `Version`。即使 `writeFile` 会原地覆盖改动文件，相同的版本号也会掩盖旧目录残留问题，并增加拆分 PR 的审查成本。
 
@@ -462,7 +462,7 @@
 
 ---
 
-## ADR-033 — 行级 diff 评论草稿与回合检查点不进入 pi 会话存储（提议）
+## ADR-033 — 行级 diff 评论草稿与回合检查点不进入 pi 会话存储
 
 **背景。** A-01（行级 diff 评论）和 A-03（回合检查点）是参考 Claude Code 桌面端和 Codex 的高价值 0.1.0 候选功能。ADR-005 禁止建立第二套会话数据库或凭据存储，且 PiS 不能修改 pi 自己的会话 JSONL schema。
 
@@ -473,6 +473,9 @@
   - 点击 diff 行号栏打开轻量内联输入框，支持添加、编辑、删除评论。
   - 点击“发送评论到下一轮提示”后，前端将待发送评论格式化为紧凑 Markdown 块（文件路径、行号、引用片段、评论内容）并附加到输入框草稿；仅在发送成功后清空已发送评论状态（发送失败时按 ADR-030 保留草稿）。
   - `0.1.0` 不将 diff 评论落盘，也不新增后端数据库表。
+
+A-03 继续保留在 0.1.0 路线图中，不显示入口按钮。
+
 - **A-03（回合检查点）：**
   - 不自建快照目录或数据库。使用 Git shadow ref（`refs/pis/checkpoints/<sessionKey>/<turnIndex>`），且仅在 Git 仓库内启用，非 Git 目录给出明确的禁用提示。
   - 创建检查点绝不能修改 `HEAD`、当前分支或用户暂存区/索引。恢复操作必须经过包含受影响文件数的确认对话框。
@@ -484,7 +487,7 @@
 
 ---
 
-## ADR-034 — 可选 bridge 模块外置化契约（提议）
+## ADR-034 — 可选 bridge 模块外置化契约
 
 **背景。** `internal/bridge/` 当前内置了 LSP（`lsp.ts`）、DAP（`dap.ts`）、结构化/归档/SQLite 工具（`tools_extra.ts`）、网页/文档工具（`tools_web.ts`）和工作流（`workflows.ts`）。将非 UI 工具迁移为可选 pi 包（S-01 ~ S-04）可降低 PiS 维护成本并让 CLI 与桌面端共享，但直接删代码会破坏现有用户。
 

@@ -31,7 +31,7 @@ PiS is a calm, fast, native-feeling coding agent. It is not an IDE and not a cha
 ```
 
 - Sidebar: 280 px fixed, collapsible. A search field filters projects and chats; projects expand into their sessions as a tree.
-- Right panel: 360 px fixed, collapsible. Changes first, then Files.
+- Right panel: 420 px fixed, collapsible. Changes first, then Files. Four tabs, Refresh, and Close fit without clipping.
 - Both widths are tokens in `styles.css`. There is no drag handle; changing them means editing the token.
 - Chat column: max 860 px. Code and diff can use the full column.
 - Empty home: product mark, open project, new chat, recent projects, and three concrete starters. No marketing copy.
@@ -58,12 +58,13 @@ Tokens, palettes, type scale, shadows, and accessibility floors are in [Design s
 - Prompt, approval, and settings dialogs share one visual language.
 - Right panel tabs: Changes, Files, Plan, Agents. Plan is a quiet checklist with completed items struck through and the active item marked "now". It reads pi todo state.
 - MCP and worktree managers are dialogs, not new top-level pages. They show source (`user` / `project`) and put destructive actions behind confirmation. The MCP dialog works without a project: it lists and edits user servers and hides the project-local option.
-- Per-file revert is a hover action with a danger confirmation. It is never the default action.
+- Per-file revert is a hover action with a danger confirmation. It is never the default action. Hover-only action rows also appear on keyboard focus and focus within.
+- Images in the transcript, composer, and tool cards set width and height attributes. Their CSS preserves aspect ratio and maximum size.
 
 ## Settings
 
-- Settings uses a section list on the left. Each section renders alone, and the surface keeps a fixed height (`min(760px, calc(100dvh - 64px))`) so the list does not move.
-- The search field matches section titles and setting names in the current language and opens the first match.
+- Settings uses a section list on the left, grouped into six categories: General, Appearance, Models, Agents & tools, Safety & sandbox, and Advanced. Each section renders alone, and the surface keeps a fixed height (`min(760px, calc(100dvh - 64px))`) so the list does not move.
+- The search field matches section titles, setting names, and keywords in all categories in the current language and opens the first match. Category sections do not limit the search results.
 - Dropdowns use the shared Base UI Select or Combobox. Combobox fields are searchable: opening selects the current label, and typing filters the list.
 - When the default provider is Automatic, the model popup shows a provider rail that filters the list to one provider.
 - Appearance and Notifications are separate sections; provider sign-in lives in Models and providers.
@@ -76,7 +77,8 @@ Tokens, palettes, type scale, shadows, and accessibility floors are in [Design s
 - Tool calls appear as compact single-line cards. Output is hidden until the card is expanded; diff, images, and arguments appear there too. Long output starts at a fixed height with a Show all control; Show less collapses it.
 - Thinking blocks are collapsed and quiet; the title shows the approximate assistant message duration. Intermediate text that belongs to a tool step folds into the thinking row, so the last answer reads alone. A stopped run shows the stop reason.
 - Question cards page one question at a time when the tool asks more than one.
-- Message footers show local time. Assistant model, token, cost, and duration details appear on hover.
+- Message footers show local time. Assistant model, token, cost, and duration details appear on hover or keyboard focus.
+- Diff views show aligned old and new line numbers and hunk headers. Each line gutter opens a comment editor. Comment drafts stay in the frontend store and can be appended to the composer draft.
 - Compaction and branch summaries appear as separators, not messages.
 - The scroll position is respected. New tokens do not pull a reader who scrolled up. A "scroll to latest" button appears when needed.
 - Long sessions use TanStack Virtual. Rows measure themselves.
@@ -122,17 +124,6 @@ Tokens, palettes, type scale, shadows, and accessibility floors are in [Design s
 - `Esc` stops a run when no dialog is open.
 
 The full list is in the [user guide](https://pis.modyqyw.top/guide/shortcuts).
-
-## Known UI/UX issues (pre-0.1.0)
-
-Measured against `dev:web` in `ego-browser` (`1800×1054`) and `react-doctor` on 2026-12-18 (PiS 0.0.38):
-
-- **Right panel header clipping:** At fixed `360px` (`--right-width`), four tab labels plus Refresh and Close squeeze Refresh to `13px` and clip Close past the right viewport edge (`frontend/src/components/RightPanel.tsx`).
-- **Settings sidebar density:** `SettingsDialog` lists 30 flat sections (25 General + 5 pi), mixing daily preferences with advanced bridge hooks (`frontend/src/components/SettingsDialog.tsx`).
-- **Hover-only actions:** Six action bars use `group-hover:opacity-100` without `group-focus-within` / `focus-visible` (`AssistantMessage.tsx`, `RightPanel.tsx`, `SessionTranscript.tsx`, `Sidebar.tsx`).
-- **Layout stability and padding:** Five `<img>` elements omit reserved dimensions; four containers use `<8px` padding; two dialogs nest card surfaces.
-
-Tracked with concrete fixes in [Roadmap and requirements](roadmap.md#uiux-optimizations).
 
 ## Tone
 

@@ -23,7 +23,6 @@ PiS is a desktop shell around pi. It does not implement model calls, store crede
 | [Research](research.md) | Measured facts and competitor lessons |
 | [Project history](history.md) | Short timeline from origin to current state |
 | [Roadmap and requirements](roadmap.md) | 0.1.0 stabilization plan, capability gaps, externalization, UI/UX, and code structure |
-| [0.1.0 execution plan](0.1.0-execution-plan.md) | Ordered, step-by-step batches and acceptance criteria for implementation agents |
 
 ## Quick start
 

@@ -138,7 +138,7 @@ To add a user setting:
 3. Add validation or migration in `merge`.
 4. Add a nullable field to `app.Preferences`.
 5. Apply the field in `SetPreferences`.
-6. Add a control in `frontend/src/components/SettingsDialog.tsx`.
+6. Add a control in the matching section component under `frontend/src/components/settings/`.
 7. If the setting changes style, apply a CSS variable or attribute in `App.tsx`.
 8. Run `bun run generate`.
 9. Add load and migration tests.
@@ -151,14 +151,14 @@ Repository overrides live in `internal/settings/repo.go` and use `.pis/settings.
 
 ## Change the bridge
 
-The bridge source is in `internal/bridge/bridge.ts`.
+The bridge entry source is in `internal/bridge/bridge.ts`. Helper modules are separate files in `internal/bridge/`.
 
-1. Change the source.
-2. Increase `Version` in `internal/bridge/bridge.go`.
+1. Change the source or a helper module.
+2. If you add a source file, add it to `files` in `internal/bridge/bridge.go`.
 3. Run the bridge tests.
 4. Test the commands with real pi.
 
-`Ensure` writes a new file and deletes old `pis-bridge-*` files. If the version does not change, an old file can be reused.
+`bridge.go` calculates `Version` from the SHA-256 hash of all embedded files. `Ensure` writes the files under `pis-bridge-<Version>` and deletes old `pis-bridge-*` directories. A source change gives a new version without a manual edit.
 
 The bridge registers only `pis-*` names. Do not register a common tool or command name. Note: neither root `tsconfig.json` nor `frontend/tsconfig.json` includes `internal/bridge/*.ts`; add a dedicated bridge `tsconfig` before 0.1.0 (see [Roadmap and requirements](roadmap.md#repository-and-code-structure)).
 

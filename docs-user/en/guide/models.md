@@ -13,7 +13,7 @@ you last confirmed it, the Pi configuration dialog opens. It lists:
 - MCP servers from `mcp.json`.
 
 Click Use this configuration to record the review. You can also open
-Settings → Pi configuration → Defaults.
+Settings → Models → Defaults.
 
 PiS writes pi's configuration files only after an explicit action in the app.
 It never writes pi's `auth.json` or `trust.json`. Session actions can write new
@@ -23,7 +23,7 @@ session files; it does not edit an existing session file in place.
 
 There are two entry points:
 
-1. Settings → Pi configuration → Models and providers → Sign in.
+1. Settings → Models → Models and providers → Sign in.
 2. The Connect a provider prompt in the chat area.
 
 ![Provider sign-in](/images/login.png)
@@ -62,7 +62,7 @@ After sign-in, PiS refreshes the model list.
 
 ## Configure defaults and custom providers
 
-Open Settings → Pi configuration → Defaults.
+Open Settings → Models → Defaults.
 
 Defaults:
 

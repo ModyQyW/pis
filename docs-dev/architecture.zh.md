@@ -28,7 +28,7 @@ flowchart LR
 | `internal/app` | 项目、设置、仓库设置、信任、通知、诊断、会话服务、本地回环代理端点 |
 | `internal/auth` | `pi auth login` 的 pty 终端 |
 | `internal/collab` | 会话事件录制、回放条目和带令牌保护的只读直播页面 |
-| `internal/bridge` | 内置 pi 扩展：审批、规则、计划模式、目标、预算、循环、Prewalk、顾问、流规则、压缩、审查、代理、记忆、LSP/DAP、编辑、压缩包和 SQLite 工具 |
+| `internal/bridge` | 内置 pi 扩展：审批、规则、计划模式、目标、预算、循环、Prewalk、顾问、流规则、压缩、审查、代理、记忆、LSP/DAP、编辑、压缩包和 SQLite 工具。`bridge.go` 内嵌主文件和辅助模块（`policy.ts`、`rules.ts`、`workspace.ts`、`memory_store.ts`、`agents_client.ts`），并从内容哈希计算扩展版本。 |
 | `internal/files` | 文件列表、搜索，以及文本、媒体、PDF、Office、压缩包、SQLite 和网页的只读预览 |
 | `internal/forge` | 通过已登录的 `gh` 或 `glab` CLI 读取和执行 PR/MR 与 issue 操作 |
 | `internal/gitx` | Git 状态、diff、暂存、提交、还原、工作树、审查差异 |
@@ -136,6 +136,7 @@ Git 写入、代码托管调用、LSP、DAP 和代理运行都不进入 pi 的 R
 - `internal/gitx` 用固定超时运行 `git`。只提交选中文件时，提交使用临时索引。
 - `internal/forge` 运行用户的 `gh` 或 `glab`。PiS 不保存 token，也不读取代码托管凭据。
 - `internal/app/agents_api.go` 在本地环回监听器上提供代理控制，使用每进程随机 token。token 和 URL 传给父 pi 进程，bridge 的 `pis_agent` 工具调用同一个端点。
+- 应用启动对当前工作区调用一次 `guard.Inspect`。它通过一次包扫描返回 guard、冲突、计划、目标和界面控制检测结果。
 - bridge 按需为每个工作区启动一个语言服务器，为每个调试会话启动一个调试适配器。工作区关闭时停止它们。二进制不内置。
 - 记忆读写应用数据目录中的一个 JSONL 文件；路径通过 `PIS_MEMORY_FILE` 传入。
 - PiS 在 `<data>/logs/` 写一个日志文件。诊断包包含最近的日志尾部、脱敏设置和实时 pi stderr 尾部。

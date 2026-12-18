@@ -174,7 +174,7 @@ skills，以及 guard/status 扩展。注册我们自己的版本会遮蔽它们
 
 ### P-042：bridge 源码必须带版本
 **现象。** 改了 `bridge.ts` 但没有提升 `bridge.Version`，pi 会继续从应用数据目录加载旧文件。
-**规则。** 源码一变就提升 `internal/bridge/bridge.go` 的 `Version`；`Ensure` 会写新文件并删除旧的 `pis-bridge-*.ts`。
+**规则。** 不要在 `internal/bridge/bridge.go` 手写 `Version`。该文件从所有内嵌 bridge 文件的 SHA-256 哈希计算版本。新增内嵌文件时，把它加入 `bridge.go` 的 `files`。`Ensure` 写入新目录并删除旧的 `pis-bridge-*` 目录。
 
 ### P-043：批准文案要有人能理解的风险标签
 **现象。** 第一个批准对话框显示原始正则表达式，用户没法据此判断。

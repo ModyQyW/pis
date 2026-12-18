@@ -51,7 +51,8 @@ The config is `frontend/vitest.config.ts`. The environment is jsdom. Tests are i
 
 - `store/chat.test.ts`: draft restore after a failed send, close during start, late events after close, dialog dismiss.
 - `lib/transcript.test.ts`: tool pairing, orphan tool results, live blocks, compaction, extension messages.
-- `lib/diff.test.ts`: diff splitting, hunk selection, hunk labels and stats.
+- `lib/diff.test.ts`: diff splitting, hunk selection, hunk labels and stats, line-number parsing, and comment formatting.
+- `store/diff-comments.test.ts`: comment keys, session cleanup, queued comment clearing on send, and session key changes.
 - `lib/review.test.ts`: verdict and finding parsing.
 - `lib/i18n.test.ts`: translation fallback and interpolation.
 - `lib/questions.test.ts`: question parsing and answer matching.
@@ -67,7 +68,7 @@ Test at the behavior boundary, mock IPC, and cover failure and data-loss paths. 
 
 `internal/bridge/bridge.test.ts` uses Bun and a fake `ExtensionAPI`. It must not load real pi. Coverage:
 
-- Destructive shell, sensitive and protected reads, outside-workspace paths, inline interpreter code, script files, command substitution, destructive `find`/`fd`, and redirects.
+- Destructive shell, `git restore` and `git checkout` path changes, sensitive and protected reads, symlinked reads, globs, outside-workspace paths, inline interpreter code, script files, command substitution, destructive `find`/`fd`, and redirects. Write flags and `date --set` also ask in Smart mode.
 - Rules and grants: deny > ask > allow, shell and path matches, case-insensitive matching, saved grants.
 - Plan mode: allowed read-only shell, blocked mutations, writable plan file, plan completion.
 - Goal state, goal budget and finish check, loops, prewalk, advisor, stream rules, compaction, and handoff.
@@ -89,24 +90,24 @@ Coverage by package:
 - `app`: project path normalization, recent deduplication, trust storage, preferences validation, rule and grant handling, external URL schemes, discovery retry, guard policy, session operations, schedules, profiles, diagnostics, repository settings trust and relative roots, declared package modes, and security API.
 - `auth`: pty input, output, UTF-8 handling, and exit.
 - `bridge`: versioned extension files and source checks.
-- `collab`: recording metadata, replay steps, token-protected viewer, and loopback or network share.
+- `collab`: recording metadata, replay steps, token-protected viewer, and loopback or network share, including concurrent event and stop updates.
 - `files`: file ranking, symlink boundaries, FIFO rejection, media, PDF, Office, archive, SQLite, and web preview.
 - `forge`: fake `gh` and `glab` executables for detect, list, view, checks, diff, checkout, create, update, and errors.
-- `gitx`: status, rename stats, diff, revert, literal pathspecs, worktree lifecycle, staging, hunk patches, review targets, temporary-index commit.
-- `guard`: approval, plan, goal, surface, and declared-tool package detection, plus conflict disable.
+- `gitx`: status, rename stats, diff, revert, literal pathspecs, worktree lifecycle, staging, hunk patches, review targets, external-diff isolation, named-pipe rejection, temporary-index commit.
+- `guard`: approval, plan, goal, surface, and declared-tool package detection, single-scan report, plus conflict disable.
 - `jsonx`: JSONC parsing and regular-file checks.
 - `mcp`: merge, override, add, enable, remove, unknown field preservation, duplicate name rejection.
 - `memory`: append, update, forget, pin, search, malformed lines, torn tail, concurrent appends.
 - `permissions`: rule parsing, limits, grants file.
-- `piconf`: reads, key redaction, atomic writes, unknown field preservation, skill discovery, corrupt-file write refusal, npm catalog search, pi package command arguments, and auth status parsing.
+- `piconf`: reads, key redaction, atomic writes, unknown field preservation, skill discovery, corrupt-file write refusal, npm catalog search, pi package command arguments, auth status parsing, and configuration fingerprints that track active resources and raw MCP entries.
 - `piinfo`: version parsing, supported range, discovery order.
 - `sandbox`: macOS profile rules and a real `/bin/sh` write inside and outside the project, plus Linux bubblewrap argument construction.
-- `security`: local scan patterns, scope boundaries, saved findings, dismiss metadata, and JSON, SARIF, and Markdown export.
-- `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, pack, unpack, redact, import, and collect.
-- `settings`: defaults, damaged file backup, migration, validation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
+- `security`: local scan patterns, secret masking in all excerpts, scope boundaries, saved findings, dismiss metadata, and JSON, SARIF, and Markdown export.
+- `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, symlink-safe path checks, pack bounds and named-pipe rejection, unpack, redact, import, and collect.
+- `settings`: defaults, damaged file backup, migration, validation, failed write isolation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
 - `shellpath`: login shell PATH lookup.
 - `trust`: resource detection, repository config trust requirement, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.
-- `vibe`: worker range, parallel prompt start, review, follow-up failure state, eviction cleanup, stop, and session cleanup.
+- `vibe`: worker range, parallel prompt start, review, steer behavior for active follow-ups, follow-up failure state, eviction cleanup, stop, and session cleanup.
 
 Git tests need `git` on the machine and skip when it is missing. Sandbox tests use the host launcher and skip when it is absent.
 
@@ -147,9 +148,9 @@ Use real pi and a disposable project. Check:
 - Approvals: allow once, allow for session, always allow, deny. Rules save, parse errors show, and saved grants list and clear.
 - Plan mode: read-only shell runs, redirects and inline interpreters are refused, only the plan file is writable, and approval appears after plan completion. Goal set, show, and clear.
 - Trust: deny, allow, and restart. Custom UI falls back to text honestly.
-- Changes: diff, copy patch, revert, file and hunk staging, discard, commit staged or selected files, and review targets.
+- Changes: diff line numbers, inline comment add/edit/delete, send comments to prompt, copy patch, revert, file and hunk staging, discard, commit staged or selected files, and review targets.
 - Source control: list PRs/MRs and issues, details, checks, checkout, create and edit.
-- Settings: all sections search and open; comboboxes filter; Appearance and Notifications are separate; pi, models, skills, extensions, packages, and MCP write after user action and hide stored keys.
+- Settings: all six categories and sections open; search finds sections across categories; comboboxes filter; Appearance and Notifications are separate; pi, models, skills, extensions, packages, and MCP write after user action and hide stored keys.
 - Settings → Plan mode, Goal, Approvals, Sandbox, Computer control, and Browser control list sources with badges, documentation links, and disabled uninstalled rows. Detected declared-tool packages can be selected. Sandbox asks before it turns on and a new chat runs under `sandbox-exec`.
 - Settings → Prewalk, Advisor, Voice, Compaction, Stream rules, Keybindings, and Profiles save and reload. Invalid stream patterns and keybindings show an error. Vim mode works in the composer. Dictation and spoken replies work when the webview supports the Web Speech API.
 - Plan review: edit the plan, add comments, choose an implementation model, and start. Session actions: schedule a prompt, pack, redact, import, and archive old sessions. Profiles: switch the active profile and start a new session.
@@ -180,6 +181,8 @@ For frontend-only changes, use `bun run dev:web`:
 6. At 900 px and below the sidebar overlays with a scrim; at 1100 px and below the right panel becomes a sheet.
 7. Chinese interface has no obvious English leftovers.
 8. Each checkbox aligns with the first line of its multiline label. Dialog footers stay visible while the body scrolls.
+9. Settings shows six categories. Search opens a matching section in any category.
+10. Diff dialog shows old and new line numbers. A gutter click adds, edits, or removes a comment, and the comment list action adds comments to the composer draft.
 
 Browser mode uses mock data. It does not replace a real pi test.
 

@@ -19,7 +19,7 @@ Extensions have the same system permissions as pi. Read the source or the releas
 
 ## Review and add extensions
 
-Open Settings → Pi configuration → Extensions. The section lists:
+Open Settings → Agents & tools → Extensions. The section lists:
 
 - Extension files in pi's user folder. After you trust a project, its
   extension files are listed too. pi discovers `.ts` and `.js` files and
@@ -49,7 +49,7 @@ pi loads extensions when a session starts.
 
 After you change an extension, close the session and open it again. The specific load behavior depends on the extension documentation.
 
-PiS does not keep a second extension list. Settings → Pi configuration → Extensions and Skills have **Browse packages** and **Browse skill packages**. The browser searches the npm registry. **Install** runs `pi install`, **Remove** runs `pi remove`, and **Update packages** runs `pi update`. pi changes the installed files; PiS reloads pi configuration after each action.
+PiS does not keep a second extension list. Settings → Agents & tools → Extensions and Skills have **Browse packages** and **Browse skill packages**. The browser searches the npm registry. **Install** runs `pi install`, **Remove** runs `pi remove`, and **Update packages** runs `pi update`. pi changes the installed files; PiS reloads pi configuration after each action.
 
 See [Skills](/guide/skills) for skill folders.
 

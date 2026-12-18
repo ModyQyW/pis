@@ -138,7 +138,7 @@ Go 服务的导出方法会被绑定到页面。
 3. 在 `merge` 增加校验或迁移。
 4. 在 `app.Preferences` 增加可空字段。
 5. 在 `SetPreferences` 应用字段。
-6. 在 `frontend/src/components/SettingsDialog.tsx` 增加控件。
+6. 在 `frontend/src/components/settings/` 中对应的分区组件增加控件。
 7. 如果设置影响样式，在 `App.tsx` 应用 CSS 变量或属性。
 8. 运行 `bun run generate`。
 9. 增加设置加载和迁移测试。
@@ -151,14 +151,14 @@ Go 服务的导出方法会被绑定到页面。
 
 ## 修改 bridge
 
-bridge 源码在 `internal/bridge/bridge.ts`。
+bridge 入口源码在 `internal/bridge/bridge.ts`。辅助模块是 `internal/bridge/` 中的单独文件。
 
-1. 修改源码。
-2. 递增 `internal/bridge/bridge.go` 的 `Version`。
+1. 修改源码或辅助模块。
+2. 如果新增源码文件，把它加入 `internal/bridge/bridge.go` 的 `files`。
 3. 运行 bridge 测试。
 4. 用真实 pi 测试相关命令。
 
-`Ensure` 会写入新文件并删除旧的 `pis-bridge-*` 文件。版本不变时，旧文件可能被复用。
+`bridge.go` 从所有内嵌文件的 SHA-256 哈希计算 `Version`。`Ensure` 把文件写入 `pis-bridge-<Version>`，并删除旧的 `pis-bridge-*` 目录。源码变化会产生新版本，不需要手动修改。
 
 bridge 只注册 `pis-*` 名称。不得注册通用工具名或命令名。注意：根目录 `tsconfig.json` 与 `frontend/tsconfig.json` 均未包含 `internal/bridge/*.ts`；0.1.0 前应补齐独立的 bridge `tsconfig`（见[路线图和需求](roadmap.zh.md#仓库与代码结构)）。
 

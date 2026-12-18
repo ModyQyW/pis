@@ -762,7 +762,7 @@ rely on another guard extension (not available to every user).
 
 ---
 
-## ADR-032 — Derive the bridge extension version from a SHA-256 content hash (Proposed)
+## ADR-032 — Derive the bridge extension version from a SHA-256 content hash
 
 **Context.** `internal/bridge/bridge.go` uses a manually incremented `const Version = "12"` to build the extracted directory name `pis-bridge-<Version>`. Developers and automated agents forget to bump `Version` when editing `bridge.ts`, `lsp.ts`, `dap.ts`, `workflows.ts`, `tools_extra.ts`, or `tools_web.ts`. Even when `writeFile` updates modified files in place, keeping the same version string hides stale-directory bugs and makes bridge-split PRs harder to audit.
 
@@ -781,7 +781,7 @@ rely on another guard extension (not available to every user).
 
 ---
 
-## ADR-033 — Keep inline diff comment drafts and turn checkpoints out of the pi session store (Proposed)
+## ADR-033 — Keep inline diff comment drafts and turn checkpoints out of the pi session store
 
 **Context.** A-01 (inline diff comments) and A-03 (turn checkpoints) are high-value 0.1.0 candidates modeled on Claude Code desktop and Codex. ADR-005 forbids a second session database or credential store, and PiS must not mutate pi's own session JSONL schema.
 
@@ -792,6 +792,9 @@ rely on another guard extension (not available to every user).
   - Clicking a diff line gutter opens a lightweight inline textarea to add, edit, or delete a comment.
   - When the user clicks "Send comments to next prompt", the frontend formats the pending comments as a compact Markdown block (file path, line number, quoted snippet, comment text), appends it to the composer draft, and clears the sent comment state only after the send succeeds (preserving drafts on failure per ADR-030).
   - Do not persist diff comments to disk or add a new backend database table in `0.1.0`.
+
+A-03 stays deferred in the 0.1.0 roadmap and has no visible control.
+
 - **A-03 (turn checkpoints):**
   - Do not invent a custom snapshot directory or database. Use Git shadow refs (`refs/pis/checkpoints/<sessionKey>/<turnIndex>`) or keep A-03 strictly scoped to Git repositories with a clear disabled message in non-Git folders.
   - Creating a checkpoint must never alter `HEAD`, the active branch, or the user's index/staging area. Restore must require an explicit confirmation dialog showing the affected file count.
@@ -803,7 +806,7 @@ rely on another guard extension (not available to every user).
 
 ---
 
-## ADR-034 — Contract for externalizing optional bridge modules (Proposed)
+## ADR-034 — Contract for externalizing optional bridge modules
 
 **Context.** `internal/bridge/` bundles LSP (`lsp.ts`), DAP (`dap.ts`), extra structural/archive/SQLite tools (`tools_extra.ts`), web/document tools (`tools_web.ts`), and workflows (`workflows.ts`). Moving non-UI tooling to optional pi packages (S-01 to S-04) reduces PiS maintenance burden and lets pi CLI and desktop users share the same tools, but deleting code blindly would break existing users.
 

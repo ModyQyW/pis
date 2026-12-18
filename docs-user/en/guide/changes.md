@@ -42,6 +42,17 @@ Click a file name to open the diff dialog.
 - An untracked file appears as a full addition.
 - A binary file has no text diff.
 
+The diff shows old and new line numbers and hunk headers. Click the comment
+button in a line gutter to add, edit, or delete a comment. Comment drafts stay
+in app memory. PiS does not write comments to a separate file or the session
+file. When you add comments to the prompt, the formatted block becomes part of
+the chat draft and uses normal draft persistence.
+
+The Send comments to prompt button in the dialog header appends pending
+comments as a Markdown block to the active chat draft. The button is enabled
+when the dialog has an active chat and one or more comments. Sent comments
+clear after the message sends. A failed send keeps the comments.
+
 The dialog can copy the patch. You can send the patch to other tools or save it.
 
 The Reveal button opens the file with the default system application.

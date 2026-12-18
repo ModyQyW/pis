@@ -9,10 +9,12 @@ Open Settings:
 
 ![Settings panel](/images/settings.png)
 
-The dialog has a section list on the left. Click a section to show only that
-section. The search field filters sections by their titles and settings. The
-first match opens at once, so you do not need to switch sections or scroll
-through the whole dialog.
+The dialog has a section list on the left, grouped into six categories:
+General, Appearance, Models, Agents & tools, Safety & sandbox, and Advanced.
+Click a section to show only that section. The search field filters section
+titles, setting names, and keywords across all categories. The first match
+opens at once, so you do not need to switch categories or scroll through the
+whole dialog.
 
 ## Appearance
 
@@ -89,9 +91,10 @@ The composer shows the current key hint at the bottom right.
 
 ## Pi configuration
 
-Open Settings, then select a Pi configuration section in the left list. The
-sections are Defaults, Models and providers, Skills, Extensions, and MCP
-servers. They read pi's own files and show:
+The pi configuration sections are in two categories. Models has Defaults,
+Models and providers, Models and roles, and Usage and spend. Agents & tools
+has Skills, Extensions, and MCP servers. The sections that read pi's files are
+Defaults, Models and providers, Skills, Extensions, and MCP servers. They show:
 
 - Default provider, model, and thinking level.
 - Custom providers and models from `models.json`.
@@ -99,10 +102,10 @@ servers. They read pi's own files and show:
 - Extension files, configured paths, and package sources.
 - MCP servers from `mcp.json`.
 
-Every Pi configuration section shows the pi agent directory and the full paths
-of `settings.json`, `models.json`, and `mcp.json`. It also shows the project
-`.pi` paths when a project is open. Reveal pi config folder selects that
-directory in the file manager.
+Every section that reads pi files shows the pi agent directory and the full
+paths of `settings.json`, `models.json`, and `mcp.json`. It also shows the
+project `.pi` paths when a project is open. Reveal pi config folder selects
+that directory in the file manager.
 
 Reload pi configuration reads pi's files again. It also refreshes the detected
 approval, plan, goal, computer, and browser sources. Use it after you install,
@@ -391,8 +394,8 @@ Options:
 - Show a restart button in the top bar: show or hide the button.
 - Continue the chat after a restart: reopen the active chat after PiS starts
   again.
-- Do not update while a chat is running: PiS does not download or restart
-  until the run stops.
+- Do not update while a chat is running: PiS does not check, download, or
+  restart until the run stops.
 
 Updates come from public GitHub Releases. An Ed25519 key signs the update archives.
 

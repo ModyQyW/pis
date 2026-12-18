@@ -6,7 +6,7 @@ This page records the capability gaps against omp and the improvements PiS needs
 
 ## Scope and method
 
-Comparison date: 2026-12-18 (PiS 0.0.38). Requirements R-01 to R-09 and R-11 to R-32 are implemented and listed below. R-10 is not planned. The 0.1.0 stabilization plan below compares PiS against pi-kit, omp, Claude Code desktop, OpenAI Codex CLI/app, and Google Antigravity. Sources:
+Comparison date: 2026-12-18 (PiS 0.0.39). Requirements R-01 to R-09 and R-11 to R-32 are implemented and listed below. R-10 is not planned. The 0.1.0 stabilization plan below compares PiS against pi-kit, omp, Claude Code desktop, OpenAI Codex CLI/app, and Google Antigravity. Sources:
 
 - pi-kit: <https://pi-kit.dev/> and <https://pi-kit.dev/docs>.
 - omp documentation: <https://omp.sh/docs> and its full text at <https://omp.sh/llms-full.txt>.
@@ -77,6 +77,8 @@ PiS already covers core pi desktop workflows (R-01 to R-32). Before tagging `v0.
 
 ### Additions
 
+0.0.39 ships A-01, U-01 to U-06, C-01 for `SettingsDialog.tsx` and `bridge.ts`, and C-02. A-02, A-03, A-04, U-07, and C-03 to C-06 remain open for 0.1.0.
+
 | ID | Priority | Item | Layer | Target | Why |
 |---|---|---|---|---|---|
 | A-01 | P0 | Inline line-comment diff review | PiS | Pre-0.1.0 | Claude Code desktop lets reviewers comment directly on changed diff lines and feed those comments into the next prompt. PiS has hunk staging and Review mode, but lacks line-level comment drafting. |
@@ -103,7 +105,7 @@ Keep PiS focused on being a fast, calm desktop shell for pi. Move non-UI domain 
 
 ### UI/UX optimizations
 
-Measured on 2026-12-18 (PiS 0.0.38) against `dev:web` using `ego-browser` (`1800×1054`) and `react-doctor`:
+Measured on 2026-12-18 (PiS 0.0.38) against `dev:web` using `ego-browser` (`1800×1054`) and `react-doctor`. 0.0.39 fixes U-01 to U-06.
 
 | ID | Priority | Area | Change |
 |---|---|---|---|

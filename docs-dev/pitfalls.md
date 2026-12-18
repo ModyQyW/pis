@@ -260,8 +260,10 @@ an unknown app id.
 ### P-042 — Bridge source must be versioned
 **Symptom.** Editing `bridge.ts` without bumping `bridge.Version` leaves pi
 loading the old file from app data.
-**Rule.** Bump `internal/bridge/bridge.go` `Version` whenever the source
-changes; `Ensure` writes a new file and removes older `pis-bridge-*.ts`.
+**Rule.** Do not hardcode `Version` in `internal/bridge/bridge.go`. The file
+derives it from the SHA-256 hash of all embedded bridge files. Add each new
+embedded file to `files` in `bridge.go`. `Ensure` writes the new directory and
+removes older `pis-bridge-*` directories.
 
 ### P-043 — Approval text needs human risk labels
 **Symptom.** The first approval dialog showed a raw regular expression, which
