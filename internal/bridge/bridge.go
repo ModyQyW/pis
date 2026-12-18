@@ -4,15 +4,16 @@
 package bridge
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 )
-
-// Version changes whenever the extension source changes.
-const Version = "12"
 
 const (
 	extensionPrefix = "pis-bridge-"
@@ -34,15 +35,54 @@ var (
 	toolsExtraSource string
 	//go:embed tools_web.ts
 	toolsWebSource string
+	//go:embed policy.ts
+	policySource string
+	//go:embed rules.ts
+	rulesSource string
+	//go:embed workspace.ts
+	workspaceSource string
+	//go:embed memory_store.ts
+	memoryStoreSource string
+	//go:embed agents_client.ts
+	agentsClientSource string
 )
 
 var files = map[string]string{
-	entryFile:        bridgeSource,
-	"lsp.ts":         lspSource,
-	"dap.ts":         dapSource,
-	"workflows.ts":   workflowsSource,
-	"tools_extra.ts": toolsExtraSource,
-	"tools_web.ts":   toolsWebSource,
+	entryFile:          bridgeSource,
+	"lsp.ts":           lspSource,
+	"dap.ts":           dapSource,
+	"workflows.ts":     workflowsSource,
+	"tools_extra.ts":   toolsExtraSource,
+	"tools_web.ts":     toolsWebSource,
+	"policy.ts":        policySource,
+	"rules.ts":         rulesSource,
+	"workspace.ts":     workspaceSource,
+	"memory_store.ts":  memoryStoreSource,
+	"agents_client.ts": agentsClientSource,
+}
+
+// Version is the first 12 hex characters of the SHA-256 digest of the
+// embedded extension files. It changes when any embedded file changes.
+var Version = contentHash(files)
+
+// contentHash hashes each file name, a NUL byte, the content length in
+// decimal, a NUL byte, and the content, in sorted file-name order.
+func contentHash(source map[string]string) string {
+	names := make([]string, 0, len(source))
+	for name := range source {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	digest := sha256.New()
+	for _, name := range names {
+		content := source[name]
+		digest.Write([]byte(name))
+		digest.Write([]byte{0})
+		digest.Write([]byte(strconv.Itoa(len(content))))
+		digest.Write([]byte{0})
+		digest.Write([]byte(content))
+	}
+	return hex.EncodeToString(digest.Sum(nil)[:6])
 }
 
 // Ensure writes the bridge extension under dir/extensions and returns its

@@ -1,6 +1,6 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -32,10 +32,13 @@ async function loadBridge(
     memory?: { enabled: boolean; file: string };
     agents?: { url: string; token: string };
     enforceRules?: boolean;
+    workspace?: string;
+    rootsFile?: string;
   } = {},
 ) {
   process.env.PIS_GUARD = policy;
-  process.env.PIS_WORKSPACE = "/tmp";
+  process.env.PIS_WORKSPACE = options.workspace ?? "/tmp";
+  process.env.PIS_ROOTS_FILE = options.rootsFile ?? "";
   process.env.PIS_RULES = options.rules ?? "";
   process.env.PIS_ENFORCE_RULES = options.enforceRules ? "1" : "0";
   process.env.PIS_GRANTS_FILE = options.grants ?? "";
@@ -262,8 +265,11 @@ describe("bridge guard", () => {
       "git push --mirror origin",
       "git push origin :feature",
       "git restore .",
+      "git restore src/app.ts",
       "git checkout .",
       "git branch -D main",
+      "git branch -d old",
+      "git branch --delete old",
       "git stash drop",
       "rm -R build",
     ]) {
@@ -285,6 +291,92 @@ describe("bridge guard", () => {
         }),
       );
       expect(prompt).toBe("");
+    }
+  });
+
+  it("asks before writing flags, clock changes, and git config overrides in Smart", async () => {
+    const { handlers } = await loadBridge();
+    for (const command of [
+      "sed --in-place s/a/b/ f",
+      "sort -o/tmp/out.txt f",
+      "date -s 2020-01-01",
+      "date -us 2030-01-01",
+      "date --set=2030-01-01",
+      "tree -oout.txt",
+      "rg --pre rm x",
+      "git -C . -c diff.external=touch diff",
+      "git --no-pager -c core.pager=rm log",
+      "go env -w GOPATH=/tmp/x",
+      "go -C . env -w GOPATH=/tmp/x",
+      "go env -u GOFLAGS",
+    ]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).not.toBe("");
+    }
+  });
+
+  it("allows read-only date formats and git log -c in Smart", async () => {
+    const { handlers } = await loadBridge();
+    for (const command of ["date -Is", "date -Iseconds", "git log -c", "git diff -c"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toBe("");
+    }
+  });
+
+  it("asks before globbing or following a symlink to a sensitive file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pis-workspace-"));
+    const workspace = join(dir, "ws");
+    const outside = join(dir, "outside");
+    mkdirSync(workspace);
+    mkdirSync(outside);
+    writeFileSync(join(outside, "auth.json"), "{}");
+    symlinkSync(join(outside, "auth.json"), join(workspace, "leak"));
+    const { handlers } = await loadBridge("smart", ["bash"], () => {}, { workspace });
+    for (const command of [
+      "cat auth.json*",
+      "cat auth.jso?",
+      "cat .e?v",
+      "cat [.]env",
+      "cat {foo/auth.json,bar}",
+      "cat leak",
+    ]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).not.toBe("");
+    }
+  });
+
+  it("asks before git checkout of an existing path in Smart", async () => {
+    const workspace = mkdtempSync(join(tmpdir(), "pis-checkout-"));
+    writeFileSync(join(workspace, "file.txt"), "x");
+    const { handlers } = await loadBridge("smart", ["bash"], () => {}, { workspace });
+    for (const command of ["git checkout file.txt", "git checkout main"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName: "bash", input: { command } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      if (command.endsWith("file.txt")) expect(prompt).not.toBe("");
+      else expect(prompt).toBe("");
     }
   });
 
@@ -381,6 +473,9 @@ describe("bridge plan and path rules", () => {
       "tree -oout.txt",
       "git log --output=file",
       "git branch -D main",
+      "go env -w GOPATH=/tmp/x",
+      "go -C . env -w GOPATH=/tmp/x",
+      "go env -u GOFLAGS",
       "rg --pre rm x",
       "awk 'BEGIN{system(\"rm x\")}'",
     ]) {
@@ -505,7 +600,11 @@ describe("bridge plan and path rules", () => {
       'grep -n "a > b" src/x.ts',
       'echo "use > to redirect"',
       "git log --format=%h | head -5",
+      "git log -c",
       "go test ./...",
+      "go -C . test ./...",
+      "date -Is",
+      "date -Iseconds",
     ]) {
       const result = await handlers.get("tool_call")!(
         { toolName: "bash", input: { command } },
@@ -577,7 +676,15 @@ describe("bridge plan and path rules", () => {
       );
       expect(result?.block).toBe(true);
     }
-    for (const command of ["git branch", "git branch -a", "git branch -vv"]) {
+    for (const command of [
+      "git branch",
+      "git branch -a",
+      "git branch -vv",
+      "git branch --contains HEAD",
+      "git branch --merged main",
+      "git branch --points-at HEAD",
+      "git branch --list old",
+    ]) {
       const result = await handlers.get("tool_call")!(
         { toolName: "bash", input: { command } },
         ctx,

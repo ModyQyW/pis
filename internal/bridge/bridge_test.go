@@ -77,6 +77,34 @@ func TestEmbeddedFilesCoverLocalImports(t *testing.T) {
 	}
 }
 
+func TestVersionIsContentHash(t *testing.T) {
+	pattern := regexp.MustCompile(`^[0-9a-f]{12}$`)
+	if !pattern.MatchString(Version) {
+		t.Fatalf("Version = %q, want 12 lowercase hex characters", Version)
+	}
+	if got, again := contentHash(files), contentHash(files); got != again {
+		t.Fatalf("contentHash is not deterministic: %q != %q", got, again)
+	}
+	if got := contentHash(files); got != Version {
+		t.Fatalf("Version = %q, want content hash %q", Version, got)
+	}
+	changed := make(map[string]string, len(files))
+	for name, source := range files {
+		changed[name] = source
+	}
+	name := entryFile
+	original := changed[name]
+	if original == "" {
+		t.Fatalf("%s is empty", name)
+	}
+	bytes := []byte(original)
+	bytes[0] ^= 0x01
+	changed[name] = string(bytes)
+	if got := contentHash(changed); got == Version {
+		t.Fatalf("changing one byte in %s did not change the hash", name)
+	}
+}
+
 func TestEnsureRejectsEmptyDir(t *testing.T) {
 	if _, err := Ensure(""); err == nil {
 		t.Fatal("want error")

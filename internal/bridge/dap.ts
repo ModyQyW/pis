@@ -732,10 +732,17 @@ class DapSession {
     launch.catch(() => {
       // The await below reports the failure; this avoids an early rejection.
     });
+    const grace = Promise.withResolvers<void>();
+    const graceTimer = setTimeout(grace.resolve, 500);
     try {
-      await channel.waitEvent("initialized", REQUEST_TIMEOUT);
+      await Promise.race([
+        channel.waitEvent("initialized", REQUEST_TIMEOUT),
+        launch.then(() => grace.promise),
+      ]);
     } catch {
       // Some adapters omit the event; breakpoints still work after launch.
+    } finally {
+      clearTimeout(graceTimer);
     }
     const lines = [`Started ${this.adapterId} debug session.`];
     if (params.breakpoints && params.breakpoints.length > 0) {

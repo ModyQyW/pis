@@ -152,12 +152,16 @@ function runShell(
   cwd: string,
   timeout = 120_000,
 ): { status: number | null; stdout: string; stderr: string; timedOut: boolean } {
-  const result = spawnSync("sh", ["-c", command], {
+  const options = {
     cwd,
     timeout,
-    encoding: "utf8",
+    encoding: "utf8" as const,
     maxBuffer: 2 << 20,
-  });
+  };
+  const result =
+    process.platform === "win32"
+      ? spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command], options)
+      : spawnSync("sh", ["-c", command], options);
   const error = result.error as NodeJS.ErrnoException | undefined;
   return {
     status: result.status,
@@ -1042,11 +1046,8 @@ export class Workflows {
           this.recordGoal();
         } else if (result.status !== 1) {
           this.goal.paused = true;
-          this.notify(
-            ctx,
-            `Goal finish check failed (exit ${result.status ?? "timeout"}). Goal paused.`,
-            "error",
-          );
+          const label = result.timedOut ? "timeout" : (result.status ?? "error");
+          this.notify(ctx, `Goal finish check failed (exit ${label}). Goal paused.`, "error");
           this.syncGoal(ctx);
           this.recordGoal();
         }
@@ -1089,11 +1090,8 @@ export class Workflows {
       if (result.status === 1) return false;
       this.loop = null;
       this.status(ctx, "pis:loop", undefined);
-      this.notify(
-        ctx,
-        `Loop stopped: condition command failed (exit ${result.status ?? "timeout"}).`,
-        "error",
-      );
+      const label = result.timedOut ? "timeout" : (result.status ?? "error");
+      this.notify(ctx, `Loop stopped: condition command failed (exit ${label}).`, "error");
       return null;
     };
     if (loop.until) {
