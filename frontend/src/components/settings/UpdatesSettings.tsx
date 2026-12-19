@@ -8,9 +8,10 @@ import { toast } from "../../lib/toast";
 import type { Bootstrap, Diagnostics } from "../../lib/types";
 import type { UpdateStatus } from "../../mygo";
 import { Button } from "../ui/button";
-import { CheckboxField } from "../ui/checkbox";
 import { FormSection } from "../ui/form-section";
+import { InfoTip } from "../ui/info-tip";
 import { Select } from "../ui/select";
+import { SwitchField } from "../ui/switch";
 import { useSettingsSave } from "./useSettingsSave";
 
 /** Automatic update intervals in minutes, with their labels. */
@@ -50,6 +51,11 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
   return (
     <FormSection
       title={tr("Updates")}
+      titleInfo={
+        <InfoTip label={tr("About updates")}>
+          {tr("Check for releases, download an update, and choose restart behavior.")}
+        </InfoTip>
+      }
       description={tr(
         "Updates come from GitHub Releases. A downloaded update waits for a restart.",
       )}
@@ -103,7 +109,7 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
           {tr("Release page")}
         </Button>
       </div>
-      <p className="mt-1.5 text-micro leading-4 text-faint">
+      <p className="mt-2 text-micro leading-5 text-faint">
         {update?.ready
           ? tr("Version {version} is ready. Restart to apply it.", {
               version: update.available || "",
@@ -115,13 +121,13 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
               })}
       </p>
       {update?.blocked ? (
-        <p className="mt-1 text-micro leading-4 text-warning">
+        <p className="mt-1.5 text-micro leading-5 text-warning">
           {tr("A chat is running. Stop it before you update.")}
         </p>
       ) : null}
 
-      <div className="mt-3 flex flex-col gap-2">
-        <CheckboxField
+      <div className="mt-4 flex flex-col gap-2.5">
+        <SwitchField
           checked={update?.automaticChecks ?? true}
           disabled={busy}
           onCheckedChange={async (checked) => {
@@ -135,18 +141,11 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
               setBusy(false);
             }
           }}
+          label={tr("Check for updates automatically")}
+          description={tr("PiS checks in the background and shows the update window.")}
           ariaLabel={tr("Check for updates automatically")}
-          className="items-start gap-2 text-label leading-4 text-subtle"
-          checkboxClassName="mt-0.5"
-        >
-          <span>
-            {tr("Check for updates automatically")}
-            <span className="block text-micro text-faint">
-              {tr("PiS checks in the background and shows the update window.")}
-            </span>
-          </span>
-        </CheckboxField>
-        <label className="flex items-center gap-2 text-label text-subtle">
+        />
+        <label className="flex flex-wrap items-center gap-2 text-label text-subtle">
           <span>{tr("Check every")}</span>
           <Select
             value={String(boot.settings.checkInterval)}
@@ -159,9 +158,9 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
             disabled={busy || !(update?.automaticChecks ?? true)}
             className="w-28"
           />
-          <span className="text-micro text-faint">{tr("Applies after a restart.")}</span>
+          <span className="text-micro leading-5 text-faint">{tr("Applies after a restart.")}</span>
         </label>
-        <CheckboxField
+        <SwitchField
           checked={update?.automaticDownloads ?? false}
           disabled={busy}
           onCheckedChange={async (checked) => {
@@ -175,62 +174,34 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
               setBusy(false);
             }
           }}
+          label={tr("Download updates automatically")}
+          description={tr("The new version starts at the next launch.")}
           ariaLabel={tr("Download updates automatically")}
-          className="items-start gap-2 text-label leading-4 text-subtle"
-          checkboxClassName="mt-0.5"
-        >
-          <span>
-            {tr("Download updates automatically")}
-            <span className="block text-micro text-faint">
-              {tr("The new version starts at the next launch.")}
-            </span>
-          </span>
-        </CheckboxField>
-        <CheckboxField
+        />
+        <SwitchField
           checked={boot.settings.showUpdateButton}
           disabled={busy}
           onCheckedChange={(checked) => void savePref({ showUpdateButton: checked })}
+          label={tr("Show a restart button in the top bar")}
+          description={tr("The button appears when an update is ready.")}
           ariaLabel={tr("Show a restart button in the top bar")}
-          className="items-start gap-2 text-label leading-4 text-subtle"
-          checkboxClassName="mt-0.5"
-        >
-          <span>
-            {tr("Show a restart button in the top bar")}
-            <span className="block text-micro text-faint">
-              {tr("The button appears when an update is ready.")}
-            </span>
-          </span>
-        </CheckboxField>
-        <CheckboxField
+        />
+        <SwitchField
           checked={boot.settings.resumeAfterUpdate}
           disabled={busy}
           onCheckedChange={(checked) => void savePref({ resumeAfterUpdate: checked })}
+          label={tr("Continue the chat after a restart")}
+          description={tr("PiS reopens the chat that was active before the restart.")}
           ariaLabel={tr("Continue the chat after a restart")}
-          className="items-start gap-2 text-label leading-4 text-subtle"
-          checkboxClassName="mt-0.5"
-        >
-          <span>
-            {tr("Continue the chat after a restart")}
-            <span className="block text-micro text-faint">
-              {tr("PiS reopens the chat that was active before the restart.")}
-            </span>
-          </span>
-        </CheckboxField>
-        <CheckboxField
+        />
+        <SwitchField
           checked={boot.settings.blockUpdateWhileRunning}
           disabled={busy}
           onCheckedChange={(checked) => void savePref({ blockWhileRunning: checked })}
+          label={tr("Do not update while a chat is running")}
+          description={tr("PiS refuses to check, download, or restart until the run stops.")}
           ariaLabel={tr("Do not update while a chat is running")}
-          className="items-start gap-2 text-label leading-4 text-subtle"
-          checkboxClassName="mt-0.5"
-        >
-          <span>
-            {tr("Do not update while a chat is running")}
-            <span className="block text-micro text-faint">
-              {tr("PiS refuses to check, download, or restart until the run stops.")}
-            </span>
-          </span>
-        </CheckboxField>
+        />
       </div>
     </FormSection>
   );
@@ -277,9 +248,14 @@ export function DiagnosticsSection({ boot }: { boot: Bootstrap }) {
   return (
     <FormSection
       title={tr("Diagnostics")}
+      titleInfo={
+        <InfoTip label={tr("About diagnostics")}>
+          {tr("Copy versions, paths, and logs for a support report.")}
+        </InfoTip>
+      }
       description={tr("Paths and versions only. Prompts and credentials are never included.")}
     >
-      <div className="rounded-lg border border-border bg-canvas p-3 font-mono text-micro leading-5 text-subtle">
+      <div className="rounded-lg border border-border bg-canvas p-3.5 font-mono text-micro leading-5 text-subtle">
         <div className="truncate">data {diag?.dataDir ?? boot.dataDir}</div>
         <div className="truncate">settings {diag?.settings ?? "settings.json"}</div>
         {diag?.logDir ? <div className="truncate">logs {diag.logDir}</div> : null}
@@ -290,7 +266,7 @@ export function DiagnosticsSection({ boot }: { boot: Bootstrap }) {
           </div>
         ))}
       </div>
-      <div className="mt-2 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={copyReport}>
           <Clipboard size={12} />
           {tr("Copy report")}

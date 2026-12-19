@@ -4,6 +4,7 @@ import { CheckboxField } from "@/components/ui/checkbox";
 import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { FormSection } from "@/components/ui/form-section";
+import { InfoTip } from "@/components/ui/info-tip";
 import { SectionLabel } from "@/components/ui/section-label";
 import { Select } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -14,7 +15,6 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
-  Info,
   Loader2,
   LogIn,
   Plus,
@@ -57,21 +57,6 @@ const API_OPTIONS = [
   "openai-codex-responses",
   "google-vertex",
 ];
-
-/** Small info icon whose tooltip explains a settings concept. */
-function InfoTip({ label, text }: { label: string; text: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        aria-label={label}
-        className="flex size-5 shrink-0 items-center justify-center rounded-sm text-faint hover:bg-surface-2 hover:text-fg"
-      >
-        <Info size={12} />
-      </TooltipTrigger>
-      <TooltipContent>{text}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 function emptyProvider(): ProviderInput {
   return {
@@ -426,7 +411,7 @@ export function PiConfigPanel({
         className={
           embedded
             ? "m-0 min-w-0 border-0 p-0"
-            : "m-0 min-h-0 min-w-0 flex-1 overflow-y-auto scroll-thin border-0 px-5 py-4"
+            : "m-0 min-h-0 min-w-0 flex-1 overflow-y-auto scroll-thin border-0 px-6 py-5"
         }
       >
         {needsConfirm && snapshot ? (
@@ -447,7 +432,7 @@ export function PiConfigPanel({
                   }`
                 : ""}
             </p>
-            <p className="mt-0.5 text-micro leading-4 text-subtle">
+            <p className="mt-0.5 text-micro leading-5 text-subtle">
               {snapshot.defaults.provider || snapshot.defaults.model
                 ? t("Default model: {model}", {
                     model: [snapshot.defaults.provider, snapshot.defaults.model]
@@ -478,7 +463,7 @@ export function PiConfigPanel({
           </div>
         ) : (
           <>
-            <div className="mb-5 rounded-lg border border-border bg-canvas px-3 py-2">
+            <div className="mb-5 rounded-lg border border-border bg-canvas px-3.5 py-3">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 break-all font-mono text-micro text-subtle">
                   {snapshot.agentDir}
@@ -509,7 +494,7 @@ export function PiConfigPanel({
                   <TooltipContent>{t("Reveal pi config folder")}</TooltipContent>
                 </Tooltip>
               </div>
-              <p className="mt-1 text-micro leading-4 text-faint">
+              <p className="mt-1 text-micro leading-5 text-faint">
                 {t("PiS writes these files directly and does not copy them.")}
               </p>
               <div className="mt-1 space-y-0.5 font-mono text-micro text-faint">
@@ -522,7 +507,7 @@ export function PiConfigPanel({
             </div>
 
             {snapshot.warnings?.length ? (
-              <ul className="mb-5 space-y-1 rounded-lg border border-warning/25 bg-warning/5 px-3 py-2 text-micro leading-4 text-warning">
+              <ul className="mb-5 space-y-1.5 rounded-lg border border-warning/25 bg-warning/5 px-3.5 py-2.5 text-micro leading-5 text-warning">
                 {snapshot.warnings.map((warning) => (
                   <li key={warning}>{warning}</li>
                 ))}
@@ -533,6 +518,11 @@ export function PiConfigPanel({
               <FormSection
                 divided
                 title={t("Defaults")}
+                titleInfo={
+                  <InfoTip label={t("About defaults")}>
+                    {t("The model pi and new sessions start with.")}
+                  </InfoTip>
+                }
                 description={t(
                   "The model pi and new sessions start with. Built-in models come from pi; custom models come from models.json.",
                 )}
@@ -614,7 +604,7 @@ export function PiConfigPanel({
                                   onClick={() => setModelProvider(id)}
                                   aria-pressed={scopedProvider === id}
                                   className={cn(
-                                    "flex w-full items-center rounded-md px-2 py-1.5 text-left text-micro transition-colors",
+                                    "flex w-full items-center rounded-md px-2.5 py-2 text-left text-micro leading-5 transition-colors",
                                     scopedProvider === id
                                       ? "bg-surface-2 font-medium text-fg"
                                       : "text-subtle hover:bg-surface-2 hover:text-fg",
@@ -668,7 +658,7 @@ export function PiConfigPanel({
                   ) : null}
                 </div>
                 {snapshot.projectDefaults ? (
-                  <p className="mt-2 rounded-md border border-warning/25 bg-warning/5 px-2 py-1.5 text-micro leading-4 text-warning">
+                  <p className="mt-2 rounded-lg border border-warning/25 bg-warning/5 px-3 py-2.5 text-micro leading-5 text-warning">
                     {t(
                       "This project sets its own startup default ({model}). It overrides the user default for new sessions in this project.",
                       {
@@ -687,6 +677,11 @@ export function PiConfigPanel({
               <FormSection
                 divided={!section}
                 title={t("Models and providers")}
+                titleInfo={
+                  <InfoTip label={t("About models and providers")}>
+                    {t("Providers come from models.json or pi sign-in. Changes apply to pi.")}
+                  </InfoTip>
+                }
                 description={t(
                   "Providers configured in models.json. Built-in providers use pi sign-in.",
                 )}
@@ -734,7 +729,7 @@ export function PiConfigPanel({
                     {snapshot.providers.map((p) => (
                       <li
                         key={p.id}
-                        className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2"
+                        className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-2/40 px-3.5 py-2.5"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -796,12 +791,11 @@ export function PiConfigPanel({
                 divided={!section}
                 title={t("Skills")}
                 titleInfo={
-                  <InfoTip
-                    label={t("About skills")}
-                    text={t(
+                  <InfoTip label={t("About skills")}>
+                    {t(
                       "A skill is a set of instructions pi loads when a task needs it. Each skill owns a folder with a SKILL.md file.",
                     )}
-                  />
+                  </InfoTip>
                 }
                 description={t(
                   "Skills pi discovers in its folders and the paths configured in settings.json.",
@@ -862,12 +856,11 @@ export function PiConfigPanel({
                 divided={!section}
                 title={t("Extensions")}
                 titleInfo={
-                  <InfoTip
-                    label={t("About extensions")}
-                    text={t(
+                  <InfoTip label={t("About extensions")}>
+                    {t(
                       "An extension is a file or folder pi loads directly. A Pi package is an install unit that can bring extensions, skills, and commands.",
                     )}
-                  />
+                  </InfoTip>
                 }
                 description={t(
                   "Extension files and folders. Packages are installed by pi at session start.",
@@ -903,12 +896,11 @@ export function PiConfigPanel({
                 <div className="mt-4 border-t border-border pt-3">
                   <div className="flex items-center gap-1.5">
                     <SectionLabel>{t("Pi packages")}</SectionLabel>
-                    <InfoTip
-                      label={t("About Pi packages")}
-                      text={t(
+                    <InfoTip label={t("About Pi packages")}>
+                      {t(
                         "pi installs a package and loads what it exports at session start. Removing it from the list leaves its files on disk.",
                       )}
-                    />
+                    </InfoTip>
                   </div>
                   <PathForm
                     value={packageSource}
@@ -918,15 +910,15 @@ export function PiConfigPanel({
                     busy={busy}
                     onAdd={() => void addPackage()}
                   />
-                  <p className="mt-1.5 text-micro leading-4 text-faint">
+                  <p className="mt-2 text-micro leading-5 text-faint">
                     {t("Examples: npm:pi-web-access, git:github.com/user/repo, or a local path.")}
                   </p>
                   {snapshot.packages.length ? (
-                    <ul className="mt-2 space-y-1">
+                    <ul className="mt-2.5 space-y-2">
                       {snapshot.packages.map((pkg) => (
                         <li
                           key={`${pkg.project}:${pkg.source}`}
-                          className="flex items-center gap-2 rounded-md bg-surface-2/40 px-2.5 py-1.5"
+                          className="flex items-center gap-2.5 rounded-lg bg-surface-2/40 px-3 py-2 text-label"
                         >
                           <span className="min-w-0 flex-1 truncate font-mono text-micro text-subtle">
                             {pkg.source}
@@ -960,6 +952,11 @@ export function PiConfigPanel({
               <FormSection
                 divided={!section}
                 title={t("MCP servers")}
+                titleInfo={
+                  <InfoTip label={t("About MCP servers")}>
+                    {t("MCP servers connect tools from mcp.json when a session starts.")}
+                  </InfoTip>
+                }
                 description={t(
                   "Servers from pi's mcp.json. pi connects enabled servers at session start.",
                 )}
@@ -971,7 +968,7 @@ export function PiConfigPanel({
                   ) : null
                 }
               >
-                <p className="mb-2 text-micro leading-4 text-faint">
+                <p className="mb-3 text-micro leading-5 text-faint">
                   {t("Servers use pi's mcp.json format.")}{" "}
                   <a
                     href="https://pi.dev/docs/latest/mcp"
@@ -987,11 +984,11 @@ export function PiConfigPanel({
                   </a>
                 </p>
                 {snapshot.mcp.length ? (
-                  <ul className="space-y-1">
+                  <ul className="mt-2.5 space-y-2">
                     {snapshot.mcp.map((server) => (
                       <li
                         key={`${server.source}:${server.name}`}
-                        className="flex items-center gap-2 rounded-md bg-surface-2/40 px-2.5 py-1.5"
+                        className="flex items-center gap-2.5 rounded-lg bg-surface-2/40 px-3 py-2"
                       >
                         <span className="text-label">{server.name}</span>
                         <SourceBadge source={server.source} />
@@ -1013,7 +1010,7 @@ export function PiConfigPanel({
               </FormSection>
             ) : null}
 
-            <p className="mt-1 text-micro leading-4 text-faint">
+            <p className="mt-2 text-micro leading-5 text-faint">
               {t("Settings are written to pi's own files. PiS does not copy or cache them.")}
             </p>
           </>
@@ -1214,7 +1211,7 @@ function ProviderForm({
         </span>
       </div>
       {storedKey && !input.apiKey && input.baseUrl.trim() !== originalBaseUrl.trim() ? (
-        <p className="mt-1.5 rounded-md border border-warning/25 bg-warning/5 px-2 py-1.5 text-micro leading-4 text-warning">
+        <p className="mt-2 rounded-lg border border-warning/25 bg-warning/5 px-3 py-2.5 text-micro leading-5 text-warning">
           {t(
             "The stored API key will be sent to the new base URL. Re-enter the key if the host changed.",
           )}
@@ -1342,11 +1339,11 @@ function ResourceList({
     return <p className="text-label text-faint">{empty}</p>;
   }
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-1.5">
       {items.map((item) => (
         <li
           key={`${item.source}:${item.path}`}
-          className="flex items-start gap-2 rounded-md bg-surface-2/40 px-2.5 py-1.5"
+          className="flex items-start gap-2.5 rounded-lg bg-surface-2/40 px-3.5 py-2.5"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -1367,7 +1364,7 @@ function ResourceList({
               {!item.active ? <InactiveBadge /> : null}
             </div>
             {item.description ? (
-              <p className="mt-0.5 line-clamp-2 text-micro leading-4 text-subtle">
+              <p className="mt-0.5 line-clamp-2 text-micro leading-5 text-subtle">
                 {item.description}
               </p>
             ) : null}

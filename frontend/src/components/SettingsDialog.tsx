@@ -114,7 +114,7 @@ export function SettingsDialog({
               section={section}
               onSelect={setSection}
             />
-            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
+            <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-thin px-6 py-5">
               {filtered.length === 0 ? (
                 <div className="py-12 text-center text-label text-faint">
                   {tr("No settings match")}
@@ -139,7 +139,7 @@ export function SettingsDialog({
               )}
               {piMounted ? (
                 <div className={active.source === "pi" && filtered.length > 0 ? "" : "hidden"}>
-                  <p className="mb-3 text-label leading-4 text-faint">
+                  <p className="mb-4 text-label leading-5 text-faint">
                     {tr(
                       "These controls read and write pi's own settings. The file paths are shown below.",
                     )}

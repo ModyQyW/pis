@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
 
-import { SectionLabel } from "./section-label";
-
 /** A settings form section with an optional action and divider. */
 export function FormSection({
   title,
@@ -22,23 +20,23 @@ export function FormSection({
     <section
       className={
         divided
-          ? "mb-6 border-t border-border pt-4 first:border-t-0 first:pt-0 last:mb-1"
-          : "mb-6 last:mb-1"
+          ? "mb-7 border-t border-border pt-5 first:border-t-0 first:pt-0 last:mb-1"
+          : "mb-7 last:mb-1"
       }
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <SectionLabel>{title}</SectionLabel>
+            <h2 className="text-body-lg font-semibold tracking-tight text-fg">{title}</h2>
             {titleInfo}
           </div>
           {description ? (
-            <p className="mt-1 max-w-[620px] text-label leading-4 text-faint">{description}</p>
+            <p className="mt-1.5 max-w-[640px] text-label leading-5 text-faint">{description}</p>
           ) : null}
         </div>
         {actions ? <div className="shrink-0">{actions}</div> : null}
       </div>
-      <div className="mt-2.5">{children}</div>
+      <div className="mt-4">{children}</div>
     </section>
   );
 }

@@ -119,7 +119,7 @@ export function WorktreeDialog({
                   <div className="text-label font-medium">
                     {t("Move current session to a worktree")}
                   </div>
-                  <p className="text-micro leading-4 text-faint">
+                  <p className="text-micro leading-5 text-faint">
                     {t(
                       "Creates a branch and linked checkout, copies uncommitted and untracked changes, and continues in a copied session. The original stays unchanged.",
                     )}
@@ -169,11 +169,11 @@ export function WorktreeDialog({
                   {t("Reading worktrees…")}
                 </div>
               ) : (
-                <ul className="space-y-1">
+                <ul className="space-y-1.5">
                   {list.map((wt) => (
                     <li
                       key={wt.path}
-                      className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2"
+                      className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-2/40 px-3.5 py-2.5"
                     >
                       <GitBranch size={12} className="mt-0.5 shrink-0 text-faint" />
                       <div className="min-w-0 flex-1">

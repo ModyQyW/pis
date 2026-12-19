@@ -142,12 +142,11 @@ const zh: Record<string, string> = {
   "Ask all": "全部询问",
   "Allow all": "全部允许",
   "Approval source": "审批来源",
-  Active: "已启用",
-  Off: "已关闭",
+  Active: "使用中",
+  Off: "未开启",
   "Open documentation": "打开文档",
-  "Installed. Inactive while PiS approvals are on.": "已安装。PiS 审批开启时不生效。",
-  "Decides each tool call while PiS approvals are off.": "PiS 审批关闭时由它决定每次工具调用。",
-  "No prompts. Built-in approvals stay off.": "不提示，内置审批保持关闭。",
+  "Decides each tool call while PiS approvals are off.": "PiS 审批未开启时由它决定每次工具调用。",
+  "No prompts. Built-in approvals stay off.": "不提示，内置审批保持未开启。",
   "PiS policy": "PiS 策略",
   "PiS can ask before a destructive command, a sensitive or protected read, or a change outside the project.":
     "PiS 可在破坏性命令、敏感或受保护路径的读取、或项目外修改前询问。",
@@ -156,8 +155,6 @@ const zh: Record<string, string> = {
   "Risky calls ask first.": "有风险的调用先询问。",
   "Every tool call asks.": "每次工具调用都询问。",
   Rules: "规则",
-  "One rule per line: allow, ask, or deny, then a tool and an optional match.":
-    "每行一条规则：allow、ask 或 deny，然后是工具和可选的匹配。",
   "Save rules": "保存规则",
   "Rules saved": "规则已保存",
   "Rules apply to new sessions.": "规则只对新会话生效。",
@@ -169,15 +166,8 @@ const zh: Record<string, string> = {
     "选择 PiS 会在安装其他防护时仍强制开启，两者可能都会询问。PiS 无法关闭已安装的审批扩展。",
   "Confine every pi process to the project folder. A write outside it fails. Reads, credentials, and the network stay open.":
     "把每个 pi 进程限制在项目文件夹内。写到其他位置会失败。读取、凭据和网络保持开放。",
-  "Sandbox source": "沙箱来源",
-  "PiS sandbox": "PiS 沙箱",
-  "No sandbox": "不启用沙箱",
   "Applies to new chats: a command can write only inside the project, pi's folders, the plan file, and temporary storage.":
     "只对新对话生效：命令只能写入项目、pi 的文件夹、计划文件和临时存储。",
-  "Runs inside pi. PiS cannot switch it on or off; both boundaries can stay on.":
-    "在 pi 内运行。PiS 无法开启或关闭它；两个边界可以同时启用。",
-  "No write boundary. A command can write anywhere pi can.":
-    "没有写入边界。命令可以写入 pi 能写入的任何位置。",
   "The PiS sandbox and a sandbox extension are independent; enabling one does not disable the other.":
     "PiS 沙箱和沙箱扩展相互独立；启用其中一个不会关闭另一个。",
   "A command can write in": "命令可以写入",
@@ -442,7 +432,6 @@ const zh: Record<string, string> = {
   "Code font size": "代码字号",
   "Interface size": "界面大小",
   "Send on Enter": "按 Enter 发送",
-  "{combo} sends and Enter adds a line.": "关闭时：{combo} 发送，Enter 换行。",
   "Discard uncommitted changes?": "丢弃未提交的更改？",
   "Force remove": "强制移除",
   "Git refused to remove this worktree: {error}\n\nForcing the removal deletes uncommitted files. The branch and committed work remain.":
@@ -480,7 +469,7 @@ const zh: Record<string, string> = {
   "Open Settings to locate a supported pi.": "打开设置以定位受支持的 pi。",
   "Open a project first": "请先打开项目",
   "No live session to compact": "没有可压缩的活动会话",
-  "Compaction failed": "压缩失败",
+  "Compaction failed": "压缩（Compaction）失败",
   "Branch cloned": "分支已克隆",
   "Moved to that point in the session": "已移动到会话中的该位置",
   "Forked into a new session": "已分叉为新会话",
@@ -656,7 +645,6 @@ const zh: Record<string, string> = {
   "Clear search": "清除搜索",
   "No settings match": "没有匹配的设置",
   Delete: "删除",
-  "Active source": "当前来源",
   "PiS guard": "PiS 防护",
   "PiS cannot switch an installed package off. Removing a package needs pi remove.":
     "PiS 无法关闭已安装的包。移除包需要使用 pi remove。",
@@ -690,12 +678,8 @@ const zh: Record<string, string> = {
     "未安装。请用 pi 安装此包，然后重新加载 pi 配置。",
   "Desktop control comes from an installed pi package. PiS adds no desktop tools of its own.":
     "电脑控制来自已安装的 pi 包。PiS 不提供自己的电脑控制工具。",
-  "Asks before a call that changes the desktop, and blocks one in Plan mode.":
-    "更改桌面时会先询问，在计划模式下则会阻止。",
   "Browser control comes from an installed pi package. PiS adds no browser tools of its own.":
     "浏览器控制来自已安装的 pi 包。PiS 不提供自己的浏览器工具。",
-  "Asks before a call that changes a browser, and blocks one in Plan mode.":
-    "更改浏览器时会先询问，在计划模式下则会阻止。",
   "These packages share the browser_ tool prefix. Use one at a time and remove the other with pi remove.":
     "这些包共用 browser_ 工具前缀。请一次只使用一个，并用 pi remove 移除另一个。",
   "Updates come from GitHub Releases. A downloaded update waits for a restart.":
@@ -716,13 +700,12 @@ const zh: Record<string, string> = {
     "预设可在模型选择器中一键设置模型和思考级别。",
   "A title is required.": "标题为必填项。",
   "Add fallback": "添加后备",
-  "Add memory": "添加记忆",
+  "Add memory": "添加记忆（Memory）",
   Agent: "代理",
   "Agent saved": "代理已保存",
   All: "全部",
   "Appended to this agent's system prompt.": "追加到该代理的系统提示词。",
   Approved: "已通过",
-  "Backend: local file": "后端：本地文件",
   "Base branch": "基础分支",
   CLI: "命令行工具",
   "Changes requested": "要求修改",
@@ -763,19 +746,19 @@ const zh: Record<string, string> = {
   "Discard the selected hunks?": "丢弃所选代码块？",
   "Discarded selected hunks": "已丢弃所选代码块",
   Draft: "草稿",
-  "Edit memory": "编辑记忆",
-  "Enable memory": "启用记忆",
+  "Edit memory": "编辑记忆（Memory）",
+  "Enable memory": "启用记忆（Memory）",
   Enabled: "已启用",
   Forget: "忘记",
-  "Forget memory": "忘记记忆",
-  "Forget this memory?": "忘记这条记忆？",
+  "Forget memory": "忘记记忆（Memory）",
+  "Forget this memory?": "忘记这条记忆（Memory）？",
   ID: "ID",
   "Include {path}": "包含 {path}",
   Instructions: "说明",
   Issues: "议题",
   Kind: "类型",
   "Loading…": "加载中…",
-  Memory: "记忆",
+  Memory: "记忆（Memory）",
   Message: "消息",
   Model: "模型",
   "Model roles saved": "模型角色已保存",
@@ -783,10 +766,10 @@ const zh: Record<string, string> = {
   "Named child agents run in their own pi session. They can work in parallel; you can steer or stop a run.":
     "命名子代理在各自的 pi 会话中运行，可并行工作；你可以引导或停止某个运行。",
   "New agent": "新建代理",
-  "New memory": "新建记忆",
+  "New memory": "新建记忆（Memory）",
   "New pull request": "新建拉取请求",
   "No changed files.": "没有更改的文件。",
-  "No memories saved.": "还没有保存的记忆。",
+  "No memories saved.": "还没有保存的记忆（Memory）。",
   "No models. Sign in with pi first.": "没有模型。请先用 pi 登录。",
   "No output yet.": "还没有输出。",
   "No runs yet.": "还没有运行。",
@@ -796,10 +779,8 @@ const zh: Record<string, string> = {
   "One commit": "一次提交",
   "Open a chat before starting a review.": "开始审查前请先打开对话。",
   Output: "输出",
-  "PiS stops the run when its reported cost reaches this amount. 0 turns the cap off.":
-    "当 pi 报告的费用达到此金额时，PiS 会停止本次运行。0 表示关闭上限。",
   Pin: "置顶",
-  "Pin this memory": "置顶这条记忆",
+  "Pin this memory": "置顶这条记忆（Memory）",
   Pinned: "已置顶",
   "Preset name": "预设名称",
   "Preset saved": "预设已保存",
@@ -819,7 +800,7 @@ const zh: Record<string, string> = {
   Runs: "运行",
   "Save agent": "保存代理",
   "Save cap": "保存上限",
-  "Save memory": "保存记忆",
+  "Save memory": "保存记忆（Memory）",
   "Save preset": "保存预设",
   "Save roles": "保存角色",
   "Save the current model as…": "将当前模型保存为…",
@@ -872,7 +853,7 @@ const zh: Record<string, string> = {
   "Why this change?": "为什么做这个更改？",
   "Working tree": "工作区",
   "Write a commit message.": "填写提交消息。",
-  "Write the memory first.": "先填写记忆内容。",
+  "Write the memory first.": "先填写记忆（Memory）内容。",
   generated: "自动生成",
   inherit: "继承",
   "not staged": "未暂存",
@@ -889,7 +870,7 @@ const zh: Record<string, string> = {
   plan: "计划",
   commit: "提交",
   task: "任务",
-  advisor: "顾问",
+  advisor: "顾问（Advisor）",
   judge: "评审",
   review: "审查",
   warning: "警告",
@@ -910,19 +891,17 @@ const zh: Record<string, string> = {
     "为任务分配模型。第一个模型失败时，角色会使用回退模型。",
   "Usage and spend": "用量与花费",
   "Costs come from pi's own usage reports.": "费用来自 pi 自己的用量报告。",
-  "Notes live in this app's data folder. They are never written to the project.":
-    "记忆笔记保存在本应用的数据文件夹中，不会写入项目。",
-  "Prewalk saved": "Prewalk 已保存",
+  "Prewalk saved": "预走（Prewalk）已保存",
   "Switch model after the first edit": "第一次编辑后切换模型",
   "Target model or role": "目标模型或角色",
   "A role id, provider/model, or provider/model:thinking. Empty uses the smol role.":
     "角色 id、provider/model 或 provider/model:thinking。留空时使用 smol 角色。",
   "The session plans and writes a todo list with the strong model, then switches after the first edit. Use /pis-prewalk off to cancel in a session.":
     "会话先用强模型规划和写待办，在第一次编辑后切换模型。在会话中用 /pis-prewalk off 取消。",
-  "Save prewalk": "保存 Prewalk",
-  "Advisor saved": "Advisor 已保存",
-  "Run an advisor model": "运行顾问模型",
-  "Advisor role": "顾问角色",
+  "Save prewalk": "保存预走（Prewalk）",
+  "Advisor saved": "顾问（Advisor）已保存",
+  "Run an advisor model": "运行顾问（Advisor）模型",
+  "Advisor role": "顾问（Advisor）角色",
   "Empty uses the advisor role, then slow.": "留空时使用 advisor 角色，然后使用 slow。",
   "When to review": "审查时机",
   "After each turn": "每轮结束后",
@@ -932,8 +911,8 @@ const zh: Record<string, string> = {
   "Extra priorities for the reviewer. WATCHDOG.md in the project is read too.":
     "给审查者的额外优先级。项目中的 WATCHDOG.md 也会被读取。",
   "The advisor reads recent messages and sends at most two notes: nit, concern, or blocker.":
-    "顾问读取近期消息，最多发送两条备注：nit、concern 或 blocker。",
-  "Save advisor": "保存 Advisor",
+    "顾问（Advisor）读取近期消息，最多发送两条备注：nit、concern 或 blocker。",
+  "Save advisor": "保存顾问（Advisor）",
   "Voice saved": "语音已保存",
   "Enable dictation and spoken replies": "启用听写和朗读回复",
   "Dictation shortcut": "听写快捷键",
@@ -944,10 +923,8 @@ const zh: Record<string, string> = {
   "Dictation uses the browser speech engine when it is available.":
     "浏览器支持时，听写使用浏览器语音引擎。",
   "Save voice": "保存语音",
-  "Compaction settings saved": "压缩设置已保存",
+  "Compaction settings saved": "压缩（Compaction）设置已保存",
   "Compact at token threshold": "在 token 阈值处压缩",
-  "Zero turns the threshold check off. Automatic compaction in pi still works.":
-    "设为 0 关闭阈值检查。pi 的自动压缩仍会工作。",
   "Check the threshold after each tool call": "每次工具调用后检查阈值",
   "Use /pis-handoff for a structured checkpoint and /pis-shake to drop bulk tool output, images, or thinking without a model call.":
     "用 /pis-handoff 创建结构化检查点，用 /pis-shake 在不调用模型的情况下丢弃大量工具输出、图片或思考。",
@@ -959,14 +936,11 @@ const zh: Record<string, string> = {
   Block: "阻止",
   Remind: "提醒",
   "Rule action": "规则动作",
-  "Pattern (regular expression)": "模式（正则表达式）",
   "Rule pattern": "规则模式",
   "Correction for the model": "给模型的纠正信息",
   "Rule message": "规则消息",
   "Add rule": "添加规则",
   "Save stream rules": "保存流规则",
-  "Block stops the run and sends the correction. Remind adds a note without stopping.":
-    "阻止会停止运行并发送纠正信息。提醒只添加备注，不停止运行。",
   "Keybindings saved": "快捷键已保存",
   "Vim keys in the prompt (Esc for normal mode)": "在输入框中使用 Vim 键（Esc 进入普通模式）",
   "Reset defaults": "恢复默认",
@@ -991,7 +965,7 @@ const zh: Record<string, string> = {
   "Keep the current model": "保持当前模型",
   "Starting…": "正在启动…",
   "Compact with focus": "按重点压缩",
-  "Handoff checkpoint": "交接检查点",
+  "Handoff checkpoint": "交接检查点（Handoff checkpoint）",
   "Drop bulk output": "丢弃大量输出",
   "Compaction summarizes the session. Focus text tells the summary what to keep.":
     "压缩会总结会话。重点文本告诉总结需要保留什么。",
@@ -1014,7 +988,7 @@ const zh: Record<string, string> = {
   "Prompt scheduled": "提示已安排",
   "Schedule a prompt": "安排提示",
   "PiS sends the prompt when the session is open after the due time. A closed session waits until you open it again.":
-    "到期后，如果会话处于打开状态，PiS 会发送提示。已关闭的会话会等到再次打开时发送。",
+    "到期后，如果会话处于打开状态，PiS 会发送提示。未打开的会话会等到再次打开时发送。",
   "Close schedule dialog": "关闭安排对话框",
   Prompt: "提示",
   "What should the session do?": "会话需要做什么？",
@@ -1023,7 +997,7 @@ const zh: Record<string, string> = {
   "Saved schedules": "已安排的提示",
   "No schedules saved.": "没有已安排的提示。",
   "Compact with focus…": "按重点压缩…",
-  "Handoff checkpoint…": "交接检查点…",
+  "Handoff checkpoint…": "交接检查点（Handoff checkpoint）…",
   "Drop bulk output…": "丢弃大量输出…",
   "Schedule prompt…": "安排提示…",
   "Pack session…": "打包会话…",
@@ -1048,13 +1022,13 @@ const zh: Record<string, string> = {
   "Start dictation": "开始听写",
   "Dictate a prompt ({shortcut})": "听写提示（{shortcut}）",
   "Dictate a prompt": "听写提示",
-  Prewalk: "预走",
-  Advisor: "顾问",
+  Prewalk: "预走（Prewalk）",
+  Advisor: "顾问（Advisor）",
   Voice: "语音",
-  Compaction: "压缩",
-  "Stream rules": "流规则",
+  Compaction: "压缩（Compaction）",
+  "Stream rules": "流规则（Stream rules）",
   Keybindings: "快捷键",
-  Profiles: "配置",
+  Profiles: "配置（Profiles）",
   "Plan with a strong model, then switch to a cheaper model after the first edit.":
     "先用强模型规划，在第一次编辑后切换到更便宜的模型。",
   "Attach a reviewer model that reads the run and sends short notes.":
@@ -1239,7 +1213,7 @@ const zh: Record<string, string> = {
   "Workflow overrides must be valid JSON: {error}": "工作流覆盖必须是有效的 JSON：{error}",
   "Workflow overrides must be a JSON object.": "工作流覆盖必须是 JSON 对象。",
   "Set roles, prewalk, compaction, and streamRules in .pis/settings.json. Leave empty to inherit user settings.":
-    "在 .pis/settings.json 中设置角色、预走、压缩和流规则。留空则继承用户设置。",
+    "在 .pis/settings.json 中设置角色、预走（Prewalk）、压缩（Compaction）和流规则（Stream rules）。留空则继承用户设置。",
   "Resource enabled": "资源已启用",
   "Resource disabled": "资源已停用",
   "Import from other agents": "从其他代理导入",
@@ -1281,8 +1255,8 @@ const zh: Record<string, string> = {
   "Session moved to {branch}": "会话已移到 {branch}",
   "Sign in to {name}": "登录 {name}",
   "Sign-in finished": "登录完成",
-  "Stop the run when the reported cost reaches this amount. 0 turns the limit off.":
-    "当报告的费用达到此金额时停止运行。0 表示关闭上限。",
+  "Stop the run when the reported cost reaches this amount. Example: 2.50 stops at $2.50. 0 turns the limit off.":
+    "当报告的费用达到此金额时停止运行。示例：2.50 会在 $2.50 时停止。0 表示关闭上限。",
   Test: "测试",
   "Unpin chat": "取消固定对话",
   "Web access": "网页访问",
@@ -1312,6 +1286,210 @@ const zh: Record<string, string> = {
   "Send comments to prompt": "将评论加入提示词",
   "Comments added to the prompt": "评论已加入提示词",
   "Could not add comments to the prompt": "无法将评论加入提示词",
+  "{path} is removed from the repository settings. Open chats keep the roots they started with.":
+    "{path} 会从仓库设置中移除。已打开的对话会保留启动时的根目录。",
+  "Cancel this schedule?": "取消这个定时任务？",
+  "The saved schedule is removed and will not send its prompt.":
+    "已保存的定时任务会被移除，不再发送提示词。",
+  "Cancel schedule": "取消定时任务",
+  "Clear repository overrides?": "清除仓库覆盖设置？",
+  "This removes the .pis/settings.json overrides for this workspace and returns to user settings. Project files stay untouched.":
+    "这会移除此工作区在 .pis/settings.json 中的覆盖设置，并恢复为用户设置。项目文件不受影响。",
+  "0 turns the threshold check off. Example: 120000 checks the context after it passes 120,000 tokens. Automatic compaction in pi still works.":
+    "设为 0 关闭阈值检查。示例：120000 会在上下文超过 120,000 个 token 后检查。pi 的自动压缩仍会工作。",
+  "A goal keeps one objective in the session context until you clear it. You can choose a source or turn the Goal button off.":
+    "目标会保留在会话上下文中，直到你清除它。你可以选择来源，或隐藏 Goal 按钮。",
+  "A role picks the model for one job, such as planning, commit messages, or review. Hover the info icon beside a role name to see its scenario.":
+    "角色为一项任务选择模型，例如计划、提交信息或审查。将鼠标悬停在角色名称旁的图标上可查看其适用场景。",
+  "About appearance": "关于外观",
+  "About approvals": "关于审批",
+  "About browser control": "关于浏览器控制",
+  "About computer control": "关于电脑控制",
+  "About defaults": "关于默认设置",
+  "About diagnostics": "关于诊断",
+  "About goal": "关于目标",
+  "About memory": "关于记忆（Memory）",
+  "About memory sources": "关于记忆（Memory）来源",
+  "About models and providers": "关于模型和提供方",
+  "About MCP servers": "关于 MCP 服务器",
+  "About notifications": "关于通知",
+  "About pi-web-access": "关于 pi-web-access",
+  "About PiS policy": "关于 PiS 策略",
+  "About plan mode": "关于计划模式",
+  "About repository settings": "关于仓库设置",
+  "About roles": "关于角色",
+  "About sandbox": "关于沙箱",
+  "About sandbox extensions": "关于沙箱扩展",
+  "About text and input": "关于文本和输入",
+  "About the pi executable": "关于 pi 可执行文件",
+  "About updates": "关于更新",
+  "About usage and spend": "关于用量和费用",
+  "About web access": "关于网页访问",
+  "Advisor source": "顾问（Advisor）来源",
+  "Allow browser control": "允许浏览器控制",
+  "Allow computer control": "允许电脑控制",
+  "Approvals ask before a risky command, a sensitive read, or a write outside the project. Choose one source to own the prompts.":
+    "审批会在风险命令、敏感读取或写入项目外时询问。请选择一个来源负责提示。",
+  "Asks a reviewer model for short notes while the session runs.":
+    "在会话运行期间请求审查模型（Advisor）提供简短备注。",
+  "Asks before a call that changes a browser, and blocks one in Plan mode while browser control is on.":
+    "在修改浏览器的调用前询问；开启浏览器控制时，计划模式会阻止这类调用。",
+  "Asks before a call that changes the desktop, and blocks one in Plan mode while computer control is on.":
+    "在修改桌面的调用前询问；开启电脑控制时，计划模式会阻止这类调用。",
+  "Automatic background learning, session search, and consolidation. Closer to Claude Code and Codex.":
+    "自动后台学习、会话搜索和整理。体验更接近 Claude Code 和 Codex。",
+  "Block stops the run and sends the correction to the model. Remind adds a note without stopping the run.":
+    "Block（阻止）停止运行，并把纠正信息发送给模型。Remind（提醒）只添加备注，不停止运行。",
+  "Browser control lets a pi package drive a browser. Turn it off to block every browser tool call in new chats.":
+    "浏览器控制让 pi 包驱动浏览器。关闭后，所有新对话中的浏览器工具调用都会被阻止。",
+  "Changes page shortcuts and enables Vim keys in the prompt editor.":
+    "更改页面快捷键，并在输入框编辑器中启用 Vim 按键。",
+  "Check for releases, download an update, and choose restart behavior.":
+    "检查发布版本、下载更新，并选择重启后的行为。",
+  "Checks streamed text or tool calls for a pattern, then blocks or reminds.":
+    "检查流式文本或工具调用是否匹配模式，然后阻止或提醒。",
+  "Choose one memory provider. External packages run inside pi and manage their own storage and recall.":
+    "选择一个记忆（Memory）提供方。外部包在 pi 内运行，并管理自己的存储和召回。",
+  "Choose the memory provider. PiS local notes live in this app's data folder and never go to the project.":
+    "选择记忆（Memory）提供方。PiS 本地笔记保存在本应用的数据文件夹中，不会写入项目。",
+  "Choose the theme, color palette, interface language, and raw widget display.":
+    "选择主题、配色、界面语言和原始扩展组件的显示方式。",
+  "Choose which pi binary PiS launches and check its version.":
+    "选择 PiS 启动哪个 pi 可执行文件，并检查其版本。",
+  "Clear saved grants?": "清除已保存的授权？",
+  "Computer control lets a pi package inspect the screen and send desktop input. Turn it off to block every desktop tool call in new chats.":
+    "电脑控制让 pi 包查看屏幕并发送桌面输入。关闭后，所有新对话中的桌面工具调用都会被阻止。",
+  "Configure the package inside pi. Local notes stay on disk and return when you select PiS local memory again.":
+    "在 pi 中配置该包。切回 PiS 本地记忆（Memory）时，本地笔记仍保存在磁盘上。",
+  "MCP servers connect tools from mcp.json when a session starts.":
+    "MCP 服务器在会话启动时从 mcp.json 连接工具。",
+  "Providers come from models.json or pi sign-in. Changes apply to pi.":
+    "提供方来自 models.json 或 pi 登录。更改会写入 pi。",
+  "The model pi and new sessions start with.": "pi 和新会话启动时使用的模型。",
+  "Configure the target in prewalk.json inside the pi agent folder. PiS keeps its own handoff off so both modes do not run.":
+    "在 pi agent 文件夹内的 prewalk.json 中配置目标模型。PiS 会保持自带的预走（Prewalk）未开启，避免两种模式同时运行。",
+  "Control packages": "控制包",
+  "Controls when the context is compacted and how bulk content leaves the prompt.":
+    "控制上下文何时压缩，以及批量内容如何离开提示词。",
+  "Copy versions, paths, and logs for a support report.":
+    "复制版本、路径和日志，用于生成支持报告。",
+  "Delete preset {name}?": "删除预设 {name}？",
+  "Disable {source}?": "禁用 {source}？",
+  "Disable goal": "关闭目标",
+  "Disable package": "禁用包",
+  "Disable plan mode": "关闭计划模式",
+  "Drafts commit messages from the working diff.": "根据工作区差异起草提交信息。",
+  "Enable PiS sandbox": "启用 PiS 沙箱",
+  "Example: 5 reviews after turns 5, 10, and 15. 1 reviews after every turn.":
+    "示例：5 表示在第 5、10、15 回合后审查。1 表示每回合后审查。",
+  "Example: block with scope tool:bash and pattern git push .*--force; message: Use --force-with-lease instead.":
+    "示例：动作 Block、范围 tool:bash、模式 git push .*--force；消息：Use --force-with-lease instead。",
+  "Example: git push .*--force": "示例：git push .*--force",
+  "Example: remind with scope text and pattern console\\.log; message: Remove debug logs before finishing.":
+    "示例：动作 Remind、范围 text、模式 console\\.log；消息：Remove debug logs before finishing。",
+  "Example: Use --force-with-lease instead.": "示例：Use --force-with-lease instead。",
+  "External package": "外部包",
+  "Fast, small model. Prewalk switches to this role by default after the first edit.":
+    "快速的小模型。预走（Prewalk）在首次编辑后默认切换到该角色。",
+  "Hide the Plan button and add no planning mode.": "隐藏 Plan 按钮，并且不添加计划模式。",
+  "How stream rules work": "流规则如何工作",
+  "Installed, but pi does not load it. Enable the package in pi first.":
+    "已安装，但 pi 未加载它。请先在 pi 中启用该包。",
+  "Keeps separate pi agent folders for sessions, credentials, and pi settings.":
+    "为会话、凭据和 pi 设置保留独立的 pi agent 文件夹。",
+  "Larger model. Used as the advisor fallback when no advisor role is set.":
+    "较大的模型。未设置顾问（Advisor）角色时，用作顾问的后备模型。",
+  "Loaded by pi. Configure ~/.config/rpiv-advisor/advisor.json, or run /advisor in a pi terminal.":
+    "由 pi 加载。配置 ~/.config/rpiv-advisor/advisor.json，或在 pi 终端中运行 /advisor。",
+  "Loaded by pi. Configure advisor.json in the pi agent folder, or use /advisor-settings in a pi terminal.":
+    "由 pi 加载。在 pi agent 文件夹内的 advisor.json 中配置，或在 pi 终端中使用 /advisor-settings。",
+  "Loaded by pi. Configure providers in web-search.json inside the pi agent folder.":
+    "由 pi 加载。在 pi agent 文件夹内的 web-search.json 中配置提供方。",
+  "Loaded by pi. Configure the target in prewalk.json inside the pi agent folder. Use /prewalk status in pi to check it.":
+    "由 pi 加载。在 pi agent 文件夹内的 prewalk.json 中配置目标模型。可在 pi 中运行 /prewalk status 检查。",
+  "Loaded by pi. Inactive while PiS approvals are on.": "由 pi 加载。PiS 审批开启时处于停用状态。",
+  "Loaded by pi. Runs inside pi; PiS cannot switch it on or off.":
+    "由 pi 加载。在 pi 内运行；PiS 无法开启或关闭它。",
+  "Loaded by pi. Sandbox is off unless deltabox.json sets isolation to deltabox.":
+    "由 pi 加载。除非 deltabox.json 将 isolation 设为 deltabox，否则沙箱未开启。",
+  "Loaded by pi. Requires ripgrep on PATH. Configure sandbox.json in the pi agent folder or .pi/sandbox.json.":
+    "由 pi 加载。需要 PATH 中有 ripgrep。请在 pi agent 文件夹内的 sandbox.json 或 .pi/sandbox.json 中配置。",
+  "Memory source": "记忆（Memory）来源",
+  "Model used by named child agents and task runs.": "具名子代理和任务运行使用的模型。",
+  "Model used for code review and model security scans.": "代码审查和模型安全扫描使用的模型。",
+  "Model used when plan mode starts.": "启动计划模式时使用的模型。",
+  "New sessions use this model when you do not choose one.": "未选择模型时，新会话使用此模型。",
+  "New sessions will ask again for calls that Always allow saved. Open sessions keep the grants they started with.":
+    "新会话会再次询问已通过 Always allow 保存的调用。已打开的会话保留启动时的授权。",
+  "Not installed. Install it with pi, then reload the pi configuration.":
+    "未安装。请用 pi 安装，然后重新加载 pi 配置。",
+  "Not installed. Install it with pi, then reopen Settings.":
+    "未安装。请用 pi 安装，然后重新打开设置。",
+  "Not recommended: pi-memory needs manual memory updates. pi-hermes-memory is closer to Claude Code and Codex.":
+    "不推荐：pi-memory 需要手动更新记忆，pi-hermes-memory 更接近 Claude Code 和 Codex 的体验。",
+  "On: Enter sends and Shift+Enter adds a line. Off: {combo} sends and Enter adds a line.":
+    "开启时：Enter 发送，Shift+Enter 换行。未开启时：{combo} 发送，Enter 换行。",
+  "One rule per line: allow, ask, or deny, then a tool and an optional match. Example: deny bash(rm -rf *).":
+    "每行一条规则：allow、ask 或 deny，然后是工具和可选的匹配模式。示例：deny bash(rm -rf *)。",
+  "Open guide": "打开指南",
+  "Override user settings for this project in .pis/settings.json.":
+    "在 .pis/settings.json 中覆盖此项目的用户设置。",
+  "pi stops loading this package in new sessions. Its files stay on disk, and you can enable it again in pi settings.":
+    "pi 将在新会话中停止加载此包。文件仍保留在磁盘上，你可以稍后在 pi 设置中再次启用。",
+  "pi-web-access runs inside pi and adds its own web_search and fetch_content tools. It can work beside PiS's built-in search tool.":
+    "pi-web-access 在 pi 内运行，并添加自己的 web_search 和 fetch_content 工具。它可以和 PiS 自带的搜索工具同时使用。",
+  "PiS arms the handoff in each session and switches after the first edit. Use /pis-prewalk off to cancel.":
+    "PiS 在每个会话中准备交接，并在首次编辑后切换模型。使用 /pis-prewalk off 可在会话中取消。",
+  "PiS calls the advisor model itself and adds short review notes to the transcript.":
+    "PiS 自行调用顾问（Advisor）模型，并在对话记录中添加简短审查备注。",
+  "PiS local memory": "PiS 本地记忆（Memory）",
+  "PiS local notes are explicit facts that load at session start. External memory packages add their own recall and learning tools.":
+    "PiS 本地笔记是在会话开始时加载的显式事实。外部记忆（Memory）包会添加自己的召回和学习工具。",
+  "PiS stops the run when its reported cost reaches this amount. Example: 2.50 stops at $2.50. 0 turns the cap off.":
+    "当 pi 报告的费用达到此金额时，PiS 会停止本次运行。示例：2.50 表示到 $2.50 时停止。0 表示关闭上限。",
+  "Plan mode keeps planning read-only until you approve the plan. You can choose one source or turn the Plan button off.":
+    "计划模式让规划保持只读，直到你批准计划。你可以选择一个来源，或隐藏 Plan 按钮。",
+  "Prewalk source": "预走（Prewalk）来源",
+  "Remove this workspace root?": "移除这个工作区根目录？",
+  "Reserved for image-heavy tasks; no current feature uses it.":
+    "保留用于图像密集型任务；当前没有功能使用它。",
+  "Reserved for judging and verification; no current feature uses it.":
+    "保留用于判断和验证；当前没有功能使用它。",
+  "Reviews the live run and writes short notes.": "审查实时运行并写入简短备注。",
+  "Sandbox extensions": "沙箱扩展",
+  "Scope text checks streamed text. Scope tool checks any tool, and tool:name checks one tool, such as tool:bash.":
+    "Scope text 检查流式文本。Scope tool 检查任意工具，tool:name 检查单个工具，例如 tool:bash。",
+  "See 30-day cost totals and set a per-run spend limit.":
+    "查看 30 天费用总计，并设置单次运行费用上限。",
+  "See the web access guide for search providers and package setup.":
+    "查看网页访问指南，了解搜索提供方和包配置。",
+  "Set desktop alerts for background runs and test them.": "为后台运行设置桌面提醒并进行测试。",
+  "Set font sizes and the key that sends a prompt.": "设置字体大小和发送提示词的按键。",
+  "Smart asks only for risky calls. Ask all asks on every tool call. Rules and saved grants apply to new sessions.":
+    "Smart 只在有风险的调用前询问。Ask all 在每次工具调用前询问。规则和已保存授权适用于新会话。",
+  "Starts with planning on a strong model, then switches to a cheaper model after the first edit.":
+    "先用强模型规划，首次编辑后切换到更便宜的模型。",
+  "Stores explicit notes in this app's data folder and injects them at session start.":
+    "在应用数据文件夹中保存显式笔记，并在会话开始时注入。",
+  "The package controls switching. This built-in switch is ignored while pi-prewalk runs.":
+    "该包控制模型切换。pi-prewalk 运行时，此内置开关会被忽略。",
+  "The package runs the advisor. PiS keeps its built-in advisor off while this source is selected.":
+    "该包运行顾问（Advisor）。选择此来源时，PiS 会保持自带的顾问功能未开启。",
+  "The PiS sandbox limits writes for each new pi process. Sandbox extensions run inside pi and stay independent.":
+    "PiS 沙箱限制每个新 pi 进程的写入。沙箱扩展在 pi 内运行，彼此独立。",
+  "The preset is removed from the model picker. Saved role models stay unchanged.":
+    "该预设会从模型选择器中移除。已保存的角色模型不变。",
+  "The selected package manages memory for new sessions. PiS local memory tools and notes are off while it runs.":
+    "所选包会为新会话管理记忆（Memory）。它运行时，PiS 本地记忆工具和笔记未开启。",
+  "These packages limit tools inside pi. PiS lists them for visibility and does not switch them on or off.":
+    "这些包在 pi 内限制工具。PiS 只列出它们供查看，不会开启或关闭它们。",
+  "Turns spoken prompts into text and reads replies aloud.": "把语音提示转换为文本，并朗读回复。",
+  "Web tools let pi read public pages and search the web. Local and private network addresses stay blocked.":
+    "网页工具让 pi 读取公开页面并搜索网页。本地和私有网络地址保持阻止。",
+  "When off, PiS blocks every browser tool call in new chats. The package stays installed.":
+    "关闭后，PiS 会在新对话中阻止所有浏览器工具调用。包仍保持安装。",
+  "When off, PiS blocks every desktop tool call in new chats. The package stays installed.":
+    "关闭后，PiS 会在新对话中阻止所有桌面工具调用。包仍保持安装。",
 };
 
 /** The Chinese translation map; the coverage check imports it. */

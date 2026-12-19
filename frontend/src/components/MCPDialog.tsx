@@ -167,12 +167,11 @@ export function MCPDialog({
               }
             />
 
-            <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
+            <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-6 py-5">
               <div className="flex items-center justify-between">
-                <h3 className="text-label font-semibold uppercase tracking-label text-faint">
-                  {t("Configured")}
-                </h3>
-                <Button variant="quiet" size="xs" onClick={() => void load()}>
+                <SectionLabel>{t("Configured")}</SectionLabel>
+                <Button variant="quiet" size="xs" disabled={loading} onClick={() => void load()}>
+                  <RefreshCw size={11} className={loading ? "animate-spin" : ""} />
                   {t("Refresh")}
                 </Button>
               </div>
@@ -186,11 +185,11 @@ export function MCPDialog({
               ) : servers.length === 0 ? (
                 <p className="py-4 text-label text-faint">{t("No MCP servers configured.")}</p>
               ) : (
-                <ul className="mt-2 space-y-1">
+                <ul className="mt-2.5 space-y-2">
                   {servers.map((server) => (
                     <li
                       key={`${server.source}:${server.name}`}
-                      className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2"
+                      className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-2/40 px-3.5 py-2.5"
                     >
                       <Checkbox
                         checked={server.enabled}
@@ -268,14 +267,14 @@ export function MCPDialog({
                       {t("Close")}
                     </Button>
                   </div>
-                  <pre className="max-h-40 overflow-auto scroll-thin whitespace-pre-wrap font-mono text-micro leading-4 text-subtle">
+                  <pre className="max-h-40 overflow-auto scroll-thin whitespace-pre-wrap font-mono text-micro leading-5 text-subtle">
                     {output}
                   </pre>
                 </div>
               ) : null}
 
               <SectionLabel className="mt-5">{t("Add a server")}</SectionLabel>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <div className="mt-2.5 grid grid-cols-2 gap-3">
                 <Field label={t("Name")} htmlFor={nameId}>
                   <TextInput
                     id={nameId}
@@ -342,7 +341,7 @@ export function MCPDialog({
                   {t("Add server")}
                 </Button>
               </div>
-              <p className={cn("mt-2 text-micro leading-4 text-faint")}>
+              <p className={cn("mt-2 text-micro leading-5 text-faint")}>
                 {t(
                   "Environment variables, headers, OAuth, and tool exposure can be edited in mcp.json. Reload the session or run /mcp in pi after changes.",
                 )}

@@ -54,6 +54,7 @@ export function Composer({
   attachments,
   onAddAttachment,
   onRemoveAttachment,
+  planEnabled = true,
   planMode,
   externalPlanCommand,
   onTogglePlan,
@@ -91,6 +92,7 @@ export function Composer({
   attachments?: Attachment[];
   onAddAttachment?: (attachment: Attachment) => void;
   onRemoveAttachment?: (id: string) => void;
+  planEnabled?: boolean;
   planMode?: boolean;
   externalPlanCommand?: string;
   onTogglePlan?: () => void;
@@ -543,7 +545,7 @@ export function Composer({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => chooseSuggestion(s)}
                   className={cn(
-                    "flex w-full items-start gap-2 rounded-md px-1.5 py-1.5 text-left transition-colors",
+                    "flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors",
                     i === selected
                       ? "bg-surface-2 text-fg"
                       : "text-subtle hover:bg-surface-2 hover:text-fg",
@@ -653,29 +655,31 @@ export function Composer({
                   <TooltipContent>{t("Thinking level")}</TooltipContent>
                 </Tooltip>
               ) : null}
-              <Tooltip>
-                <TooltipTrigger
-                  onClick={() => {
-                    if (externalPlanCommand) {
-                      insertCommand(externalPlanCommand);
-                    } else {
-                      onTogglePlan?.();
-                    }
-                  }}
-                  className={cn(
-                    "hidden h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-label transition-colors hover:bg-surface-2 sm:flex",
-                    planMode ? "bg-brand-soft text-brand-ink" : "text-subtle hover:text-fg",
-                  )}
-                >
-                  <Target size={12} />
-                  {planMode ? t("Planning") : t("Plan")}
-                </TooltipTrigger>
-                <TooltipContent>
-                  {externalPlanCommand
-                    ? t("Use the installed /{command} command", { command: externalPlanCommand })
-                    : t("Plan mode: read-only until you approve")}
-                </TooltipContent>
-              </Tooltip>
+              {planEnabled ? (
+                <Tooltip>
+                  <TooltipTrigger
+                    onClick={() => {
+                      if (externalPlanCommand) {
+                        insertCommand(externalPlanCommand);
+                      } else {
+                        onTogglePlan?.();
+                      }
+                    }}
+                    className={cn(
+                      "hidden h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-label transition-colors hover:bg-surface-2 sm:flex",
+                      planMode ? "bg-brand-soft text-brand-ink" : "text-subtle hover:text-fg",
+                    )}
+                  >
+                    <Target size={12} />
+                    {planMode ? t("Planning") : t("Plan")}
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {externalPlanCommand
+                      ? t("Use the installed /{command} command", { command: externalPlanCommand })
+                      : t("Plan mode: read-only until you approve")}
+                  </TooltipContent>
+                </Tooltip>
+              ) : null}
               {goalEnabled ? (
                 externalGoalCommand ? (
                   <Tooltip>
@@ -705,13 +709,13 @@ export function Composer({
                       <p className="text-label font-medium text-fg">
                         {goal ? t("Session goal") : t("Set a goal")}
                       </p>
-                      <p className="mt-0.5 text-micro leading-4 text-faint">
+                      <p className="mt-1 text-micro leading-5 text-faint">
                         {t(
                           "PiS keeps the objective in the session context. Clear it when the work is done.",
                         )}
                       </p>
                       {goal ? (
-                        <p className="mt-2 max-h-24 overflow-y-auto scroll-thin whitespace-pre-wrap rounded-md bg-surface-2/60 px-2 py-1.5 text-micro leading-4 text-subtle">
+                        <p className="mt-2 max-h-24 overflow-y-auto scroll-thin whitespace-pre-wrap rounded-lg bg-surface-2/60 px-3 py-2 text-micro leading-5 text-subtle">
                           {goal}
                         </p>
                       ) : null}
@@ -797,7 +801,7 @@ export function Composer({
                       ) : null}
                     </div>
                   ) : (
-                    <p className="mt-2 text-micro leading-4 text-faint">
+                    <p className="mt-2 text-micro leading-5 text-faint">
                       {t("Context breakdown is not available yet.")}
                     </p>
                   )}
@@ -808,7 +812,7 @@ export function Composer({
                     </div>
                   ) : null}
                   {contextBreakdown ? (
-                    <p className="mt-2 text-micro leading-4 text-faint">
+                    <p className="mt-2 text-micro leading-5 text-faint">
                       {t("Category values are estimates.")}
                     </p>
                   ) : null}

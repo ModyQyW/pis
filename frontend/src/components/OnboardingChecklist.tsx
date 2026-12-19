@@ -26,7 +26,7 @@ export function OnboardingChecklist({
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
             <h2 className="text-label font-semibold text-fg">{t("Finish setup")}</h2>
-            <p className="mt-0.5 text-micro leading-4 text-faint">
+            <p className="mt-1 text-micro leading-5 text-faint">
               {t("Two quick steps before your first chat.")}
             </p>
           </div>
@@ -89,13 +89,13 @@ export function OnboardingChecklist({
                 ) : null}
               </div>
               {!authDone && auth?.error && !checking ? (
-                <p className="mt-1 flex items-start gap-1.5 text-micro leading-4 text-warning">
+                <p className="mt-1 flex items-start gap-1.5 text-micro leading-5 text-warning">
                   <CircleAlert size={11} className="mt-px shrink-0" />
                   <span>{auth.error}</span>
                 </p>
               ) : null}
               {!authDone ? (
-                <p className="mt-1 text-micro leading-4 text-faint">
+                <p className="mt-1 text-micro leading-5 text-faint">
                   {t("PiS runs pi's own login. Credentials stay in pi and PiS never reads them.")}
                 </p>
               ) : null}

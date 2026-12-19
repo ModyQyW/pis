@@ -141,7 +141,7 @@ export function CommitDialog({
                 onCheckedChange={() => setMode("staged")}
                 ariaLabel={t("Commit staged changes")}
                 disabled={staged.length === 0}
-                className="items-start text-label leading-4"
+                className="items-start text-label leading-5"
                 checkboxClassName="mt-0.5"
               >
                 <span>
@@ -155,7 +155,7 @@ export function CommitDialog({
                 checked={mode === "files"}
                 onCheckedChange={() => setMode("files")}
                 ariaLabel={t("Commit selected files")}
-                className="items-start text-label leading-4"
+                className="items-start text-label leading-5"
                 checkboxClassName="mt-0.5"
               >
                 <span>
@@ -167,7 +167,7 @@ export function CommitDialog({
               </CheckboxField>
             </div>
             {mode === "files" ? (
-              <div className="max-h-56 overflow-y-auto scroll-thin rounded-md border border-border">
+              <div className="max-h-56 overflow-y-auto scroll-thin rounded-lg border border-border">
                 {files.length === 0 ? (
                   <p className="px-3 py-4 text-center text-label text-faint">
                     {t("No changed files.")}
@@ -179,7 +179,7 @@ export function CommitDialog({
                       checked={selected.has(file.path)}
                       onCheckedChange={() => toggle(file)}
                       ariaLabel={t("Include {path}", { path: file.path })}
-                      className="flex w-full items-center gap-2 border-b border-border/60 px-3 py-1.5 last:border-0"
+                      className="flex w-full items-center gap-2 border-b border-border/60 px-3 py-2 last:border-0"
                     >
                       <span className="min-w-0 flex-1 truncate font-mono text-micro">
                         {file.path}

@@ -216,9 +216,9 @@ export function SecurityDialog({
                             <span className="text-micro text-faint">{t("Dismissed")}</span>
                           )}
                         </div>
-                        <p className="mt-1 text-micro leading-4 text-subtle">{finding.message}</p>
+                        <p className="mt-1 text-micro leading-5 text-subtle">{finding.message}</p>
                         {finding.excerpt ? (
-                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-micro leading-4 text-faint">
+                          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-micro leading-5 text-faint">
                             {finding.excerpt}
                           </pre>
                         ) : null}

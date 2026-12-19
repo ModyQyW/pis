@@ -254,7 +254,7 @@ export function DiffDialog({
                 </div>
               ) : diff.trim() ? (
                 <div className="space-y-2">
-                  <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2/50 px-2 py-1.5 text-micro text-faint">
+                  <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/50 px-3 py-2 text-micro leading-5 text-faint">
                     <Undo2 size={11} />
                     {t("These changes are already staged. Unstage the file to edit its hunks.")}
                   </div>

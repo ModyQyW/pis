@@ -1,13 +1,20 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CheckboxField } from "@/components/ui/checkbox";
 import { Field, Textarea, TextInput } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
+import { SwitchField } from "@/components/ui/switch";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { BINDING_LABELS, DEFAULT_BINDINGS, type BindingAction } from "../lib/keybindings";
 import { toast } from "../lib/toast";
 import type { Bootstrap, Preferences, StreamRule } from "../mygo";
+import { SectionLabel } from "./ui/section-label";
+import {
+  ADVISOR_LINKS,
+  PREWALK_LINKS,
+  SourceOption,
+  integrationNote,
+} from "./settings/SourceOption";
 
 export type WorkflowSection =
   | "prewalk"
@@ -22,20 +29,24 @@ function Toggle({
   checked,
   onChange,
   label,
+  description,
+  disabled,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   label: string;
+  description?: string;
+  disabled?: boolean;
 }) {
   return (
-    <CheckboxField
+    <SwitchField
       checked={checked}
       onCheckedChange={onChange}
+      label={label}
+      description={description}
       ariaLabel={label}
-      className="flex items-center gap-2 text-label text-fg"
-    >
-      {label}
-    </CheckboxField>
+      disabled={disabled}
+    />
   );
 }
 
@@ -44,23 +55,39 @@ export function WorkflowSettings({
   boot,
   onReload,
   savePref,
+  docsBase,
 }: {
   section: WorkflowSection;
   boot: Bootstrap;
   onReload: () => void;
   savePref: (pref: Preferences) => Promise<boolean>;
+  docsBase: string;
 }) {
   const settings = boot.settings;
   const [busy, setBusy] = useState(false);
 
   if (section === "prewalk") {
     return (
-      <PrewalkSettings settings={settings} busy={busy} setBusy={setBusy} savePref={savePref} />
+      <PrewalkSettings
+        boot={boot}
+        settings={settings}
+        busy={busy}
+        setBusy={setBusy}
+        savePref={savePref}
+        docsBase={docsBase}
+      />
     );
   }
   if (section === "advisor") {
     return (
-      <AdvisorSettings settings={settings} busy={busy} setBusy={setBusy} savePref={savePref} />
+      <AdvisorSettings
+        boot={boot}
+        settings={settings}
+        busy={busy}
+        setBusy={setBusy}
+        savePref={savePref}
+        docsBase={docsBase}
+      />
     );
   }
   if (section === "voice") {
@@ -91,71 +118,170 @@ type SectionProps = {
   savePref: (pref: Preferences) => Promise<boolean>;
 };
 
-function PrewalkSettings({ settings, busy, setBusy, savePref }: SectionProps) {
+type PackageSectionProps = SectionProps & {
+  boot: Bootstrap;
+  docsBase: string;
+};
+
+function PrewalkSettings({
+  boot,
+  settings,
+  busy,
+  setBusy,
+  savePref,
+  docsBase,
+}: PackageSectionProps) {
   const id = useId();
   const [enabled, setEnabled] = useState(settings.prewalk.enabled);
   const [into, setInto] = useState(settings.prewalk.into ?? "");
+  const [source, setSource] = useState(settings.prewalk.source || "pis");
   useEffect(() => {
     setEnabled(settings.prewalk.enabled);
     setInto(settings.prewalk.into ?? "");
-  }, [settings.prewalk.enabled, settings.prewalk.into]);
-  const save = async () => {
+    setSource(settings.prewalk.source || "pis");
+  }, [settings.prewalk.enabled, settings.prewalk.into, settings.prewalk.source]);
+  const external = (boot.integrations?.prewalk ?? []).find((pkg) => pkg.mode === "pi-prewalk");
+  const effectiveSource = source !== "pis" && external?.active ? source : "pis";
+  const usingExternal = effectiveSource !== "pis";
+  const save = async (nextSource = effectiveSource) => {
     setBusy(true);
     try {
-      if (await savePref({ prewalk: { enabled, into: into.trim() } })) {
+      if (
+        await savePref({
+          prewalk: {
+            enabled,
+            into: into.trim(),
+            source: nextSource === "pis" ? "pis" : nextSource,
+          },
+        })
+      ) {
+        setSource(nextSource);
         toast.success(t("Prewalk saved"));
       }
     } finally {
       setBusy(false);
     }
   };
+  const externalNote = integrationNote(
+    external,
+    t(
+      "Loaded by pi. Configure the target in prewalk.json inside the pi agent folder. Use /prewalk status in pi to check it.",
+    ),
+  );
   return (
-    <div className="space-y-3">
-      <Toggle
-        checked={enabled}
-        onChange={setEnabled}
-        label={t("Switch model after the first edit")}
-      />
-      <Field
-        label={t("Target model or role")}
-        htmlFor={`${id}-into`}
-        hint={t("A role id, provider/model, or provider/model:thinking. Empty uses the smol role.")}
-      >
-        <TextInput
-          id={`${id}-into`}
-          value={into}
-          onChange={(event) => setInto(event.target.value)}
-          placeholder={t("smol")}
-          spellCheck={false}
+    <div className="space-y-4">
+      <div>
+        <SectionLabel>{t("Prewalk source")}</SectionLabel>
+        <div className="mt-2 flex flex-col gap-2">
+          <SourceOption
+            title={t("PiS built-in")}
+            badge={effectiveSource === "pis" ? t("Active") : t("Available")}
+            selected={effectiveSource === "pis"}
+            disabled={busy}
+            note={t(
+              "PiS arms the handoff in each session and switches after the first edit. Use /pis-prewalk off to cancel.",
+            )}
+            href={`${docsBase}/guide/settings`}
+            onSelect={() => void save("pis")}
+          />
+          <SourceOption
+            title="@oisin-ee/pi-prewalk"
+            badge={
+              effectiveSource === "pi-prewalk"
+                ? t("Active")
+                : external?.installed
+                  ? t("Installed")
+                  : t("Not installed")
+            }
+            selected={effectiveSource === "pi-prewalk"}
+            disabled={busy || !external?.active}
+            note={externalNote}
+            href={PREWALK_LINKS["pi-prewalk"]}
+            onSelect={() => void save("pi-prewalk")}
+          />
+        </div>
+      </div>
+      <div className="space-y-4 rounded-lg border border-border bg-surface p-3.5">
+        <Toggle
+          checked={enabled}
+          onChange={setEnabled}
+          disabled={usingExternal}
+          label={t("Switch model after the first edit")}
+          description={
+            usingExternal
+              ? t(
+                  "The package controls switching. This built-in switch is ignored while pi-prewalk runs.",
+                )
+              : undefined
+          }
         />
-      </Field>
-      <p className="text-micro leading-4 text-faint">
-        {t(
-          "The session plans and writes a todo list with the strong model, then switches after the first edit. Use /pis-prewalk off to cancel in a session.",
-        )}
-      </p>
-      <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
-        {t("Save prewalk")}
-      </Button>
+        <Field
+          label={t("Target model or role")}
+          htmlFor={`${id}-into`}
+          hint={t(
+            "A role id, provider/model, or provider/model:thinking. Empty uses the smol role.",
+          )}
+        >
+          <TextInput
+            id={`${id}-into`}
+            value={into}
+            onChange={(event) => setInto(event.target.value)}
+            placeholder={t("smol")}
+            spellCheck={false}
+            disabled={usingExternal}
+          />
+        </Field>
+        <p className="text-micro leading-5 text-faint">
+          {usingExternal
+            ? t(
+                "Configure the target in prewalk.json inside the pi agent folder. PiS keeps its own handoff off so both modes do not run.",
+              )
+            : t(
+                "The session plans and writes a todo list with the strong model, then switches after the first edit. Use /pis-prewalk off to cancel in a session.",
+              )}
+        </p>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy || usingExternal}
+          onClick={() => void save()}
+        >
+          {t("Save prewalk")}
+        </Button>
+      </div>
     </div>
   );
 }
 
-function AdvisorSettings({ settings, busy, setBusy, savePref }: SectionProps) {
+function AdvisorSettings({
+  boot,
+  settings,
+  busy,
+  setBusy,
+  savePref,
+  docsBase,
+}: PackageSectionProps) {
   const id = useId();
   const [enabled, setEnabled] = useState(settings.advisor.enabled);
   const [role, setRole] = useState(settings.advisor.role ?? "");
   const [mode, setMode] = useState(settings.advisor.reviewMode ?? "turn");
   const [interval, setIntervalValue] = useState(String(settings.advisor.reviewInterval ?? 1));
   const [watch, setWatch] = useState(settings.advisor.watch ?? "");
+  const [source, setSource] = useState(settings.advisor.source || "pis");
   useEffect(() => {
     setEnabled(settings.advisor.enabled);
     setRole(settings.advisor.role ?? "");
     setMode(settings.advisor.reviewMode ?? "turn");
     setIntervalValue(String(settings.advisor.reviewInterval ?? 1));
     setWatch(settings.advisor.watch ?? "");
+    setSource(settings.advisor.source || "pis");
   }, [settings.advisor]);
-  const save = async () => {
+  const activeExternal = (boot.integrations?.advisor ?? []).find(
+    (item) => item.mode === source,
+  )?.active;
+  const effectiveSource = source !== "pis" && activeExternal ? source : "pis";
+  const usingExternal = effectiveSource !== "pis";
+  const save = async (nextSource = effectiveSource) => {
     setBusy(true);
     try {
       if (
@@ -164,75 +290,159 @@ function AdvisorSettings({ settings, busy, setBusy, savePref }: SectionProps) {
             enabled,
             role: role.trim(),
             reviewMode: mode,
-            reviewInterval: Number(interval) || 1,
+            reviewInterval: Math.min(20, Math.max(1, Math.floor(Number(interval) || 1))),
             watch,
+            source: nextSource === "pis" ? "pis" : nextSource,
           },
         })
       ) {
+        setSource(nextSource);
         toast.success(t("Advisor saved"));
       }
     } finally {
       setBusy(false);
     }
   };
+  const externalPackages = [
+    {
+      mode: "pi-advisor-flow",
+      title: "pi-advisor-flow",
+      href: ADVISOR_LINKS["pi-advisor-flow"],
+      activeNote: t(
+        "Loaded by pi. Configure advisor.json in the pi agent folder, or use /advisor-settings in a pi terminal.",
+      ),
+    },
+    {
+      mode: "rpiv-advisor",
+      title: "@juicesharp/rpiv-advisor",
+      href: ADVISOR_LINKS["rpiv-advisor"],
+      activeNote: t(
+        "Loaded by pi. Configure ~/.config/rpiv-advisor/advisor.json, or run /advisor in a pi terminal.",
+      ),
+    },
+  ] as const;
   return (
-    <div className="space-y-3">
-      <Toggle checked={enabled} onChange={setEnabled} label={t("Run an advisor model")} />
-      <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-4">
+      <div>
+        <SectionLabel>{t("Advisor source")}</SectionLabel>
+        <div className="mt-2 flex flex-col gap-2">
+          <SourceOption
+            title={t("PiS built-in")}
+            badge={effectiveSource === "pis" ? t("Active") : t("Available")}
+            selected={effectiveSource === "pis"}
+            disabled={busy}
+            note={t(
+              "PiS calls the advisor model itself and adds short review notes to the transcript.",
+            )}
+            href={`${docsBase}/guide/settings`}
+            onSelect={() => void save("pis")}
+          />
+          {externalPackages.map((entry) => {
+            const pkg = (boot.integrations?.advisor ?? []).find((item) => item.mode === entry.mode);
+            const selected = effectiveSource === entry.mode;
+            const note = integrationNote(pkg, entry.activeNote);
+            return (
+              <SourceOption
+                key={entry.mode}
+                title={entry.title}
+                badge={
+                  selected ? t("Active") : pkg?.installed ? t("Installed") : t("Not installed")
+                }
+                selected={selected}
+                disabled={busy || !pkg?.active}
+                note={note}
+                href={entry.href}
+                onSelect={() => void save(entry.mode)}
+              />
+            );
+          })}
+        </div>
+      </div>
+      <div className="space-y-4 rounded-lg border border-border bg-surface p-3.5">
+        <Toggle
+          checked={enabled}
+          onChange={setEnabled}
+          disabled={usingExternal}
+          label={t("Run an advisor model")}
+          description={
+            usingExternal
+              ? t(
+                  "The package runs the advisor. PiS keeps its built-in advisor off while this source is selected.",
+                )
+              : undefined
+          }
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <Field
+            label={t("Advisor role")}
+            htmlFor={`${id}-role`}
+            hint={t("Empty uses the advisor role, then slow.")}
+          >
+            <TextInput
+              id={`${id}-role`}
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+              placeholder={t("advisor")}
+              spellCheck={false}
+              disabled={usingExternal}
+            />
+          </Field>
+          <Field label={t("When to review")}>
+            <Select
+              value={mode}
+              options={[
+                { value: "turn", label: t("After each turn") },
+                { value: "agent-end", label: t("When the run ends") },
+              ]}
+              onValueChange={setMode}
+              ariaLabel={t("When to review")}
+              disabled={busy || usingExternal}
+            />
+          </Field>
+        </div>
         <Field
-          label={t("Advisor role")}
-          htmlFor={`${id}-role`}
-          hint={t("Empty uses the advisor role, then slow.")}
+          label={t("Review every N turns")}
+          htmlFor={`${id}-interval`}
+          hint={t("Example: 5 reviews after turns 5, 10, and 15. 1 reviews after every turn.")}
         >
           <TextInput
-            id={`${id}-role`}
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-            placeholder={t("advisor")}
-            spellCheck={false}
+            id={`${id}-interval`}
+            type="number"
+            min="1"
+            max="20"
+            step="1"
+            value={interval}
+            onChange={(event) => setIntervalValue(event.target.value)}
+            disabled={usingExternal}
           />
         </Field>
-        <Field label={t("When to review")}>
-          <Select
-            value={mode}
-            options={[
-              { value: "turn", label: t("After each turn") },
-              { value: "agent-end", label: t("When the run ends") },
-            ]}
-            onValueChange={setMode}
-            ariaLabel={t("When to review")}
-            disabled={busy}
+        <Field
+          label={t("What to watch")}
+          htmlFor={`${id}-watch`}
+          hint={t("Extra priorities for the reviewer. WATCHDOG.md in the project is read too.")}
+        >
+          <Textarea
+            id={`${id}-watch`}
+            value={watch}
+            onChange={(event) => setWatch(event.target.value)}
+            rows={3}
+            disabled={usingExternal}
           />
         </Field>
+        <p className="text-micro leading-5 text-faint">
+          {t(
+            "The advisor reads recent messages and sends at most two notes: nit, concern, or blocker.",
+          )}
+        </p>
+        <Button
+          variant="primary"
+          size="sm"
+          disabled={busy || usingExternal}
+          onClick={() => void save()}
+        >
+          {t("Save advisor")}
+        </Button>
       </div>
-      <Field label={t("Review every N turns")} htmlFor={`${id}-interval`}>
-        <TextInput
-          id={`${id}-interval`}
-          inputMode="numeric"
-          value={interval}
-          onChange={(event) => setIntervalValue(event.target.value)}
-        />
-      </Field>
-      <Field
-        label={t("What to watch")}
-        htmlFor={`${id}-watch`}
-        hint={t("Extra priorities for the reviewer. WATCHDOG.md in the project is read too.")}
-      >
-        <Textarea
-          id={`${id}-watch`}
-          value={watch}
-          onChange={(event) => setWatch(event.target.value)}
-          rows={3}
-        />
-      </Field>
-      <p className="text-micro leading-4 text-faint">
-        {t(
-          "The advisor reads recent messages and sends at most two notes: nit, concern, or blocker.",
-        )}
-      </p>
-      <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
-        {t("Save advisor")}
-      </Button>
     </div>
   );
 }
@@ -269,7 +479,7 @@ function VoiceSettings({ settings, busy, setBusy, savePref }: SectionProps) {
     }
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Toggle
         checked={enabled}
         onChange={setEnabled}
@@ -305,7 +515,7 @@ function VoiceSettings({ settings, busy, setBusy, savePref }: SectionProps) {
         onChange={setSpeakReplies}
         label={t("Speak assistant replies")}
       />
-      <p className="text-micro leading-4 text-faint">
+      <p className="text-micro leading-5 text-faint">
         {t("Dictation uses the browser speech engine when it is available.")}
       </p>
       <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
@@ -341,15 +551,19 @@ function CompactionSettings({ settings, busy, setBusy, savePref }: SectionProps)
     }
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Field
         label={t("Compact at token threshold")}
         htmlFor={`${id}-threshold`}
-        hint={t("Zero turns the threshold check off. Automatic compaction in pi still works.")}
+        hint={t(
+          "0 turns the threshold check off. Example: 120000 checks the context after it passes 120,000 tokens. Automatic compaction in pi still works.",
+        )}
       >
         <TextInput
           id={`${id}-threshold`}
-          inputMode="numeric"
+          type="number"
+          min="0"
+          step="1000"
           value={threshold}
           onChange={(event) => setThreshold(event.target.value)}
         />
@@ -359,7 +573,7 @@ function CompactionSettings({ settings, busy, setBusy, savePref }: SectionProps)
         onChange={setMidTurn}
         label={t("Check the threshold after each tool call")}
       />
-      <p className="text-micro leading-4 text-faint">
+      <p className="text-micro leading-5 text-faint">
         {t(
           "Use /pis-handoff for a structured checkpoint and /pis-shake to drop bulk tool output, images, or thinking without a model call.",
         )}
@@ -391,17 +605,20 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
     }
   };
   return (
-    <div className="space-y-3">
-      {rules.length === 0 ? <p className="text-label text-faint">{t("No stream rules.")}</p> : null}
+    <div className="space-y-4">
+      {rules.length === 0 ? (
+        <p className="text-label leading-5 text-faint">{t("No stream rules.")}</p>
+      ) : null}
       {rules.map((rule, index) => (
-        <div key={index} className="space-y-1.5 rounded-lg border border-border p-2.5">
-          <div className="flex items-center gap-2">
+        <div key={index} className="space-y-2.5 rounded-lg border border-border bg-surface p-3.5">
+          <div className="flex flex-wrap items-center gap-2">
             <TextInput
               id={`${id}-name-${index}`}
               value={rule.name ?? ""}
               onChange={(event) => update(index, { name: event.target.value })}
               placeholder={t("Name")}
               aria-label={t("Rule name")}
+              className="min-w-32 flex-1"
             />
             <TextInput
               id={`${id}-scope-${index}`}
@@ -435,7 +652,7 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
             id={`${id}-pattern-${index}`}
             value={rule.pattern}
             onChange={(event) => update(index, { pattern: event.target.value })}
-            placeholder={t("Pattern (regular expression)")}
+            placeholder={t("Example: git push .*--force")}
             aria-label={t("Rule pattern")}
             className="font-mono"
             spellCheck={false}
@@ -444,12 +661,12 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
             id={`${id}-message-${index}`}
             value={rule.message}
             onChange={(event) => update(index, { message: event.target.value })}
-            placeholder={t("Correction for the model")}
+            placeholder={t("Example: Use --force-with-lease instead.")}
             aria-label={t("Rule message")}
           />
         </div>
       ))}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="outline"
           size="sm"
@@ -467,9 +684,31 @@ function StreamRulesSettings({ settings, busy, setBusy, savePref }: SectionProps
           {t("Save stream rules")}
         </Button>
       </div>
-      <p className="text-micro leading-4 text-faint">
-        {t("Block stops the run and sends the correction. Remind adds a note without stopping.")}
-      </p>
+      <div className="rounded-lg border border-border bg-surface p-3.5 text-micro leading-5 text-faint">
+        <p className="font-medium text-subtle">{t("How stream rules work")}</p>
+        <ul className="mt-1.5 list-disc space-y-1 pl-4">
+          <li>
+            {t(
+              "Scope text checks streamed text. Scope tool checks any tool, and tool:name checks one tool, such as tool:bash.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Block stops the run and sends the correction to the model. Remind adds a note without stopping the run.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Example: block with scope tool:bash and pattern git push .*--force; message: Use --force-with-lease instead.",
+            )}
+          </li>
+          <li>
+            {t(
+              "Example: remind with scope text and pattern console\\.log; message: Remove debug logs before finishing.",
+            )}
+          </li>
+        </ul>
+      </div>
     </div>
   );
 }
@@ -493,7 +732,7 @@ function KeybindingsSettings({ settings, busy, setBusy, savePref }: SectionProps
     }
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Toggle
         checked={vimMode}
         onChange={setVimMode}
@@ -501,7 +740,7 @@ function KeybindingsSettings({ settings, busy, setBusy, savePref }: SectionProps
       />
       <div className="space-y-2">
         {(Object.keys(DEFAULT_BINDINGS) as BindingAction[]).map((action) => (
-          <div key={action} className="grid grid-cols-[1fr_190px] items-center gap-2">
+          <div key={action} className="grid grid-cols-[1fr_190px] items-center gap-3">
             <span className="text-label text-subtle">{t(BINDING_LABELS[action])}</span>
             <TextInput
               id={`${id}-${action}`}
@@ -525,7 +764,7 @@ function KeybindingsSettings({ settings, busy, setBusy, savePref }: SectionProps
           {t("Save keybindings")}
         </Button>
       </div>
-      <p className="text-micro leading-4 text-faint">
+      <p className="text-micro leading-5 text-faint">
         {t("Use Mod for Command on macOS or Control elsewhere. Empty uses the default shortcut.")}
       </p>
     </div>
@@ -566,12 +805,12 @@ function ProfilesSettings({ boot, onReload }: { boot: Bootstrap; onReload: () =>
     setNewName("");
   };
   return (
-    <div className="space-y-3">
-      <div className="space-y-1.5">
+    <div className="space-y-4">
+      <div className="space-y-2">
         {profiles.map((name) => (
           <div
             key={name}
-            className="flex items-center justify-between rounded-md border border-border px-2.5 py-1.5"
+            className="flex items-center justify-between rounded-lg border border-border bg-surface px-3.5 py-2.5"
           >
             <span className="text-label text-fg">{name}</span>
             {name === active ? (
@@ -607,7 +846,7 @@ function ProfilesSettings({ boot, onReload }: { boot: Bootstrap; onReload: () =>
           {t("Create and switch")}
         </Button>
       </div>
-      <p className="text-micro leading-4 text-faint">
+      <p className="text-micro leading-5 text-faint">
         {t(
           "A profile keeps its own pi agent folder: sessions, credentials, and pi settings. Existing sessions keep the profile they started with; new sessions use the active profile.",
         )}

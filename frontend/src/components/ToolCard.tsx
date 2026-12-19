@@ -236,9 +236,7 @@ function FindingRow({ finding }: { finding: ReviewFinding }) {
       </div>
       <div className="mt-1 text-label font-medium text-fg">{finding.title}</div>
       {finding.body ? (
-        <p className="mt-0.5 whitespace-pre-wrap text-micro leading-4 text-subtle">
-          {finding.body}
-        </p>
+        <p className="mt-1 whitespace-pre-wrap text-micro leading-5 text-subtle">{finding.body}</p>
       ) : null}
     </li>
   );
@@ -270,14 +268,14 @@ function QuestionCard({ tool, questions }: { tool: ToolBlock; questions: Questio
         ) : null}
         <div className="mt-0.5 text-label leading-5 text-subtle">{question.question}</div>
         {question.options.length ? (
-          <ul className="mt-1.5 space-y-1">
+          <ul className="mt-2 space-y-1.5">
             {question.options.map((option) => {
               const selected = answer === option.label;
               return (
                 <li
                   key={option.label}
                   className={cn(
-                    "flex items-start gap-2 rounded-md border px-2 py-1.5 text-micro leading-4",
+                    "flex items-start gap-2 rounded-lg border px-3 py-2 text-micro leading-5",
                     selected
                       ? "border-brand/40 bg-brand-soft/50 text-fg"
                       : "border-border/70 text-subtle",

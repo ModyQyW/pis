@@ -58,6 +58,7 @@ export function AgentsDialog({
   const [steer, setSteer] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Definition | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
     const [definitions, nextRuns] = await Promise.all([api.agentDefinitions(), api.agentRuns()]);
@@ -208,13 +209,15 @@ export function AgentsDialog({
                 <Button
                   variant="outline"
                   size="xs"
-                  onClick={() =>
-                    void load().catch((err) =>
-                      toast.error(err instanceof Error ? err.message : String(err)),
-                    )
-                  }
+                  disabled={refreshing}
+                  onClick={() => {
+                    setRefreshing(true);
+                    void load()
+                      .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+                      .finally(() => setRefreshing(false));
+                  }}
                 >
-                  <RefreshCw size={11} />
+                  <RefreshCw size={11} className={refreshing ? "animate-spin" : ""} />
                   {t("Refresh")}
                 </Button>
               }
@@ -294,7 +297,7 @@ export function AgentsDialog({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-label text-fg">{run.name}</span>
-                          <span className="mt-0.5 line-clamp-2 block text-micro leading-4 text-faint">
+                          <span className="mt-0.5 line-clamp-2 block text-micro leading-5 text-faint">
                             {run.task}
                           </span>
                           <span className={cn("mt-0.5 block text-micro", statusTone(run.status))}>
@@ -338,14 +341,14 @@ export function AgentsDialog({
                           {selected.task}
                         </p>
                         {selected.error ? (
-                          <p className="mt-2 rounded-md border border-danger/30 bg-danger/5 px-2 py-1.5 text-label text-danger">
+                          <p className="mt-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-label leading-5 text-danger">
                             {selected.error}
                           </p>
                         ) : null}
                         <div className="mt-3 text-micro font-medium uppercase tracking-label text-faint">
                           {t("Output")}
                         </div>
-                        <pre className="mt-1 max-h-[50vh] overflow-auto scroll-thin whitespace-pre-wrap rounded-md border border-border bg-canvas px-2.5 py-2 font-mono code-text-dense leading-[1.55] text-subtle">
+                        <pre className="mt-1 max-h-[50vh] overflow-auto scroll-thin whitespace-pre-wrap rounded-lg border border-border bg-canvas px-3.5 py-2.5 font-mono code-text-dense leading-[1.55] text-subtle">
                           {output || t("No output yet.")}
                         </pre>
                       </div>
@@ -466,7 +469,7 @@ export function AgentsDialog({
                         label={t("Cost limit (USD)")}
                         htmlFor={costId}
                         hint={t(
-                          "Stop the run when the reported cost reaches this amount. 0 turns the limit off.",
+                          "Stop the run when the reported cost reaches this amount. Example: 2.50 stops at $2.50. 0 turns the limit off.",
                         )}
                         className="w-48"
                       >
@@ -483,7 +486,7 @@ export function AgentsDialog({
                       <CheckboxField
                         checked={draft.worktree ?? false}
                         onCheckedChange={(worktree) => setDraft({ ...draft, worktree })}
-                        className="items-start gap-2 pb-2 text-label leading-4"
+                        className="items-start gap-2 pb-2 text-label leading-5"
                         checkboxClassName="mt-0.5"
                         ariaLabel={t("Run in a new worktree")}
                       >

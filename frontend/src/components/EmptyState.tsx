@@ -59,7 +59,7 @@ export function EmptyState({
               <Icon size={14} />
             </span>
             <span className="flex w-full items-start justify-between gap-2">
-              <span className="text-label font-medium leading-4">{t(label)}</span>
+              <span className="text-label font-medium leading-5">{t(label)}</span>
               <ArrowUpRight size={12} className="mt-0.5 shrink-0 text-faint" />
             </span>
           </button>

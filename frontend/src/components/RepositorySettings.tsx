@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/field";
 import { Select } from "./ui/select";
@@ -86,6 +87,7 @@ export function RepositorySettings({
   const [sandbox, setSandbox] = useState("inherit");
   const [workflow, setWorkflow] = useState("");
   const [busy, setBusy] = useState(false);
+  const [clearConfirm, setClearConfirm] = useState(false);
 
   const apply = (next: ResolvedSettings) => {
     setResolved(next);
@@ -247,14 +249,14 @@ export function RepositorySettings({
   ];
 
   return (
-    <div className="space-y-3">
-      <p className="text-micro leading-4 text-faint">
+    <div className="space-y-4">
+      <p className="text-micro leading-5 text-faint">
         {t(
           "Repository values live in .pis/settings.json and override user settings for this workspace. The table shows which value wins.",
         )}
       </p>
       {resolved.repoExists && !resolved.trusted ? (
-        <p className="text-micro leading-4 text-warning">
+        <p className="text-micro leading-5 text-warning">
           {t("Trust this project to apply its sandbox, approvals, and extra roots.")}
         </p>
       ) : null}
@@ -262,9 +264,9 @@ export function RepositorySettings({
         <table className="w-full text-left text-label">
           <thead className="bg-surface-2 text-micro uppercase tracking-label text-faint">
             <tr>
-              <th className="px-2.5 py-1.5 font-medium">{t("Field")}</th>
-              <th className="px-2.5 py-1.5 font-medium">{t("Effective value")}</th>
-              <th className="px-2.5 py-1.5 font-medium">{t("Source")}</th>
+              <th className="px-3 py-2 font-medium">{t("Field")}</th>
+              <th className="px-3 py-2 font-medium">{t("Effective value")}</th>
+              <th className="px-3 py-2 font-medium">{t("Source")}</th>
             </tr>
           </thead>
           <tbody>
@@ -272,11 +274,11 @@ export function RepositorySettings({
               const source = resolved.sources[field] ?? "user";
               return (
                 <tr key={field} className="border-t border-border">
-                  <td className="px-2.5 py-1.5 text-subtle">{t(label)}</td>
-                  <td className="px-2.5 py-1.5 font-mono text-micro text-fg">
+                  <td className="px-3 py-2 text-subtle">{t(label)}</td>
+                  <td className="px-3 py-2 font-mono text-micro text-fg">
                     {effectiveValue(resolved, field)}
                   </td>
-                  <td className="px-2.5 py-1.5">
+                  <td className="px-3 py-2">
                     <span
                       className={`rounded px-1.5 py-0.5 text-micro ${
                         source === "repository"
@@ -291,11 +293,11 @@ export function RepositorySettings({
               );
             })}
             <tr className="border-t border-border">
-              <td className="px-2.5 py-1.5 text-subtle">{t("Workspace roots")}</td>
-              <td className="px-2.5 py-1.5 font-mono text-micro text-fg">
+              <td className="px-3 py-2 text-subtle">{t("Workspace roots")}</td>
+              <td className="px-3 py-2 font-mono text-micro text-fg">
                 {resolved.extraRoots.length === 0 ? t("None") : resolved.extraRoots.join(", ")}
               </td>
-              <td className="px-2.5 py-1.5">
+              <td className="px-3 py-2">
                 <Button size="xs" onClick={onManageRoots}>
                   {t("Manage roots")}
                 </Button>
@@ -304,8 +306,8 @@ export function RepositorySettings({
           </tbody>
         </table>
       </div>
-      {resolved.error ? <p className="text-micro leading-4 text-danger">{resolved.error}</p> : null}
-      <div className="grid gap-2 sm:grid-cols-2">
+      {resolved.error ? <p className="text-micro leading-5 text-danger">{resolved.error}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
         {selects.map((item) => (
           <label key={item.label} className="flex items-center gap-2 text-label text-subtle">
             <span className="w-28 shrink-0">{item.label}</span>
@@ -318,7 +320,7 @@ export function RepositorySettings({
           </label>
         ))}
       </div>
-      <div className="space-y-1.5">
+      <div className="space-y-2">
         <label className="text-label text-subtle" htmlFor="repo-workflow">
           {t("Workflow overrides (JSON)")}
         </label>
@@ -333,23 +335,38 @@ export function RepositorySettings({
           }
           className="font-mono text-micro"
         />
-        <p className="text-micro leading-4 text-faint">
+        <p className="text-micro leading-5 text-faint">
           {t(
             "Set roles, prewalk, compaction, and streamRules in .pis/settings.json. Leave empty to inherit user settings.",
           )}
         </p>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2.5">
         <Button size="sm" variant="primary" disabled={busy} onClick={() => void save()}>
           {t("Save repository settings")}
         </Button>
-        <Button size="sm" disabled={busy} onClick={() => void clearOverrides()}>
+        <Button size="sm" disabled={busy} onClick={() => setClearConfirm(true)}>
           {t("Clear overrides")}
         </Button>
         <span className="min-w-0 flex-1 truncate font-mono text-micro text-faint">
           {resolved.repoPath}
         </span>
       </div>
+      <ConfirmDialog
+        open={clearConfirm}
+        onOpenChange={setClearConfirm}
+        title={t("Clear repository overrides?")}
+        message={t(
+          "This removes the .pis/settings.json overrides for this workspace and returns to user settings. Project files stay untouched.",
+        )}
+        confirmLabel={t("Clear overrides")}
+        danger
+        busy={busy}
+        onConfirm={async () => {
+          setClearConfirm(false);
+          await clearOverrides();
+        }}
+      />
     </div>
   );
 }

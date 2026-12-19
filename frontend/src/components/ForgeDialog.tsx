@@ -363,7 +363,7 @@ export function ForgeDialog({
                         type="button"
                         onClick={() => setActive(item)}
                         className={cn(
-                          "block w-full border-b border-border/50 px-3 py-2 text-left transition-colors",
+                          "block w-full border-b border-border/50 px-3.5 py-2.5 text-left transition-colors",
                           active?.number === item.number
                             ? "bg-brand-soft/50"
                             : "hover:bg-surface-2",
@@ -382,7 +382,7 @@ export function ForgeDialog({
                             {item.state.toLowerCase()}
                           </span>
                         </span>
-                        <span className="mt-0.5 line-clamp-2 block text-label leading-4 text-fg">
+                        <span className="mt-1 line-clamp-2 block text-label leading-5 text-fg">
                           {item.title}
                         </span>
                       </button>
@@ -466,7 +466,7 @@ export function ForgeDialog({
                         ) : null}
                       </div>
                       {editing ? (
-                        <div className="space-y-2 rounded-md border border-border bg-canvas px-3 py-2">
+                        <div className="space-y-3 rounded-lg border border-border bg-canvas px-3.5 py-3">
                           <Field label={t("Title")}>
                             <TextInput
                               value={editTitle}
@@ -502,19 +502,19 @@ export function ForgeDialog({
                           </div>
                         </div>
                       ) : active.body ? (
-                        <p className="whitespace-pre-wrap rounded-md border border-border bg-canvas px-3 py-2 text-label leading-5 text-subtle">
+                        <p className="whitespace-pre-wrap rounded-lg border border-border bg-canvas px-3.5 py-3 text-label leading-5 text-subtle">
                           {active.body}
                         </p>
                       ) : null}
                       {active.kind === "pr" && checks.length > 0 ? (
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <div className="text-micro font-medium uppercase tracking-label text-faint">
                             {t("Checks")}
                           </div>
                           {checks.map((check) => (
                             <div
                               key={`${check.name}-${check.link ?? ""}`}
-                              className="flex items-center gap-2 rounded-md border border-border/60 px-2 py-1 text-micro"
+                              className="flex items-center gap-2 rounded-lg border border-border/60 px-3 py-2 text-micro leading-5"
                             >
                               {checkTone(check.state) === "text-success" ? (
                                 <CircleCheck size={11} className="text-success" />

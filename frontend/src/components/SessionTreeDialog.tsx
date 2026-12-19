@@ -197,7 +197,7 @@ function TreeRowView({
       onClick={() => onPick(entry.id)}
       disabled={busy !== null}
       className={cn(
-        "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors disabled:opacity-60",
+        "flex w-full items-start gap-2 rounded-md px-2 py-2 text-left transition-colors disabled:opacity-60",
         active ? "bg-brand-soft/60 text-fg" : "text-subtle hover:bg-surface-2 hover:text-fg",
       )}
       style={{ paddingLeft: 8 + Math.min(depth, MAX_TREE_INDENT) * 16 }}
@@ -220,7 +220,7 @@ function TreeRowView({
           {active ? <span className="text-micro text-brand-ink">{t("current")}</span> : null}
           {busy === entry.id ? <Loader2 size={10} className="animate-spin" /> : null}
         </span>
-        <span className="mt-0.5 line-clamp-2 block text-label leading-4">{title}</span>
+        <span className="mt-1 line-clamp-2 block text-label leading-5">{title}</span>
       </span>
     </button>
   );

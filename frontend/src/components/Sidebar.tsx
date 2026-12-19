@@ -26,6 +26,10 @@ import { Checkbox } from "./ui/checkbox";
 import { SectionLabel } from "./ui/section-label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
+/** Controls that stay hidden until hover or keyboard focus on desktop. */
+const HOVER_ONLY =
+  "focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100";
+
 type SidebarChat = {
   key: string;
   path?: string;
@@ -274,8 +278,8 @@ export function Sidebar({
           ) : null}
         </div>
 
-        <div className="flex items-center justify-between pb-1.5">
-          <SectionLabel>{t("Projects")}</SectionLabel>
+        <div className="flex items-center justify-between pb-2">
+          <SectionLabel group>{t("Projects")}</SectionLabel>
           <Tooltip>
             <TooltipTrigger
               onClick={onOpenProject}
@@ -298,7 +302,7 @@ export function Sidebar({
             {t("Open a project folder")}
           </button>
         ) : visibleNodes.length === 0 ? (
-          <div className="rounded-lg p-2 text-label leading-4 text-faint">
+          <div className="rounded-lg p-2.5 text-label leading-5 text-faint">
             {t("No projects or chats match.")}
           </div>
         ) : (
@@ -337,7 +341,7 @@ export function Sidebar({
                         onSelect(project);
                         if (!isOpen) toggleExpanded(project.path);
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left"
+                      className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left"
                     >
                       <Folder
                         size={14}
@@ -388,6 +392,20 @@ export function Sidebar({
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger
+                            onClick={() => {
+                              setSelectedChats(new Set());
+                              setSelecting(null);
+                            }}
+                            className="flex h-6 items-center gap-1 rounded-md bg-surface-3 px-1.5 text-micro text-fg hover:bg-surface-3"
+                            aria-label={t("Stop selecting")}
+                            aria-pressed={selecting === project.path}
+                          >
+                            <ListChecks size={11} />
+                          </TooltipTrigger>
+                          <TooltipContent>{t("Stop selecting")}</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger
                             aria-disabled={selectedChats.size === 0}
                             onClick={() => {
                               if (selectedChats.size > 0) onDeleteSessions([...selectedChats]);
@@ -404,59 +422,59 @@ export function Sidebar({
                           <TooltipContent>{t("Delete selected chats")}</TooltipContent>
                         </Tooltip>
                       </div>
-                    ) : null}
-                    <div className="flex shrink-0 items-center gap-0.5">
-                      {selecting === project.path ? null : (
+                    ) : (
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <Tooltip>
                           <TooltipTrigger
                             onClick={() => onNewChat(project)}
-                            className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100"
+                            className={cn(
+                              "flex size-6 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg",
+                              HOVER_ONLY,
+                            )}
                             aria-label={t("New chat in {name}", { name: project.name })}
                           >
                             <Plus size={12} />
                           </TooltipTrigger>
                           <TooltipContent>{t("New chat")}</TooltipContent>
                         </Tooltip>
-                      )}
-                      <Tooltip>
-                        <TooltipTrigger
-                          onClick={() => {
-                            const on = selecting === project.path;
-                            setSelectedChats(new Set());
-                            setSelecting(on ? null : project.path);
-                            if (!on && !isOpen) toggleExpanded(project.path);
-                          }}
-                          aria-pressed={selecting === project.path}
-                          className={cn(
-                            "flex h-6 items-center gap-1 rounded-md px-1.5 text-micro hover:bg-surface-3 hover:text-fg",
-                            selecting === project.path ? "bg-surface-3 text-fg" : "text-faint",
-                          )}
-                          aria-label={t("Select chats")}
-                        >
-                          <ListChecks size={11} />
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {selecting === project.path ? t("Stop selecting") : t("Select chats")}
-                        </TooltipContent>
-                      </Tooltip>
-                      {selecting === project.path ? null : (
+                        <Tooltip>
+                          <TooltipTrigger
+                            onClick={() => {
+                              setSelectedChats(new Set());
+                              setSelecting(project.path);
+                              if (!isOpen) toggleExpanded(project.path);
+                            }}
+                            className={cn(
+                              "flex size-6 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg",
+                              HOVER_ONLY,
+                            )}
+                            aria-label={t("Select chats")}
+                            aria-pressed={selecting === project.path}
+                          >
+                            <ListChecks size={12} />
+                          </TooltipTrigger>
+                          <TooltipContent>{t("Select chats")}</TooltipContent>
+                        </Tooltip>
                         <Tooltip>
                           <TooltipTrigger
                             onClick={() => onRemoveProject(project)}
-                            className="flex size-6 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100"
+                            className={cn(
+                              "flex size-6 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger",
+                              HOVER_ONLY,
+                            )}
                             aria-label={t("Remove project")}
                           >
                             <Trash2 size={11} />
                           </TooltipTrigger>
                           <TooltipContent>{t("Remove project")}</TooltipContent>
                         </Tooltip>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </div>
                   {isOpen ? (
                     <div className="ml-3 border-l border-border/70 pl-1.5">
                       {chats.length === 0 ? (
-                        <p className="px-2 py-1.5 text-micro leading-4 text-faint">
+                        <p className="px-2 py-2 text-micro leading-5 text-faint">
                           {t("No chats yet.")}
                         </p>
                       ) : (
@@ -467,7 +485,7 @@ export function Sidebar({
                                 type="button"
                                 disabled={loadingMore === project.path}
                                 onClick={() => loadMore(project.path)}
-                                className="w-full rounded-md px-2 py-1.5 text-left text-micro text-faint hover:bg-surface-2 hover:text-subtle disabled:opacity-60"
+                                className="w-full rounded-lg px-2.5 py-2 text-left text-micro leading-5 text-faint hover:bg-surface-2 hover:text-subtle disabled:opacity-60"
                               >
                                 {loadingMore === project.path
                                   ? t("Loading more…")
@@ -591,7 +609,7 @@ function ChatRow({
           onClick={selecting ? onToggle : onOpen}
           disabled={selecting && !id}
           className={cn(
-            "flex min-w-0 flex-1 items-start gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors disabled:opacity-50",
+            "flex min-w-0 flex-1 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors disabled:opacity-50",
             active || selected ? "text-fg" : "text-subtle group-hover:text-fg",
           )}
         >
@@ -614,7 +632,9 @@ function ChatRow({
               onClick={onPin}
               className={cn(
                 "flex size-6 shrink-0 items-center justify-center rounded-md text-faint transition-opacity hover:bg-surface-2 hover:text-brand-ink focus-visible:opacity-100 group-focus-within:opacity-100 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100",
-                pinned ? "text-brand-ink opacity-100" : "opacity-60 pointer-fine:sm:opacity-0",
+                pinned
+                  ? "text-brand-ink opacity-100"
+                  : cn("opacity-60 pointer-fine:sm:opacity-0", HOVER_ONLY),
               )}
               aria-label={pinned ? t("Unpin chat") : t("Pin chat")}
             >
@@ -627,7 +647,10 @@ function ChatRow({
           <Tooltip>
             <TooltipTrigger
               onClick={onDelete}
-              className="flex size-6 shrink-0 items-center justify-center rounded-md text-faint opacity-60 transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-focus-within:opacity-100 pointer-fine:sm:opacity-0 pointer-fine:sm:group-hover:opacity-100 pointer-fine:sm:group-focus-within:opacity-100"
+              className={cn(
+                "flex size-6 shrink-0 items-center justify-center rounded-md text-faint opacity-60 transition-opacity hover:bg-danger/10 hover:text-danger",
+                HOVER_ONLY,
+              )}
               aria-label={t("Delete {name}", { name: title })}
             >
               <Trash2 size={11} />

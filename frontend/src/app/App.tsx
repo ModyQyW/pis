@@ -323,6 +323,20 @@ export function App() {
     void load();
   }, [load]);
 
+  const syncWorkspace = useCallback(
+    async (ws: Workspace) => {
+      try {
+        await api.openProject(ws.path);
+        await load();
+        return true;
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+        return false;
+      }
+    },
+    [load],
+  );
+
   useEffect(() => {
     let alive = true;
     void api
@@ -417,13 +431,13 @@ export function App() {
     void (async () => {
       const summary = await api.summarySession(path);
       if (!summary.path) return;
-      setSelected(
-        boot.recents.find((r) => r.path === summary.cwd) ?? {
-          path: summary.cwd,
-          name: summary.cwd.split("/").pop() ?? summary.cwd,
-          lastOpened: new Date().toISOString(),
-        },
-      );
+      const ws = boot.recents.find((r) => r.path === summary.cwd) ?? {
+        path: summary.cwd,
+        name: summary.cwd.split("/").pop() ?? summary.cwd,
+        lastOpened: new Date().toISOString(),
+      };
+      if (boot.settings.lastWorkspace !== ws.path) await syncWorkspace(ws);
+      setSelected(ws);
       await useChat.getState().openSummary({
         path: summary.path,
         title: summary.title,
@@ -435,7 +449,7 @@ export function App() {
         if (key) await useChat.getState().sendProgrammatic(key, prompt);
       }
     })().catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
-  }, [boot]);
+  }, [boot, syncWorkspace]);
 
   useEffect(() => {
     return api.onAgentEvent((ev) => useChat.getState().applyEvent(ev));
@@ -631,6 +645,7 @@ export function App() {
           name: summary.cwd.split("/").pop() ?? summary.cwd,
           lastOpened: new Date().toISOString(),
         };
+        if (boot.settings.lastWorkspace !== ws.path) await syncWorkspace(ws);
         setSelected(ws);
         const choice = await ensureTrust(ws);
         if (!choice.decided) return;
@@ -649,7 +664,7 @@ export function App() {
         }
       }
     })();
-  }, [boot, ensureTrust, refreshProjectSessions]);
+  }, [boot, ensureTrust, refreshProjectSessions, syncWorkspace]);
 
   const checkAuth = useCallback(async () => {
     if (!boot?.pi.compatible) {
@@ -726,6 +741,9 @@ export function App() {
     async (ws: Workspace, preserveDraft = false) => {
       const choice = await ensureTrust(ws);
       if (!choice.decided) return null;
+      if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
+        return null;
+      }
       setSelected(ws);
       let key: string | null;
       try {
@@ -748,7 +766,14 @@ export function App() {
       void refreshProjectSessions();
       return key;
     },
-    [draft, ensureTrust, pendingAttachments, refreshProjectSessions],
+    [
+      boot?.settings.lastWorkspace,
+      draft,
+      ensureTrust,
+      pendingAttachments,
+      refreshProjectSessions,
+      syncWorkspace,
+    ],
   );
 
   const ensureSession = useCallback(async () => {
@@ -849,6 +874,9 @@ export function App() {
           name: cwd.split("/").pop() ?? cwd,
           lastOpened: new Date().toISOString(),
         } satisfies Workspace);
+      if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
+        return;
+      }
       const choice = await ensureTrust(ws);
       if (!choice.decided) return;
       setSelected(ws);
@@ -864,7 +892,7 @@ export function App() {
         toast.error(err instanceof Error ? err.message : String(err));
       }
     },
-    [boot?.recents, selected, ensureTrust],
+    [boot?.recents, boot?.settings.lastWorkspace, selected, ensureTrust, syncWorkspace],
   );
 
   const submit = useCallback(async () => {
@@ -1627,6 +1655,7 @@ export function App() {
               onSelect={(ws) => {
                 closeNarrowSidebar();
                 selectWorkspace(ws);
+                if (boot?.settings.lastWorkspace !== ws.path) void syncWorkspace(ws);
               }}
               onNewChat={(ws) => {
                 closeNarrowSidebar();
@@ -1661,13 +1690,13 @@ export function App() {
                 closeNarrowSidebar();
                 const s = useChat.getState().sessions[key];
                 if (s) {
-                  setSelected(
-                    boot.recents.find((r) => r.path === s.cwd) ?? {
-                      path: s.cwd,
-                      name: s.cwd.split("/").pop() ?? s.cwd,
-                      lastOpened: new Date().toISOString(),
-                    },
-                  );
+                  const ws = boot.recents.find((r) => r.path === s.cwd) ?? {
+                    path: s.cwd,
+                    name: s.cwd.split("/").pop() ?? s.cwd,
+                    lastOpened: new Date().toISOString(),
+                  };
+                  setSelected(ws);
+                  if (boot.settings.lastWorkspace !== ws.path) void syncWorkspace(ws);
                 }
                 useChat.getState().setActive(key);
               }}
@@ -1784,7 +1813,7 @@ export function App() {
               </div>
             ) : null}
             {active?.error ? (
-              <div className="flex items-start gap-2 border-b border-danger/20 bg-danger/5 px-4 py-2 text-label leading-4 text-danger">
+              <div className="flex items-start gap-2 border-b border-danger/20 bg-danger/5 px-4 py-2.5 text-label leading-5 text-danger">
                 <AlertCircle size={13} className="mt-0.5 shrink-0" />
                 <span className="min-w-0 flex-1 whitespace-pre-wrap">{active.error}</span>
                 <button
@@ -1885,9 +1914,10 @@ export function App() {
                 if (key) useChat.getState().removeAttachment(key, id);
                 else setPendingAttachments((current) => current.filter((item) => item.id !== id));
               }}
+              planEnabled={boot.plan?.mode !== "off" || active?.statuses["pis:plan"] === "plan"}
               planMode={active?.statuses["pis:plan"] === "plan"}
               externalPlanCommand={
-                boot.plan?.mode === "pis" || !boot.plan
+                boot.plan?.mode === "pis" || !boot.plan || boot.plan.mode === "off"
                   ? undefined
                   : boot.plan.mode === "plannotator"
                     ? (active?.commands.find((c) => c.name === "plannotator-plan-mode")?.name ??

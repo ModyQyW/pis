@@ -43,9 +43,9 @@ export function TrustDialog({
             )}
           </p>
 
-          <div className="mt-3 rounded-lg border border-border bg-canvas p-3">
+          <div className="mt-3 rounded-lg border border-border bg-canvas p-3.5">
             <SectionLabel>{t("Resources found")}</SectionLabel>
-            <ul className="mt-1.5 space-y-1">
+            <ul className="mt-2 space-y-1.5">
               {(info?.resources ?? []).map((r) => (
                 <li key={r} className="flex items-center gap-2 font-mono text-micro text-subtle">
                   <span className="size-1 rounded-full bg-warning" />
@@ -63,7 +63,7 @@ export function TrustDialog({
             </p>
           ) : null}
 
-          <p className="mt-3 text-micro leading-4 text-faint">
+          <p className="mt-3 text-micro leading-5 text-faint">
             {t(
               "The decision is stored by PiS, not written to pi's trust store. Existing sessions keep their current trust until restarted.",
             )}

@@ -2,11 +2,13 @@ import * as Dialog from "@/components/ui/dialog-compat";
 import { DialogHeader, DialogOverlay, DialogSurface } from "@/components/ui/dialog-shell";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FolderPlus, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 export function WorkspaceRootsDialog({
   open,
@@ -26,6 +28,7 @@ export function WorkspaceRootsDialog({
   const [trusted, setTrusted] = useState(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
   const inputId = useId();
 
   const load = async () => {
@@ -100,42 +103,51 @@ export function WorkspaceRootsDialog({
             )}
             closeLabel={t("Close workspace roots")}
           />
-          <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-5 py-4">
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-thin px-6 py-5">
             {!workspace ? (
               <p className="text-label text-faint">{t("Open a project first.")}</p>
             ) : (
               <>
                 {!trusted ? (
-                  <p className="mb-3 text-micro leading-4 text-warning">
+                  <p className="mb-3 text-micro leading-5 text-warning">
                     {t("Trust this project to apply its sandbox, approvals, and extra roots.")}
                   </p>
                 ) : null}
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {roots.length === 0 ? (
-                    <p className="text-micro text-faint">{t("No extra workspace roots.")}</p>
+                    <p className="text-micro leading-5 text-faint">
+                      {t("No extra workspace roots.")}
+                    </p>
                   ) : (
                     roots.map((root) => (
                       <div
                         key={root}
-                        className="flex items-center gap-2 rounded-md border border-border bg-canvas px-2.5 py-1.5"
+                        className="flex items-center gap-2.5 rounded-lg border border-border bg-canvas px-3.5 py-2.5"
                       >
                         <span className="min-w-0 flex-1 truncate font-mono text-label text-subtle">
                           {root}
                         </span>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          disabled={busy}
-                          aria-label={t("Remove root")}
-                          onClick={() => void remove(root)}
-                        >
-                          <X size={12} />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                disabled={busy}
+                                aria-label={t("Remove root")}
+                                onClick={() => setRemoving(root)}
+                              >
+                                <X size={12} />
+                              </Button>
+                            }
+                          />
+                          <TooltipContent>{t("Remove root")}</TooltipContent>
+                        </Tooltip>
                       </div>
                     ))
                   )}
                 </div>
-                <div className="mt-4 flex items-end gap-2 border-t border-border pt-3">
+                <div className="mt-5 flex items-end gap-2 border-t border-border pt-4">
                   <div className="min-w-0 flex-1">
                     <Field label={t("Add root path")} htmlFor={inputId}>
                       <TextInput
@@ -168,6 +180,23 @@ export function WorkspaceRootsDialog({
           </div>
         </DialogSurface>
       </Dialog.Portal>
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(next) => !next && setRemoving(null)}
+        title={t("Remove this workspace root?")}
+        message={t(
+          "{path} is removed from the repository settings. Open chats keep the roots they started with.",
+          { path: removing ?? "" },
+        )}
+        confirmLabel={t("Remove root")}
+        danger
+        busy={busy}
+        onConfirm={async () => {
+          if (!removing) return;
+          await remove(removing);
+          setRemoving(null);
+        }}
+      />
     </Dialog.Root>
   );
 }

@@ -43,12 +43,14 @@ let settings: Settings = {
     { name: "Fast", model: { provider: "anthropic", model: "claude-haiku", thinking: "low" } },
   ],
   spendCap: 0,
-  memory: { enabled: false },
-  prewalk: { enabled: false },
-  advisor: { enabled: false },
+  memory: { enabled: false, source: "pis" },
+  prewalk: { enabled: false, source: "pis" },
+  advisor: { enabled: false, source: "pis" },
   voice: { enabled: false },
   compaction: { thresholdTokens: 0, midTurn: false },
   webSearch: false,
+  computerDisabled: false,
+  browserDisabled: false,
 };
 
 /** Clears the saved grants in the browser preview. */
@@ -83,7 +85,17 @@ export function setMockPreferences(p: Preferences): void {
   if (p.presets) settings.presets = p.presets;
   if (typeof p.spendCap === "number") settings.spendCap = p.spendCap;
   if (typeof p.memoryEnabled === "boolean") settings.memory.enabled = p.memoryEnabled;
+  if (typeof p.memorySource === "string") settings.memory.source = p.memorySource;
   if (typeof p.webSearch === "boolean") settings.webSearch = p.webSearch;
+  if (typeof p.computerDisabled === "boolean") settings.computerDisabled = p.computerDisabled;
+  if (typeof p.browserDisabled === "boolean") settings.browserDisabled = p.browserDisabled;
+  if (p.prewalk) settings.prewalk = p.prewalk;
+  if (p.advisor) settings.advisor = p.advisor;
+  if (p.voice) settings.voice = p.voice;
+  if (p.compaction) settings.compaction = p.compaction;
+  if (p.streamRules) settings.streamRules = p.streamRules;
+  if (p.keybindings) settings.keybindings = p.keybindings;
+  if (typeof p.vimMode === "boolean") settings.vimMode = p.vimMode;
 }
 
 let updateStatus: UpdateStatus = {
@@ -249,6 +261,100 @@ export function mockBootstrap(): Bootstrap {
       disabled: settings.permissions.disabled,
       grants,
       sandboxSupported: true,
+    },
+    integrations: {
+      prewalk: [
+        {
+          mode: "pi-prewalk",
+          name: "@oisin-ee/pi-prewalk",
+          source: "npm:@oisin-ee/pi-prewalk",
+          installed: true,
+          active: false,
+        },
+      ],
+      advisor: [
+        {
+          mode: "pi-advisor-flow",
+          name: "pi-advisor-flow",
+          source: "npm:pi-advisor-flow",
+          installed: true,
+          active: false,
+        },
+        {
+          mode: "rpiv-advisor",
+          name: "@juicesharp/rpiv-advisor",
+          installed: false,
+          active: false,
+        },
+      ],
+      memory: [
+        {
+          mode: "pi-hermes-memory",
+          name: "pi-hermes-memory",
+          source: "npm:pi-hermes-memory",
+          installed: true,
+          active: false,
+        },
+        {
+          mode: "pi-memory",
+          name: "pi-memory",
+          source: "npm:pi-memory",
+          installed: true,
+          active: false,
+        },
+      ],
+      web: [
+        {
+          mode: "pi-web-access",
+          name: "pi-web-access",
+          source: "npm:pi-web-access",
+          installed: true,
+          active: true,
+        },
+      ],
+      sandbox: [
+        {
+          mode: "pi-sandbox",
+          name: "pi-sandbox",
+          source: "npm:pi-sandbox",
+          installed: true,
+          active: false,
+        },
+        {
+          mode: "pi-deltabox",
+          name: "pi-deltabox",
+          installed: false,
+          active: false,
+        },
+        {
+          mode: "pi-agent-sandbox",
+          name: "pi-agent-sandbox",
+          installed: false,
+          active: false,
+        },
+      ],
+      approvals: [
+        {
+          mode: "cc-safety-net",
+          name: "cc-safety-net",
+          source: "npm:cc-safety-net",
+          installed: true,
+          active: true,
+        },
+        {
+          mode: "@gotgenes/pi-permission-system",
+          name: "@gotgenes/pi-permission-system",
+          source: "npm:@gotgenes/pi-permission-system",
+          installed: true,
+          active: false,
+        },
+        {
+          mode: "rpiv-permissions",
+          name: "@juicesharp/rpiv-permissions",
+          installed: false,
+          active: false,
+        },
+      ],
     },
   };
 }

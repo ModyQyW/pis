@@ -5,10 +5,11 @@ import { cn } from "../../lib/cn";
 import { t as tr } from "../../lib/i18n";
 import type { Bootstrap, Palette, Theme } from "../../lib/types";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { CheckboxField } from "../ui/checkbox";
 import { FormSection } from "../ui/form-section";
+import { InfoTip } from "../ui/info-tip";
 import { SectionLabel } from "../ui/section-label";
 import { Select } from "../ui/select";
+import { SwitchField } from "../ui/switch";
 import { useSettingsSave } from "./useSettingsSave";
 
 const PALETTES: { id: Palette; name: string; note: string }[] = [
@@ -38,8 +39,15 @@ export function AppearanceSection({
 
   return (
     <>
-      <FormSection title={tr("Appearance")}>
-        <div className="flex gap-1.5">
+      <FormSection
+        title={tr("Appearance")}
+        titleInfo={
+          <InfoTip label={tr("About appearance")}>
+            {tr("Choose the theme, color palette, interface language, and raw widget display.")}
+          </InfoTip>
+        }
+      >
+        <div className="flex flex-wrap gap-2">
           {(["system", "light", "dark"] as const).map((option) => (
             <button
               key={option}
@@ -47,7 +55,7 @@ export function AppearanceSection({
               onClick={() => onTheme(option)}
               aria-pressed={theme === option}
               className={cn(
-                "flex h-8 items-center gap-1.5 rounded-md border px-3 text-label capitalize transition-colors",
+                "flex h-8 items-center gap-1.5 rounded-md border px-3.5 text-label capitalize transition-colors",
                 theme === option
                   ? "border-brand bg-brand-soft text-brand-ink"
                   : "border-border text-subtle hover:bg-surface-2 hover:text-fg",
@@ -58,9 +66,9 @@ export function AppearanceSection({
             </button>
           ))}
         </div>
-        <div className="mt-3 border-t border-border pt-3">
+        <div className="mt-4 border-t border-border pt-4">
           <SectionLabel>{tr("Palette")}</SectionLabel>
-          <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="mt-2 grid grid-cols-2 gap-2">
             {PALETTES.map((entry) => (
               <button
                 key={entry.id}
@@ -80,7 +88,7 @@ export function AppearanceSection({
                   <span className="flex-1 bg-surface-2" />
                   <span className="w-5 bg-brand" />
                 </span>
-                <span className="flex items-center justify-between gap-2 bg-surface px-2 py-1.5">
+                <span className="flex items-center justify-between gap-2 bg-surface px-2.5 py-2">
                   <span className="min-w-0">
                     <span className="block truncate text-micro font-medium text-fg">
                       {tr(entry.name)}
@@ -94,11 +102,11 @@ export function AppearanceSection({
               </button>
             ))}
           </div>
-          <p className="mt-1.5 text-micro leading-4 text-faint">
+          <p className="mt-2 text-micro leading-5 text-faint">
             {tr("The palette applies in both light and dark mode.")}
           </p>
         </div>
-        <label className="mt-2.5 flex items-center gap-2 text-label text-subtle">
+        <label className="mt-3 flex items-center gap-2 text-label text-subtle">
           <span>{tr("Language")}</span>
           <Select
             value={
@@ -117,10 +125,10 @@ export function AppearanceSection({
             className="w-28"
           />
         </label>
-        <p className="mt-1.5 text-micro leading-4 text-faint">
+        <p className="mt-2 text-micro leading-5 text-faint">
           {tr("Automatic follows the system language and falls back to English.")}
         </p>
-        <CheckboxField
+        <SwitchField
           checked={boot.settings.showWidgets}
           disabled={busy}
           onCheckedChange={(checked) => {
@@ -132,17 +140,13 @@ export function AppearanceSection({
             }
             void savePref({ showWidgets: false });
           }}
-          className="mt-2.5 flex items-start gap-2 text-label leading-4 text-subtle"
-          checkboxClassName="mt-0.5"
+          label={tr("Show raw extension widgets")}
+          description={tr(
+            "Terminal widgets may not render here. They can overlap the app or break it.",
+          )}
           ariaLabel={tr("Show raw extension widgets")}
-        >
-          <span>
-            {tr("Show raw extension widgets")}
-            <span className="block text-micro text-faint">
-              {tr("Terminal widgets may not render here. They can overlap the app or break it.")}
-            </span>
-          </span>
-        </CheckboxField>
+          className="mt-4"
+        />
       </FormSection>
       <ConfirmDialog
         open={widgetConfirm}

@@ -18,12 +18,12 @@ export function Field({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
+    <div className={cn("flex flex-col gap-2", className)}>
       <label htmlFor={htmlFor} className="text-label font-medium text-subtle">
         {label}
       </label>
       {children}
-      {hint ? <p className="text-micro leading-4 text-faint">{hint}</p> : null}
+      {hint ? <p className="text-micro leading-5 text-faint">{hint}</p> : null}
     </div>
   );
 }

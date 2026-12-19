@@ -17,6 +17,7 @@ export function CatalogBrowser({
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const [installing, setInstalling] = useState<string | null>(null);
 
   const search = async () => {
@@ -45,7 +46,7 @@ export function CatalogBrowser({
   };
 
   const update = async () => {
-    setBusy(true);
+    setUpdating(true);
     try {
       await api.piConfigUpdatePackages();
       toast.success(t("Packages updated"));
@@ -53,18 +54,23 @@ export function CatalogBrowser({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      setUpdating(false);
     }
   };
 
   return (
-    <div className="mt-4 border-t border-border pt-3">
+    <div className="mt-5 border-t border-border pt-4">
       <div className="flex items-center justify-between gap-2">
         <span className="text-micro font-medium uppercase tracking-label text-faint">
           {kind === "skills" ? t("Browse skill packages") : t("Browse packages")}
         </span>
-        <Button size="xs" variant="outline" disabled={busy} onClick={() => void update()}>
-          <RefreshCw size={11} />
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={busy || updating}
+          onClick={() => void update()}
+        >
+          <RefreshCw size={11} className={updating ? "animate-spin" : ""} />
           {t("Update packages")}
         </Button>
       </div>
@@ -93,17 +99,17 @@ export function CatalogBrowser({
         </Button>
       </form>
       {items === null ? (
-        <p className="mt-1.5 text-micro leading-4 text-faint">
+        <p className="mt-2 text-micro leading-5 text-faint">
           {t("Packages install through pi and can bring extensions, skills, and commands.")}
         </p>
       ) : items.length === 0 ? (
         <p className="mt-2 text-label text-faint">{t("No matching packages.")}</p>
       ) : (
-        <ul className="mt-2 space-y-1.5">
+        <ul className="mt-2 space-y-2">
           {items.map((item) => (
             <li
               key={item.name}
-              className="flex items-start gap-2 rounded-md border border-border bg-surface-2/40 px-2.5 py-1.5"
+              className="flex items-start gap-3 rounded-lg border border-border bg-surface-2/40 px-3.5 py-2.5"
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -115,7 +121,7 @@ export function CatalogBrowser({
                   ) : null}
                 </div>
                 {item.description ? (
-                  <p className="mt-0.5 line-clamp-2 text-micro leading-4 text-subtle">
+                  <p className="mt-0.5 line-clamp-2 text-micro leading-5 text-subtle">
                     {item.description}
                   </p>
                 ) : null}

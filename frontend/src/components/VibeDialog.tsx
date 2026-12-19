@@ -160,20 +160,20 @@ export function VibeDialog({
                 {runs.length === 0 ? (
                   <p className="text-micro text-faint">{t("No vibe runs yet.")}</p>
                 ) : (
-                  <ul className="space-y-1">
+                  <ul className="space-y-1.5">
                     {runs.map((run) => (
                       <li key={run.id}>
                         <button
                           type="button"
                           onClick={() => setSelectedId(run.id)}
-                          className={`w-full rounded-md px-2 py-1.5 text-left text-label ${
+                          className={`w-full rounded-lg px-2.5 py-2 text-left text-label ${
                             selected?.id === run.id
                               ? "bg-surface-2 font-medium text-fg"
                               : "text-subtle hover:bg-surface-2"
                           }`}
                         >
                           <span className="line-clamp-2 block">{run.prompt}</span>
-                          <span className="mt-0.5 block text-micro text-faint">
+                          <span className="mt-0.5 block text-micro leading-5 text-faint">
                             {statusLabel(run.status)} · {run.workers.length} {t("workers")}
                           </span>
                         </button>

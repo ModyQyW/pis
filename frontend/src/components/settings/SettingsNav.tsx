@@ -20,8 +20,8 @@ export function SettingsNav({
   onSelect: (id: string) => void;
 }) {
   return (
-    <nav className="flex w-52 shrink-0 flex-col border-r border-border">
-      <div className="p-3">
+    <nav className="flex w-56 shrink-0 flex-col border-r border-border">
+      <div className="p-3.5">
         <div className="relative h-8">
           <Search
             size={13}
@@ -51,9 +51,11 @@ export function SettingsNav({
           const entries = sections.filter((entry) => entry.category === category);
           if (entries.length === 0) return null;
           return (
-            <div key={category} className="mb-3">
-              <SectionLabel className="px-2 pb-1">{categoryLabel(category)}</SectionLabel>
-              <ul className="space-y-0.5">
+            <div key={category} className="mb-4">
+              <SectionLabel group className="px-2 pb-1.5">
+                {categoryLabel(category)}
+              </SectionLabel>
+              <ul className="space-y-1">
                 {entries.map((entry) => (
                   <li key={entry.id}>
                     <button
@@ -61,7 +63,7 @@ export function SettingsNav({
                       onClick={() => onSelect(entry.id)}
                       aria-pressed={entry.id === section}
                       className={cn(
-                        "flex w-full items-center rounded-md px-2 py-1.5 text-left text-label transition-colors",
+                        "flex w-full items-center rounded-md px-2.5 py-2 text-left text-label leading-5 transition-colors",
                         entry.id === section
                           ? "bg-surface-2 font-medium text-fg"
                           : "text-subtle hover:bg-surface-2 hover:text-fg",
@@ -76,7 +78,7 @@ export function SettingsNav({
           );
         })}
         {sections.length === 0 ? (
-          <p className="px-2 py-3 text-label leading-4 text-faint">{tr("No settings match")}</p>
+          <p className="px-2 py-3 text-label leading-5 text-faint">{tr("No settings match")}</p>
         ) : null}
       </div>
     </nav>

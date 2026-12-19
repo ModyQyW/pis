@@ -395,16 +395,16 @@ function tabChanges(
     );
   }
   return (
-    <ul className="space-y-0.5">
+    <ul className="space-y-1">
       {status.files.map((file) => (
         <li
           key={file.path}
-          className="group flex items-center gap-1 rounded-md pr-1 transition-colors hover:bg-surface-2"
+          className="group flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-surface-2"
         >
           <button
             type="button"
             onClick={() => onOpenDiff(file.path)}
-            className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
+            className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
           >
             <span
               className={cn(
@@ -477,13 +477,13 @@ function FileList({ files, onOpen }: { files: Hit[]; onOpen: (path: string) => v
     );
   }
   return (
-    <ul className="space-y-0.5">
+    <ul className="space-y-1">
       {files.map((file) => (
         <li key={file.path}>
           <button
             type="button"
             onClick={() => onOpen(file.path)}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
+            className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-surface-2"
           >
             <FileText size={11} className="shrink-0 text-faint" />
             <span className="truncate font-mono text-micro text-subtle">{file.path}</span>
@@ -505,11 +505,11 @@ function TodoList({ todos }: { todos: TodoItem[] }) {
     );
   }
   return (
-    <ul className="space-y-0.5 p-1">
+    <ul className="space-y-1 p-1">
       {todos.map((todo) => (
         <li
           key={todo.id}
-          className="flex items-start gap-2 rounded-md px-2 py-1.5 text-label leading-5"
+          className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-label leading-5"
         >
           {todo.done ? (
             <CircleCheck size={13} className="mt-0.5 shrink-0 text-success" />
@@ -549,11 +549,11 @@ function SubagentList({ runs }: { runs: SubagentRun[] }) {
     );
   }
   return (
-    <ul className="space-y-0.5 p-1">
+    <ul className="space-y-1 p-1">
       {runs.map((run) => (
         <li
           key={run.id}
-          className="flex items-start gap-2 rounded-md px-2 py-1.5 text-label leading-5"
+          className="flex items-start gap-2.5 rounded-lg px-2.5 py-2 text-label leading-5"
         >
           {run.status === "running" ? (
             <Loader2 size={12} className="mt-1 shrink-0 animate-spin text-brand-ink" />
@@ -568,7 +568,7 @@ function SubagentList({ runs }: { runs: SubagentRun[] }) {
               <span className="mt-0.5 block truncate text-micro text-faint">{run.agent}</span>
             ) : null}
             {run.result ? (
-              <span className="mt-0.5 line-clamp-2 block text-micro leading-4 text-faint">
+              <span className="mt-0.5 line-clamp-2 block text-micro leading-5 text-faint">
                 {run.result}
               </span>
             ) : null}
@@ -598,7 +598,7 @@ function Empty({ icon, title, detail }: { icon: React.ReactNode; title: string; 
         {icon}
       </div>
       <div className="mt-3 text-label font-medium">{title}</div>
-      <p className="mt-1 max-w-[240px] text-label leading-4 text-faint">{detail}</p>
+      <p className="mt-1.5 max-w-[240px] text-label leading-5 text-faint">{detail}</p>
     </div>
   );
 }

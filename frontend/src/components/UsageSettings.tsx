@@ -19,20 +19,23 @@ export function UsageSettings({
   const [history, setHistory] = useState<UsageDay[]>([]);
   const [cap, setCap] = useState(String(settings.spendCap ?? 0));
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const load = () => {
-    void api
-      .todayUsage()
-      .then(setToday)
-      .catch(() => {});
-    void api
-      .usageHistory(30)
-      .then(setHistory)
-      .catch(() => {});
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [usage, days] = await Promise.all([api.todayUsage(), api.usageHistory(30)]);
+      setToday(usage);
+      setHistory(days);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   const save = async () => {
@@ -64,9 +67,9 @@ export function UsageSettings({
         <Field
           label={t("Spend cap per run (USD)")}
           hint={t(
-            "PiS stops the run when its reported cost reaches this amount. 0 turns the cap off.",
+            "PiS stops the run when its reported cost reaches this amount. Example: 2.50 stops at $2.50. 0 turns the cap off.",
           )}
-          className="w-56"
+          className="w-64"
         >
           <TextInput
             type="number"
@@ -81,18 +84,18 @@ export function UsageSettings({
           {busy ? <Loader2 size={11} className="animate-spin" /> : null}
           {t("Save cap")}
         </Button>
-        <Button variant="ghost" size="sm" onClick={load}>
-          <RefreshCw size={11} />
+        <Button variant="ghost" size="sm" disabled={loading} onClick={() => void load()}>
+          <RefreshCw size={11} className={loading ? "animate-spin" : ""} />
           {t("Refresh")}
         </Button>
       </div>
-      <p className="rounded-md border border-border bg-canvas px-3 py-2 text-micro leading-4 text-faint">
+      <p className="rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-micro leading-5 text-faint">
         {t(
           "Provider plan limits and reset times are not exposed by pi. PiS records the cost pi reports for each settled run in a local ledger; this page shows today's total.",
         )}
       </p>
       <div>
-        <div className="mb-1.5 text-label font-medium text-fg">{t("Usage history")}</div>
+        <div className="mb-2 text-label font-medium text-fg">{t("Usage history")}</div>
         {history.length === 0 ? (
           <p className="text-label text-faint">{t("No usage recorded yet.")}</p>
         ) : (
@@ -100,23 +103,21 @@ export function UsageSettings({
             <table className="w-full text-left text-label">
               <thead className="sticky top-0 bg-surface-2 text-micro uppercase tracking-label text-faint">
                 <tr>
-                  <th className="px-2.5 py-1.5 font-medium">{t("Date")}</th>
-                  <th className="px-2.5 py-1.5 text-right font-medium">{t("Cost")}</th>
-                  <th className="px-2.5 py-1.5 text-right font-medium">{t("Tokens")}</th>
-                  <th className="px-2.5 py-1.5 text-right font-medium">{t("Runs")}</th>
+                  <th className="px-3 py-2 font-medium">{t("Date")}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("Cost")}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("Tokens")}</th>
+                  <th className="px-3 py-2 text-right font-medium">{t("Runs")}</th>
                 </tr>
               </thead>
               <tbody>
                 {history.map((day) => (
                   <tr key={day.date} className="border-t border-border">
-                    <td className="px-2.5 py-1.5 font-mono text-micro text-subtle">{day.date}</td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">
-                      ${day.cost.toFixed(4)}
-                    </td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">
+                    <td className="px-3 py-2 font-mono text-micro text-subtle">{day.date}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">${day.cost.toFixed(4)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
                       {day.tokens.toLocaleString()}
                     </td>
-                    <td className="px-2.5 py-1.5 text-right tabular-nums">{day.runs}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{day.runs}</td>
                   </tr>
                 ))}
               </tbody>
@@ -130,9 +131,9 @@ export function UsageSettings({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-border bg-canvas px-3 py-2">
+    <div className="rounded-lg border border-border bg-canvas px-3.5 py-2.5">
       <div className="text-micro uppercase tracking-label text-faint">{label}</div>
-      <div className="mt-0.5 text-title tabular-nums">{value}</div>
+      <div className="mt-1 text-title tabular-nums">{value}</div>
     </div>
   );
 }

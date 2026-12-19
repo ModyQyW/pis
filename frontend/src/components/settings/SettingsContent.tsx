@@ -6,6 +6,7 @@ import { RolesSettings } from "../RolesSettings";
 import { UsageSettings } from "../UsageSettings";
 import { WorkflowSettings, type WorkflowSection } from "../WorkflowSettings";
 import { FormSection } from "../ui/form-section";
+import { InfoTip } from "../ui/info-tip";
 import { ApprovalsSection, GoalSection, PlanSection } from "./ApprovalSettings";
 import { AppearanceSection } from "./AppearanceSection";
 import { ExecutableSection, NotificationsSection, TextSection } from "./GeneralSettings";
@@ -23,8 +24,12 @@ const WORKFLOW_SECTIONS: WorkflowSection[] = [
   "profiles",
 ];
 
-/** Translated title and description for one workflow section. */
-export function workflowCopy(section: WorkflowSection): { title: string; description: string } {
+/** Translated title, description, and header tooltip for one workflow section. */
+function workflowCopy(section: WorkflowSection): {
+  title: string;
+  description: string;
+  info: string;
+} {
   switch (section) {
     case "prewalk":
       return {
@@ -32,16 +37,21 @@ export function workflowCopy(section: WorkflowSection): { title: string; descrip
         description: tr(
           "Plan with a strong model, then switch to a cheaper model after the first edit.",
         ),
+        info: tr(
+          "Starts with planning on a strong model, then switches to a cheaper model after the first edit.",
+        ),
       };
     case "advisor":
       return {
         title: tr("Advisor"),
         description: tr("Attach a reviewer model that reads the run and sends short notes."),
+        info: tr("Asks a reviewer model for short notes while the session runs."),
       };
     case "voice":
       return {
         title: tr("Voice"),
         description: tr("Dictate prompts and speak replies with the browser speech engine."),
+        info: tr("Turns spoken prompts into text and reads replies aloud."),
       };
     case "compaction":
       return {
@@ -49,21 +59,25 @@ export function workflowCopy(section: WorkflowSection): { title: string; descrip
         description: tr(
           "Set a token threshold and mid-turn checks, and control how bulk content leaves the context.",
         ),
+        info: tr("Controls when the context is compacted and how bulk content leaves the prompt."),
       };
     case "streamRules":
       return {
         title: tr("Stream rules"),
         description: tr("Watch streamed text or tool calls for a pattern, then remind or block."),
+        info: tr("Checks streamed text or tool calls for a pattern, then blocks or reminds."),
       };
     case "keybindings":
       return {
         title: tr("Keybindings"),
         description: tr("Change page shortcuts and turn on Vim keys in the prompt editor."),
+        info: tr("Changes page shortcuts and enables Vim keys in the prompt editor."),
       };
     case "profiles":
       return {
         title: tr("Profiles"),
         description: tr("Keep separate pi agent folders for sessions, credentials, and settings."),
+        info: tr("Keeps separate pi agent folders for sessions, credentials, and pi settings."),
       };
   }
 }
@@ -72,16 +86,28 @@ function WorkflowPanel({
   section,
   boot,
   onReload,
+  docsBase,
 }: {
   section: WorkflowSection;
   boot: Bootstrap;
   onReload: () => void;
+  docsBase: string;
 }) {
   const { savePref } = useSettingsSave(onReload);
   const copy = workflowCopy(section);
   return (
-    <FormSection title={copy.title} description={copy.description}>
-      <WorkflowSettings section={section} boot={boot} onReload={onReload} savePref={savePref} />
+    <FormSection
+      title={copy.title}
+      titleInfo={<InfoTip label={copy.title}>{copy.info}</InfoTip>}
+      description={copy.description}
+    >
+      <WorkflowSettings
+        section={section}
+        boot={boot}
+        onReload={onReload}
+        savePref={savePref}
+        docsBase={docsBase}
+      />
     </FormSection>
   );
 }
@@ -172,7 +198,7 @@ export function SettingsSectionContent({
     );
   }
   if (section === "web") {
-    return <WebSection boot={boot} onReload={onReload} />;
+    return <WebSection boot={boot} onReload={onReload} docsBase={docsBase} />;
   }
   if (section === "sandbox") {
     return (
@@ -180,18 +206,32 @@ export function SettingsSectionContent({
     );
   }
   if (section === "computer") {
-    return <ComputerSection boot={boot} docsBase={docsBase} />;
+    return <ComputerSection boot={boot} onReload={onReload} docsBase={docsBase} />;
   }
   if (section === "browser") {
-    return <BrowserSection boot={boot} docsBase={docsBase} />;
+    return <BrowserSection boot={boot} onReload={onReload} docsBase={docsBase} />;
   }
   if (WORKFLOW_SECTIONS.includes(section as WorkflowSection)) {
-    return <WorkflowPanel section={section as WorkflowSection} boot={boot} onReload={onReload} />;
+    return (
+      <WorkflowPanel
+        section={section as WorkflowSection}
+        boot={boot}
+        onReload={onReload}
+        docsBase={docsBase}
+      />
+    );
   }
   if (section === "roles") {
     return (
       <FormSection
         title={tr("Models and roles")}
+        titleInfo={
+          <InfoTip label={tr("About roles")}>
+            {tr(
+              "A role picks the model for one job, such as planning, commit messages, or review. Hover the info icon beside a role name to see its scenario.",
+            )}
+          </InfoTip>
+        }
         description={tr(
           "Assign a model to a job. A role uses its fallbacks when the first model fails.",
         )}
@@ -204,6 +244,11 @@ export function SettingsSectionContent({
     return (
       <FormSection
         title={tr("Usage and spend")}
+        titleInfo={
+          <InfoTip label={tr("About usage and spend")}>
+            {tr("See 30-day cost totals and set a per-run spend limit.")}
+          </InfoTip>
+        }
         description={tr("Costs come from pi's own usage reports.")}
       >
         <UsageSettings settings={boot.settings} onReload={onReload} />
@@ -214,11 +259,23 @@ export function SettingsSectionContent({
     return (
       <FormSection
         title={tr("Memory")}
+        titleInfo={
+          <InfoTip label={tr("About memory")}>
+            {tr(
+              "PiS local notes are explicit facts that load at session start. External memory packages add their own recall and learning tools.",
+            )}
+          </InfoTip>
+        }
         description={tr(
-          "Notes live in this app's data folder. They are never written to the project.",
+          "Choose the memory provider. PiS local notes live in this app's data folder and never go to the project.",
         )}
       >
-        <MemorySettings settings={boot.settings} onReload={onReload} />
+        <MemorySettings
+          boot={boot}
+          settings={boot.settings}
+          onReload={onReload}
+          docsBase={docsBase}
+        />
       </FormSection>
     );
   }
@@ -226,6 +283,11 @@ export function SettingsSectionContent({
     return (
       <FormSection
         title={tr("Repository settings")}
+        titleInfo={
+          <InfoTip label={tr("About repository settings")}>
+            {tr("Override user settings for this project in .pis/settings.json.")}
+          </InfoTip>
+        }
         description={tr(
           "A repository config overrides user settings for this workspace. The table shows which value wins.",
         )}

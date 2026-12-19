@@ -250,7 +250,7 @@ export function LoginDialog({
                   {t("API key")}
                 </Method>
               </div>
-              <p className="mt-3 text-micro leading-4 text-faint">
+              <p className="mt-3 text-micro leading-5 text-faint">
                 {t(
                   "Account sign-in opens the provider's browser flow. API key mode asks for the key in the terminal. The provider list comes from pi.",
                 )}

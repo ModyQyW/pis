@@ -23,6 +23,7 @@ export interface AdvisorSettings {
   watch?: string;
   reviewMode?: string;
   reviewInterval?: number;
+  source?: string;
 }
 
 /** AgentImport lists the resources copied into the project's .pi directory. */
@@ -75,6 +76,8 @@ export interface Bootstrap {
   guard: GuardStatus;
   plan: PlanStatus;
   goal: GoalStatus;
+  /** Integrations reports known external packages for each feature. */
+  integrations: Integrations;
   /**
    * Computer and Browser list the detected desktop-control and
    * browser-control packages. PiS has no tools of its own for either; it
@@ -328,6 +331,23 @@ export interface Info {
   defaultTrust?: string;
 }
 
+export interface IntegrationPackage {
+  mode: string;
+  name: string;
+  source?: string;
+  installed: boolean;
+  active: boolean;
+}
+
+export interface Integrations {
+  prewalk: IntegrationPackage[];
+  advisor: IntegrationPackage[];
+  memory: IntegrationPackage[];
+  web: IntegrationPackage[];
+  sandbox: IntegrationPackage[];
+  approvals: IntegrationPackage[];
+}
+
 /** Item is one pull request, merge request, or issue. */
 export interface Item {
   /** "pr" or "issue" */
@@ -359,6 +379,7 @@ export interface MemoryEntry {
 
 export interface MemorySettings {
   enabled: boolean;
+  source?: string;
 }
 
 /**
@@ -494,6 +515,14 @@ export interface Preferences {
   spendCap?: number;
   /** MemoryEnabled turns the local memory store on or off. */
   memoryEnabled?: boolean;
+  /** MemorySource selects the memory provider: "pis" or an external package. */
+  memorySource?: string;
+  /**
+   * ComputerDisabled and BrowserDisabled block every tool call for that
+   * control surface in new chats.
+   */
+  computerDisabled?: boolean;
+  browserDisabled?: boolean;
   /** Prewalk, Advisor, Voice, and Compaction replace the whole section. */
   prewalk?: PrewalkSettings;
   advisor?: AdvisorSettings;
@@ -520,6 +549,7 @@ export interface Preset {
 export interface PrewalkSettings {
   enabled: boolean;
   into?: string;
+  source?: string;
 }
 
 /** PromptRequest sends a message. */
@@ -782,6 +812,8 @@ export interface Settings {
   piConfigHash?: string;
   planMode?: string;
   goalMode?: string;
+  computerDisabled?: boolean;
+  browserDisabled?: boolean;
   checkInterval: number;
   showUpdateButton: boolean;
   resumeAfterUpdate: boolean;

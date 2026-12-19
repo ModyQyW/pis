@@ -8,12 +8,31 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 /** Package documentation for a detected guard. */
 export const GUARD_LINKS: Record<string, string> = {
   "cc-safety-net": "https://github.com/kenryu42/cc-safety-net",
-  "pi-permission-system":
-    "https://github.com/gotgenes/pi-packages/tree/main/packages/pi-permission-system",
+  "@gotgenes/pi-permission-system": "https://pi.dev/packages/@gotgenes/pi-permission-system",
+  "pi-permission-system": "https://pi.dev/packages/@gotgenes/pi-permission-system",
   "@juicesharp/rpiv-permissions": "https://github.com/juicesharp/rpiv-mono",
-  "pi-sandbox": "https://github.com/carderne/pi-sandbox",
+  "pi-sandbox": "https://pi.dev/packages/pi-sandbox",
   "pi-agent-sandbox": "https://github.com/anonx3247/pi-agent-sandbox",
-  "pi-deltabox": "https://github.com/delta-box/deltabox-lite",
+  "pi-deltabox": "https://pi.dev/packages/pi-deltabox",
+};
+
+/** Package documentation for the supported workflow packages. */
+export const PREWALK_LINKS: Record<string, string> = {
+  "pi-prewalk": "https://pi.dev/packages/@oisin-ee/pi-prewalk",
+};
+
+export const ADVISOR_LINKS: Record<string, string> = {
+  "pi-advisor-flow": "https://pi.dev/packages/pi-advisor-flow",
+  "rpiv-advisor": "https://pi.dev/packages/@juicesharp/rpiv-advisor",
+};
+
+export const MEMORY_LINKS: Record<string, string> = {
+  "pi-hermes-memory": "https://pi.dev/packages/pi-hermes-memory",
+  "pi-memory": "https://pi.dev/packages/pi-memory",
+};
+
+export const WEB_LINKS: Record<string, string> = {
+  "pi-web-access": "https://pi.dev/packages/pi-web-access",
 };
 
 /** Package documentation for a detected computer or browser package. */
@@ -44,6 +63,23 @@ export const GOAL_LINKS: Record<string, string> = {
   "pi-codex-goal": "https://github.com/fitchmultz/pi-codex-goal",
 };
 
+/** Build the status note for one known external package. */
+export function integrationNote(
+  pkg: { installed: boolean; active: boolean } | undefined,
+  activeNote: string,
+  notes: { missing?: string; inactive?: string } = {},
+): string {
+  if (!pkg?.installed) {
+    return notes.missing ?? tr("Not installed. Install it with pi, then reopen Settings.");
+  }
+  if (!pkg.active) {
+    return (
+      notes.inactive ?? tr("Installed, but pi does not load it. Enable the package in pi first.")
+    );
+  }
+  return activeNote;
+}
+
 /** One selectable guard implementation with its state and documentation. */
 export function SourceOption({
   title,
@@ -52,6 +88,7 @@ export function SourceOption({
   selected,
   disabled,
   checkable = true,
+  warning = false,
   href,
   onSelect,
 }: {
@@ -61,14 +98,20 @@ export function SourceOption({
   selected: boolean;
   disabled?: boolean;
   checkable?: boolean;
+  /** Mark a source that works but is not recommended. */
+  warning?: boolean;
   href?: string;
   onSelect?: () => void;
 }) {
   return (
     <div
       className={cn(
-        "flex items-start gap-2.5 rounded-lg border px-3 py-2.5",
-        selected ? "border-brand/40 bg-brand-soft" : "border-border",
+        "flex items-start gap-3 rounded-lg border px-3.5 py-3",
+        selected
+          ? "border-brand/40 bg-brand-soft"
+          : warning
+            ? "border-warning/40 bg-warning/5"
+            : "border-border",
         disabled && "opacity-60",
       )}
     >
@@ -77,7 +120,7 @@ export function SourceOption({
         onClick={onSelect}
         disabled={disabled || !checkable}
         aria-pressed={checkable ? selected : undefined}
-        className="flex min-w-0 flex-1 items-start gap-2.5 text-left disabled:cursor-default"
+        className="flex min-w-0 flex-1 items-start gap-3 text-left disabled:cursor-default"
       >
         <span
           aria-hidden="true"
@@ -93,15 +136,22 @@ export function SourceOption({
           {selected && checkable ? <Check size={9} strokeWidth={3} /> : null}
         </span>
         <span className="min-w-0">
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="flex flex-wrap items-center gap-2">
             <span className={cn("text-label font-medium", selected ? "text-brand-ink" : "text-fg")}>
               {title}
             </span>
-            <span className="rounded-full border border-border px-1.5 text-micro leading-4 text-faint">
+            <span className="rounded-full border border-border px-2 py-0.5 text-micro leading-4 text-faint">
               {badge}
             </span>
           </span>
-          <span className="mt-0.5 block text-micro leading-4 text-faint">{note}</span>
+          <span
+            className={cn(
+              "mt-1 block text-micro leading-5",
+              warning ? "text-warning" : "text-faint",
+            )}
+          >
+            {note}
+          </span>
         </span>
       </button>
       {href ? (
@@ -109,7 +159,7 @@ export function SourceOption({
           <TooltipTrigger
             onClick={() => void api.openExternal(href)}
             aria-label={tr("Open documentation")}
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg"
+            className="flex size-7 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-3 hover:text-fg"
           >
             <ExternalLink size={12} />
           </TooltipTrigger>

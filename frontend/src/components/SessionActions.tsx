@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 
 import { t } from "../lib/i18n";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 export function SessionActions({
   onRename,
@@ -64,20 +65,21 @@ export function SessionActions({
 }) {
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          className="flex size-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-surface-2 hover:text-fg"
+      <Tooltip>
+        <TooltipTrigger
+          render={<DropdownMenu.Trigger />}
+          className="flex size-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
           aria-label={t("Session actions")}
         >
           <CircleEllipsis size={15} />
-        </button>
-      </DropdownMenu.Trigger>
+        </TooltipTrigger>
+        <TooltipContent>{t("Session actions")}</TooltipContent>
+      </Tooltip>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align="end"
           sideOffset={6}
-          className="z-50 min-w-[190px] rounded-lg border border-border-strong bg-surface p-1 shadow-popover"
+          className="z-50 min-w-[220px] rounded-lg border border-border-strong bg-surface p-1.5 shadow-popover"
         >
           <Item icon={Pencil} onSelect={onRename}>
             {t("Rename session…")}
@@ -106,7 +108,7 @@ export function SessionActions({
           <Item icon={FileUp} onSelect={onShake}>
             {t("Drop bulk output…")}
           </Item>
-          <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          <DropdownMenu.Separator className="my-1.5 h-px bg-border" />
           <Item icon={Clock} onSelect={onSchedule}>
             {t("Schedule prompt…")}
           </Item>
@@ -119,7 +121,7 @@ export function SessionActions({
           <Item icon={ShieldCheck} onSelect={onSecurity}>
             {t("Security scan…")}
           </Item>
-          <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          <DropdownMenu.Separator className="my-1.5 h-px bg-border" />
           <Item icon={Download} onSelect={onPack}>
             {t("Pack session…")}
           </Item>
@@ -132,7 +134,7 @@ export function SessionActions({
           <Item icon={FolderOpen} onSelect={onReveal}>
             {t("Reveal session file")}
           </Item>
-          <DropdownMenu.Separator className="my-1 h-px bg-border" />
+          <DropdownMenu.Separator className="my-1.5 h-px bg-border" />
           <Item icon={Trash2} onSelect={onClose} danger>
             {t("Close session")}
           </Item>
@@ -159,7 +161,7 @@ function Item({
   return (
     <DropdownMenu.Item
       onSelect={onSelect}
-      className={`flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-label outline-none data-[highlighted]:bg-surface-2 ${
+      className={`flex cursor-default items-center gap-2.5 rounded-md px-2.5 py-2 text-label outline-none data-[highlighted]:bg-surface-2 ${
         danger
           ? "text-danger data-[highlighted]:text-danger"
           : "text-subtle data-[highlighted]:text-fg"

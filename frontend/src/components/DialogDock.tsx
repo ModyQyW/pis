@@ -91,7 +91,7 @@ export function DialogDock({
               </div>
             ) : null}
             {dialog.method === "custom" ? (
-              <div className="mt-1 text-micro leading-4 text-faint">
+              <div className="mt-1.5 text-micro leading-5 text-faint">
                 {t("This extension uses a custom UI. It is shown here as a text fallback.")}
                 {dialog.fallbackMethod ? ` (${dialog.fallbackMethod})` : ""}
               </div>
