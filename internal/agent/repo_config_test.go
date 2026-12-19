@@ -27,6 +27,22 @@ func writeRepoConfig(t *testing.T, workspace string) string {
 	return extra
 }
 
+func TestApplyRepoFeaturesKeepsExternalPrewalkOff(t *testing.T) {
+	base := RuntimeFeatures{
+		PrewalkEnabled:  true,
+		PrewalkInto:     "smol",
+		PrewalkExternal: true,
+	}
+	roles := map[string]settings.Role{
+		"smol": {Model: settings.ModelChoice{Provider: "p", Model: "m"}},
+	}
+	prewalk := settings.PrewalkSettings{Enabled: true, Into: "smol"}
+	out := applyRepoFeatures(base, settings.RepoConfig{Prewalk: &prewalk}, roles)
+	if out.PrewalkTarget != "" {
+		t.Fatalf("external prewalk was re-enabled by repository config: %+v", out)
+	}
+}
+
 func TestApplyRepoConfigNeedsTrustAndHonorsDetectedGuard(t *testing.T) {
 	workspace := t.TempDir()
 	extra := writeRepoConfig(t, workspace)

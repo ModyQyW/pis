@@ -35,7 +35,7 @@ func TestDetectedNamesPermissionSystemAndSandbox(t *testing.T) {
 	writeSettings(t, dir, `{"packages":["npm:@gotgenes/pi-permission-system@46.1.0","npm:pi-sandbox","npm:pi-agent-sandbox","npm:pi-deltabox"]}`)
 	got := Detected(dir, "", false)
 	want := []GuardPackage{
-		{Name: "pi-permission-system", Kind: KindApproval},
+		{Name: "@gotgenes/pi-permission-system", Kind: KindApproval},
 		{Name: "pi-sandbox", Kind: KindSandbox},
 		{Name: "pi-agent-sandbox", Kind: KindSandbox},
 		{Name: "pi-deltabox", Kind: KindSandbox},
@@ -95,7 +95,7 @@ func TestDetectedSkipsAutoloadFalse(t *testing.T) {
 func TestDetectedCountsExplicitResources(t *testing.T) {
 	dir := t.TempDir()
 	writeSettings(t, dir, `{"packages":[{"source":"npm:@gotgenes/pi-permission-system","autoload":false,"extensions":["index.ts"]}]}`)
-	if got := names(Detected(dir, "", false)); len(got) != 1 || got[0] != "pi-permission-system" {
+	if got := names(Detected(dir, "", false)); len(got) != 1 || got[0] != "@gotgenes/pi-permission-system" {
 		t.Fatalf("got %v", got)
 	}
 }

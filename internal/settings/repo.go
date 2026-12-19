@@ -316,6 +316,9 @@ func cleanRepo(cfg RepoConfig) (RepoConfig, []string) {
 			cfg.Prewalk = nil
 		} else {
 			cfg.Prewalk.Into = into
+			// The handoff source is a user-level choice. A project cannot
+			// switch the built-in handoff back on behind an external package.
+			cfg.Prewalk.Source = ""
 		}
 	}
 	if cfg.Compaction != nil {
@@ -414,6 +417,7 @@ func ResolveSettings(user Settings, repo RepoConfig) (Settings, map[string]strin
 	}
 	if repo.Prewalk != nil {
 		prewalk := *repo.Prewalk
+		prewalk.Source = eff.Prewalk.Source
 		eff.Prewalk = prewalk
 		sources["prewalk"] = SourceRepository
 	}

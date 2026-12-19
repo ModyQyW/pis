@@ -104,11 +104,236 @@ func TestDetectedUsesToolCallHookForUnknownGuard(t *testing.T) {
 	}
 	writePackage(t, dir, "", "my-safety", `
 export default function (pi) {
-  pi.on("tool_call", async () => undefined);
+  pi.on("tool_call", async () => ({ block: true, reason: "not allowed" }));
 }
 `)
 	got := Detected(dir, "", false)
 	if len(got) != 1 || got[0].Kind != KindApproval || got[0].Name != "npm:my-safety" {
+		t.Fatalf("detected = %#v", got)
+	}
+}
+
+func TestDetectedIgnoresNonBlockingHookAndChildExtension(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["npm:observer","npm:worker","npm:pi-web-access","npm:pi-powerline-footer","npm:pi-rewind","npm:pi-background-tasks"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"observer", "pi-web-access", "pi-powerline-footer", "pi-rewind", "pi-background-tasks"} {
+		writePackage(t, dir, "", name, `
+export default function (pi) {
+  pi.on("tool_call", async (event) => {
+    record(event.toolName);
+  });
+}
+`)
+	}
+	workerDir := filepath.Join(dir, "npm", "node_modules", "worker")
+	if err := os.MkdirAll(filepath.Join(workerDir, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"worker","pi":{"extensions":["./index.js"]}}`
+	if err := os.WriteFile(filepath.Join(workerDir, "package.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workerDir, "index.js"), []byte(`export default function () {}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workerDir, "child", "guard.js"), []byte(`
+export default function (pi) {
+  pi.on("tool_call", async () => ({ block: true }));
+}
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := Detected(dir, "", false); len(got) != 0 {
+		t.Fatalf("non-approval packages detected: %#v", got)
+	}
+}
+
+func TestDetectedIgnoresManifestWithoutExtensions(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["npm:skills-only"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pkg := filepath.Join(dir, "npm", "node_modules", "skills-only")
+	if err := os.MkdirAll(filepath.Join(pkg, "child"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"skills-only","pi":{"skills":["./skills"]}}`
+	if err := os.WriteFile(filepath.Join(pkg, "package.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"index.js", "child/guard.js"} {
+		hook := `
+export default function (pi) {
+  pi.on("tool_call", async () => ({ block: true }));
+}
+`
+		if err := os.WriteFile(filepath.Join(pkg, filepath.FromSlash(rel)), []byte(hook), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := Detected(dir, "", false); len(got) != 0 {
+		t.Fatalf("manifest without extensions detected: %#v", got)
+	}
+}
+
+func TestDetectedSkipsKnownNonApprovalPackagesWithBlockHook(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["npm:pi-web-access","npm:pi-powerline-footer","npm:pi-rewind","npm:pi-background-tasks"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"pi-web-access", "pi-powerline-footer", "pi-rewind", "pi-background-tasks"} {
+		writePackage(t, dir, "", name, `
+export default function (pi) {
+  pi.on("tool_call", async () => ({ block: true, reason: "not a guard" }));
+}
+`)
+	}
+	if got := Detected(dir, "", false); len(got) != 0 {
+		t.Fatalf("known non-approval packages detected: %#v", got)
+	}
+}
+
+func TestIntegrationsReportKnownPackages(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["npm:@oisin-ee/pi-prewalk@0.57.15","npm:pi-advisor-flow","npm:pi-web-access","npm:pi-hermes-memory","npm:pi-deltabox"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"@oisin-ee/pi-prewalk", "pi-advisor-flow", "pi-web-access", "pi-hermes-memory", "pi-deltabox", "pi-sandbox"} {
+		pkg := filepath.Join(dir, "npm", "node_modules", filepath.FromSlash(rel))
+		if err := os.MkdirAll(pkg, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"name":"`+rel+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report := Inspect(dir, "", false)
+	find := func(list []IntegrationPackage, mode string) IntegrationPackage {
+		for _, pkg := range list {
+			if pkg.Mode == mode {
+				return pkg
+			}
+		}
+		t.Fatalf("mode %q missing from %#v", mode, list)
+		return IntegrationPackage{}
+	}
+	prewalk := find(report.Integrations.Prewalk, "pi-prewalk")
+	if !prewalk.Active || !prewalk.Installed || prewalk.Source != "npm:@oisin-ee/pi-prewalk@0.57.15" {
+		t.Fatalf("prewalk = %#v", prewalk)
+	}
+	flow := find(report.Integrations.Advisor, "pi-advisor-flow")
+	if !flow.Active || !flow.Installed {
+		t.Fatalf("flow = %#v", flow)
+	}
+	rpiv := find(report.Integrations.Advisor, "rpiv-advisor")
+	if rpiv.Active || rpiv.Installed {
+		t.Fatalf("rpiv = %#v", rpiv)
+	}
+	hermes := find(report.Integrations.Memory, "pi-hermes-memory")
+	if !hermes.Active || !hermes.Installed {
+		t.Fatalf("hermes = %#v", hermes)
+	}
+	web := find(report.Integrations.Web, "pi-web-access")
+	if !web.Active || !web.Installed {
+		t.Fatalf("web = %#v", web)
+	}
+	sandbox := find(report.Integrations.Sandbox, "pi-sandbox")
+	if sandbox.Active || !sandbox.Installed {
+		t.Fatalf("sandbox = %#v", sandbox)
+	}
+	deltabox := find(report.Integrations.Sandbox, "pi-deltabox")
+	if !deltabox.Active || !deltabox.Installed {
+		t.Fatalf("deltabox = %#v", deltabox)
+	}
+	if report.Integrations.Memory == nil || report.Integrations.Approvals == nil {
+		t.Fatal("integration slices must not be nil")
+	}
+}
+
+func TestIntegrationsMatchPrewalkLocalSource(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["git:github.com/oisin-ee/pi-prewalk","file:../pi-prewalk"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	report := Inspect(dir, "", false)
+	if len(report.Integrations.Prewalk) != 1 {
+		t.Fatalf("prewalk = %#v", report.Integrations.Prewalk)
+	}
+	prewalk := report.Integrations.Prewalk[0]
+	if !prewalk.Active || !prewalk.Installed || prewalk.Source != "git:github.com/oisin-ee/pi-prewalk" {
+		t.Fatalf("prewalk = %#v", prewalk)
+	}
+}
+
+func TestDetectedFindsHookAndBlockInSeparateModules(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["npm:my-split-guard"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pkg := filepath.Join(dir, "npm", "node_modules", "my-split-guard")
+	if err := os.MkdirAll(pkg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"my-split-guard","pi":{"extensions":["./index.js"]}}`
+	if err := os.WriteFile(filepath.Join(pkg, "package.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	index := `import { guard } from "./guard.js";
+export default function (pi) { pi.on("tool_call", guard); }
+`
+	if err := os.WriteFile(filepath.Join(pkg, "index.js"), []byte(index), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	guard := `export function guard() {
+  return { block: true };
+}
+`
+	if err := os.WriteFile(filepath.Join(pkg, "guard.js"), []byte(guard), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Detected(dir, "", false)
+	if len(got) != 1 || got[0].Kind != KindApproval || got[0].Name != "npm:my-split-guard" {
+		t.Fatalf("detected = %#v", got)
+	}
+}
+
+func TestDetectedFollowsRelativeImportedHook(t *testing.T) {
+	dir := t.TempDir()
+	settings := `{"packages":["npm:my-imported-guard"]}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pkg := filepath.Join(dir, "npm", "node_modules", "my-imported-guard")
+	if err := os.MkdirAll(pkg, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `{"name":"my-imported-guard","pi":{"extensions":["./index.ts"]}}`
+	if err := os.WriteFile(filepath.Join(pkg, "package.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	index := `import { installGuard } from "./guard";
+export default function (pi) { installGuard(pi); }
+`
+	if err := os.WriteFile(filepath.Join(pkg, "index.ts"), []byte(index), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	guard := `export function installGuard(pi) {
+  pi.on("tool_call", async () => ({ block: true, reason: "blocked" }));
+}
+`
+	if err := os.WriteFile(filepath.Join(pkg, "guard.ts"), []byte(guard), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := Detected(dir, "", false)
+	if len(got) != 1 || got[0].Kind != KindApproval || got[0].Name != "npm:my-imported-guard" {
 		t.Fatalf("detected = %#v", got)
 	}
 }

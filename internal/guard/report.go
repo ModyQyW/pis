@@ -2,12 +2,13 @@ package guard
 
 // Report holds every guard package view built from one package scan.
 type Report struct {
-	Detected  []GuardPackage
-	Conflicts []PackageConflict
-	Plan      []PlanPackage
-	Goal      []GoalPackage
-	Computer  []SurfacePackage
-	Browser   []SurfacePackage
+	Detected     []GuardPackage
+	Conflicts    []PackageConflict
+	Plan         []PlanPackage
+	Goal         []GoalPackage
+	Computer     []SurfacePackage
+	Browser      []SurfacePackage
+	Integrations Integrations
 }
 
 // Inspect scans configured packages once and returns every guard view. The
@@ -20,12 +21,14 @@ func Inspect(agentDir, workspace string, trusted bool) Report {
 		bySource[info.Source] = info
 	}
 	computer, browser := surfacesFrom(infos, installedSources(agentDir, workspace, trusted, surfacePackageRels()))
+	installed := installedSources(agentDir, workspace, trusted, allIntegrationDirs())
 	return Report{
-		Detected:  detectPackages(sources, func(source string) bool { return bySource[source].Hooks }),
-		Conflicts: conflictsFrom(infos),
-		Plan:      planPackagesFrom(infos, installedSources(agentDir, workspace, trusted, planPackageRels)),
-		Goal:      goalPackagesFrom(infos, installedSources(agentDir, workspace, trusted, goalPackageRels)),
-		Computer:  computer,
-		Browser:   browser,
+		Detected:     detectPackages(sources, func(source string) bool { return bySource[source].Hooks }),
+		Conflicts:    conflictsFrom(infos),
+		Plan:         planPackagesFrom(infos, installedSources(agentDir, workspace, trusted, planPackageRels)),
+		Goal:         goalPackagesFrom(infos, installedSources(agentDir, workspace, trusted, goalPackageRels)),
+		Computer:     computer,
+		Browser:      browser,
+		Integrations: integrationsFrom(sources, installed),
 	}
 }

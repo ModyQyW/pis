@@ -71,6 +71,8 @@ func (s *Service) SetTrust(workspace, decision string) (trust.Info, error) {
 	}); err != nil {
 		return trust.Info{}, err
 	}
+	s.refreshAgentPolicy()
+	s.SyncAgentSettings()
 	snap := s.store.Snapshot()
 	return trust.Inspect(abs, sessions.AgentDir(), snap.Trust, snap.TrustResources), nil
 }

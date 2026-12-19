@@ -21,6 +21,12 @@ var (
 	toolObjectRE = regexp.MustCompile(`(?s)registerTool\s*\(\s*\{.{0,800}?name\s*:\s*["'` + "`" + `]([^"'` + "`" + `]+)["'` + "`" + `]`)
 	toolStringRE = regexp.MustCompile(`registerTool\s*\(\s*["'` + "`" + `]([^"'` + "`" + `]+)["'` + "`" + `]`)
 	toolCallRE   = regexp.MustCompile(`(?s)(?:pi\s*\.\s*on|\.on)\s*\(\s*["'` + "`" + `]tool_call["'` + "`" + `]`)
+	// A tool_call hook alone can observe or annotate a call. Only a hook that
+	// returns a block decision replaces PiS approvals.
+	blockSignalRE = regexp.MustCompile(`\bblock\s*:`)
+	// relativeImportRE finds local module specifiers in import, export, and
+	// require statements. Package specifiers are ignored.
+	relativeImportRE = regexp.MustCompile(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']`)
 )
 
 type packageInfo struct {
@@ -159,43 +165,190 @@ func declaredTools(dir string) []string {
 	return out
 }
 
-func hasToolCallHook(dir string) bool {
-	scanned := 0
-	found := false
-	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
-		if err != nil || found {
-			return nil
+// manifestExtensions returns the extension paths in package.json. The second
+// result reports whether a pi manifest exists, so an explicit manifest with no
+// extensions does not fall back to scanning helper files.
+func manifestExtensions(dir string) ([]string, bool) {
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil {
+		return nil, false
+	}
+	var root struct {
+		Pi json.RawMessage `json:"pi"`
+	}
+	if json.Unmarshal(data, &root) != nil || len(root.Pi) == 0 || string(root.Pi) == "null" {
+		return nil, false
+	}
+	var manifest struct {
+		Extension  json.RawMessage `json:"extension"`
+		Extensions json.RawMessage `json:"extensions"`
+	}
+	if json.Unmarshal(root.Pi, &manifest) != nil {
+		return nil, true
+	}
+	out := []string{}
+	for _, raw := range []json.RawMessage{manifest.Extension, manifest.Extensions} {
+		if len(raw) == 0 {
+			continue
 		}
-		if d.IsDir() {
-			if path != dir && (d.Name() == "node_modules" || d.Name() == ".git" || strings.HasPrefix(d.Name(), ".")) {
-				return filepath.SkipDir
+		var one string
+		if json.Unmarshal(raw, &one) == nil {
+			if strings.TrimSpace(one) != "" {
+				out = append(out, one)
 			}
-			return nil
+			continue
 		}
-		if scanned >= 250 {
-			return filepath.SkipAll
+		var list []string
+		if json.Unmarshal(raw, &list) == nil {
+			for _, item := range list {
+				if strings.TrimSpace(item) != "" {
+					out = append(out, item)
+				}
+			}
 		}
-		switch strings.ToLower(filepath.Ext(d.Name())) {
+	}
+	return out, true
+}
+
+func hasToolCallHook(dir string) bool {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return false
+	}
+	seen := map[string]bool{}
+	queue := []string{}
+	enqueue := func(path string) bool {
+		if len(queue) >= 300 {
+			return false
+		}
+		switch strings.ToLower(filepath.Ext(path)) {
 		case ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs":
 		default:
-			return nil
+			return false
 		}
-		info, err := d.Info()
-		if err != nil || info.Size() > 1<<20 {
-			return nil
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+			return false
 		}
+		abs, err := filepath.Abs(path)
+		if err != nil || seen[abs] {
+			return false
+		}
+		rel, err := filepath.Rel(absDir, abs)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return false
+		}
+		seen[abs] = true
+		queue = append(queue, abs)
+		return true
+	}
+	walk := func(root string) {
+		_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() {
+				if path != root && (d.Name() == "node_modules" || d.Name() == ".git" || strings.HasPrefix(d.Name(), ".")) {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !enqueue(path) && len(queue) >= 300 {
+				return filepath.SkipAll
+			}
+			return nil
+		})
+	}
+	// Prefer the extension entry points from the pi manifest. Child helper
+	// extensions in the same package are not loaded by pi, so they must not
+	// classify the package as an approval guard unless the entry imports them.
+	extensions, hasManifest := manifestExtensions(dir)
+	if hasManifest && len(extensions) == 0 {
+		return false
+	}
+	if len(extensions) == 0 {
+		walk(absDir)
+	} else {
+		for _, rel := range extensions {
+			rel = strings.TrimPrefix(filepath.Clean(filepath.FromSlash(rel)), string(filepath.Separator))
+			target := filepath.Join(absDir, rel)
+			pathRel, relErr := filepath.Rel(absDir, target)
+			if relErr != nil || pathRel == ".." || strings.HasPrefix(pathRel, ".."+string(filepath.Separator)) {
+				continue
+			}
+			info, statErr := os.Stat(target)
+			if statErr != nil {
+				continue
+			}
+			if info.IsDir() {
+				walk(target)
+			} else {
+				enqueue(target)
+			}
+		}
+	}
+	hasHook := false
+	hasBlock := false
+	for scanned := 0; scanned < 300 && len(queue) > 0; scanned++ {
+		path := queue[0]
+		queue = queue[1:]
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return nil
+			continue
 		}
-		scanned++
 		if toolCallRE.Match(data) {
-			found = true
-			return filepath.SkipAll
+			hasHook = true
 		}
-		return nil
-	})
-	return found
+		if blockSignalRE.Match(data) {
+			hasBlock = true
+		}
+		if hasHook && hasBlock {
+			return true
+		}
+		for _, match := range relativeImportRE.FindAllStringSubmatch(string(data), -1) {
+			next := resolveLocalImport(absDir, path, match[1])
+			if next != "" {
+				enqueue(next)
+			}
+		}
+	}
+	return false
+}
+
+// resolveLocalImport resolves a relative import or require specifier to one
+// source file inside root. TypeScript and JavaScript extensions are tried when
+// the specifier omits an extension or names a JavaScript output path.
+func resolveLocalImport(root, fromFile, spec string) string {
+	base := filepath.Join(filepath.Dir(fromFile), filepath.FromSlash(spec))
+	candidates := []string{base}
+	ext := strings.ToLower(filepath.Ext(base))
+	if ext == "" {
+		for _, suffix := range []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"} {
+			candidates = append(candidates, base+suffix)
+		}
+		for _, suffix := range []string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"} {
+			candidates = append(candidates, filepath.Join(base, "index"+suffix))
+		}
+	} else if ext == ".js" || ext == ".jsx" || ext == ".mjs" || ext == ".cjs" {
+		stem := strings.TrimSuffix(base, filepath.Ext(base))
+		candidates = append(candidates, stem+".ts", stem+".tsx")
+	}
+	for _, candidate := range candidates {
+		info, err := os.Stat(candidate)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		abs, err := filepath.Abs(candidate)
+		if err != nil {
+			continue
+		}
+		rel, err := filepath.Rel(root, abs)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		return abs
+	}
+	return ""
 }
 
 func scanPackage(agentDir, workspace string, trusted bool, source string) packageInfo {

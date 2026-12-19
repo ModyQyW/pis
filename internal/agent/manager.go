@@ -62,6 +62,7 @@ type Manager struct {
 	toolsToken      string
 	webSearch       bool
 	features        RuntimeFeatures
+	sessionResolver func(cwd string, trusted bool, detected []guard.GuardPackage) SessionSettings
 	emit            func(Event)
 	coalesce        *coalescer
 	usageMu         sync.Mutex
@@ -73,11 +74,31 @@ type RuntimeFeatures struct {
 	PrewalkTarget       string
 	PrewalkEnabled      bool
 	PrewalkInto         string
+	PrewalkExternal     bool
 	RoleModels          string
 	Advisor             string
 	CompactionThreshold int
 	CompactionMidTurn   bool
 	StreamRules         string
+	ComputerDisabled    bool
+	BrowserDisabled     bool
+}
+
+// SessionSettings carries settings that depend on the session workspace and
+// trust state. The manager asks the resolver when a session starts.
+type SessionSettings struct {
+	Features      RuntimeFeatures
+	MemoryEnabled bool
+	GuardPolicy   string
+}
+
+// SetSessionSettingsResolver installs a resolver for settings that depend on
+// the session workspace and trust state. It overrides the snapshot values from
+// SetFeatures, SetMemory, and the base guard policy for new sessions.
+func SetSessionSettingsResolver(m *Manager, fn func(cwd string, trusted bool, detected []guard.GuardPackage) SessionSettings) {
+	m.mu.Lock()
+	m.sessionResolver = fn
+	m.mu.Unlock()
 }
 
 // SetFeatures replaces the bridge feature configuration for new sessions.
@@ -403,11 +424,20 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	toolsToken := m.toolsToken
 	webSearch := m.webSearch
 	features := m.features
+	resolver := m.sessionResolver
 	roles := cloneRoles(m.roles)
 	m.mu.Unlock()
+	detected := guard.Detected(sessions.AgentDir(), cwd, req.Trusted)
+	if resolver != nil {
+		resolved := resolver(cwd, req.Trusted, detected)
+		features = resolved.Features
+		memoryEnabled = resolved.MemoryEnabled
+		if resolved.GuardPolicy != "" {
+			guardPolicy = resolved.GuardPolicy
+		}
+	}
 	guardPolicy, permissionRules, confined, repoRoots := applyRepoConfig(
-		cwd, req.Trusted, guardPolicy, permissionRules, confined,
-		guard.Detected(sessions.AgentDir(), cwd, req.Trusted),
+		cwd, req.Trusted, guardPolicy, permissionRules, confined, detected,
 	)
 	var sessionRoles map[string]settings.Role
 	if req.Trusted {
@@ -468,6 +498,8 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_PREWALK_TARGET="+features.PrewalkTarget,
 		"PIS_ROLE_MODELS="+features.RoleModels,
 		"PIS_ADVISOR="+features.Advisor,
+		"PIS_COMPUTER_CONTROL="+boolFlag(!features.ComputerDisabled),
+		"PIS_BROWSER_CONTROL="+boolFlag(!features.BrowserDisabled),
 		"PIS_COMPACT_THRESHOLD="+strconv.Itoa(features.CompactionThreshold),
 		"PIS_COMPACT_MIDTURN="+boolFlag(features.CompactionMidTurn),
 		"PIS_STREAM_RULES="+features.StreamRules,
@@ -818,22 +850,26 @@ func applyRepoFeatures(base RuntimeFeatures, repo settings.RepoConfig, roles map
 			}
 		}
 	}
-	enabled, into := base.PrewalkEnabled, base.PrewalkInto
-	if repo.Prewalk != nil {
-		enabled = repo.Prewalk.Enabled
-		into = repo.Prewalk.Into
-	}
-	if enabled {
-		if into == "" {
-			into = "smol"
+	if base.PrewalkExternal {
+		out.PrewalkTarget = ""
+	} else {
+		enabled, into := base.PrewalkEnabled, base.PrewalkInto
+		if repo.Prewalk != nil {
+			enabled = repo.Prewalk.Enabled
+			into = repo.Prewalk.Into
 		}
-		if choice, ok := resolveRoleModel(roles, into); ok {
-			out.PrewalkTarget = encodeRoleModel(choice)
-		} else {
+		if enabled {
+			if into == "" {
+				into = "smol"
+			}
+			if choice, ok := resolveRoleModel(roles, into); ok {
+				out.PrewalkTarget = encodeRoleModel(choice)
+			} else {
+				out.PrewalkTarget = ""
+			}
+		} else if repo.Prewalk != nil {
 			out.PrewalkTarget = ""
 		}
-	} else if repo.Prewalk != nil {
-		out.PrewalkTarget = ""
 	}
 	if repo.Compaction != nil {
 		out.CompactionThreshold = repo.Compaction.ThresholdTokens

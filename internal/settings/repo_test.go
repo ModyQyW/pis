@@ -154,7 +154,7 @@ func TestRepoConfigRejectsInvalidValuesAndSymlink(t *testing.T) {
 func TestRepoWorkflowSettingsFollowTrustAndValidation(t *testing.T) {
 	workspace := t.TempDir()
 	user := Defaults()
-	user.Prewalk = PrewalkSettings{Enabled: true, Into: "sonnet"}
+	user.Prewalk = PrewalkSettings{Enabled: true, Into: "sonnet", Source: PrewalkSourcePiPrewalk}
 	user.StreamRules = []StreamRule{{Name: "user", Pattern: "x", Action: "remind", Message: "fix it"}}
 	role := Role{Model: ModelChoice{Provider: "anthropic", Model: "claude"}}
 	prewalk := PrewalkSettings{Enabled: true, Into: "opus"}
@@ -176,6 +176,9 @@ func TestRepoWorkflowSettingsFollowTrustAndValidation(t *testing.T) {
 		t.Fatalf("untrusted sources = %+v", untrusted.Sources)
 	}
 	trusted := ResolveRepo(user, workspace, true)
+	if trusted.Settings.Prewalk.Source != PrewalkSourcePiPrewalk {
+		t.Fatalf("repository config changed prewalk source: %+v", trusted.Settings.Prewalk)
+	}
 	if trusted.Settings.Roles["review"].Model.Model != "claude" || trusted.Settings.Prewalk.Into != "opus" ||
 		trusted.Settings.Compaction.ThresholdTokens != 9000 || len(trusted.Settings.StreamRules) != 1 ||
 		trusted.Settings.StreamRules[0].Name != "repo" {
@@ -189,6 +192,14 @@ func TestRepoWorkflowSettingsFollowTrustAndValidation(t *testing.T) {
 	bad := PrewalkSettings{Enabled: true, Into: "bad target"}
 	if _, err := SaveRepo(workspace, RepoConfig{Prewalk: &bad}); err == nil {
 		t.Fatal("invalid prewalk target accepted")
+	}
+	badSource := PrewalkSettings{Enabled: true, Into: "opus", Source: PrewalkSourcePiPrewalk}
+	saved, err := SaveRepo(workspace, RepoConfig{Prewalk: &badSource})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Prewalk == nil || saved.Prewalk.Source != "" {
+		t.Fatalf("repository config kept prewalk source: %+v", saved.Prewalk)
 	}
 	if _, err := SaveRepo(workspace, RepoConfig{Compaction: &CompactionSettings{ThresholdTokens: -1}}); err == nil {
 		t.Fatal("negative compaction threshold accepted")

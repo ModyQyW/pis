@@ -8,6 +8,7 @@ const (
 	PlanModePis         = "pis"
 	PlanModePlannotator = "plannotator"
 	PlanModePiPlan      = "pi-plan-mode"
+	PlanModeOff         = "off"
 )
 
 // PlanPackage is a detected planning extension. Source is the pi package

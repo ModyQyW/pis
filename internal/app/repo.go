@@ -195,5 +195,6 @@ func (s *Service) DisableGuardPackage(workspace, source string) error {
 		return err
 	}
 	s.refreshAgentPolicy()
+	s.SyncAgentSettings()
 	return nil
 }

@@ -64,6 +64,40 @@ func TestKeybindingAndProfileValidation(t *testing.T) {
 	}
 }
 
+func TestWorkflowSourceValidationAndSurfaceDefaults(t *testing.T) {
+	dir := t.TempDir()
+	data := `{"version":10,"memory":{"enabled":true,"source":"unknown"},"prewalk":{"enabled":true,"source":"unknown"},"advisor":{"enabled":true,"source":"unknown"},"computerDisabled":true,"browserDisabled":true}`
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.Memory.Source != "" || cfg.Prewalk.Source != "" || cfg.Advisor.Source != "" {
+		t.Fatalf("invalid sources kept: %+v", cfg)
+	}
+	if !cfg.ComputerDisabled || !cfg.BrowserDisabled {
+		t.Fatalf("control switches did not persist: %+v", cfg)
+	}
+	for _, source := range []string{MemorySourcePis, MemorySourcePiHermes, MemorySourcePiMemory} {
+		if !ValidMemorySource(source) {
+			t.Errorf("ValidMemorySource(%q) = false", source)
+		}
+	}
+	for _, source := range []string{PrewalkSourcePis, PrewalkSourcePiPrewalk} {
+		if !ValidPrewalkSource(source) {
+			t.Errorf("ValidPrewalkSource(%q) = false", source)
+		}
+	}
+	for _, source := range []string{AdvisorSourcePis, AdvisorSourcePiFlow, AdvisorSourceRpiv} {
+		if !ValidAdvisorSource(source) {
+			t.Errorf("ValidAdvisorSource(%q) = false", source)
+		}
+	}
+}
+
 func TestVersion7MigratesToWorkflowDefaults(t *testing.T) {
 	dir := t.TempDir()
 	data := `{"version":7,"theme":"dark","keybindings":{"newChat":"Mod+K"}}`

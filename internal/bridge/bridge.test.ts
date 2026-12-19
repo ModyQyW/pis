@@ -34,6 +34,8 @@ async function loadBridge(
     enforceRules?: boolean;
     workspace?: string;
     rootsFile?: string;
+    computerControl?: boolean;
+    browserControl?: boolean;
   } = {},
 ) {
   process.env.PIS_GUARD = policy;
@@ -46,6 +48,8 @@ async function loadBridge(
   process.env.PIS_MEMORY_FILE = options.memory?.file ?? "";
   process.env.PIS_AGENTS_URL = options.agents?.url ?? "";
   process.env.PIS_AGENTS_TOKEN = options.agents?.token ?? "";
+  process.env.PIS_COMPUTER_CONTROL = options.computerControl === false ? "0" : "1";
+  process.env.PIS_BROWSER_CONTROL = options.browserControl === false ? "0" : "1";
   const handlers = new Map<string, Handler>();
   const commands = new Map<string, Handler>();
   const tools = new Map<string, Tool>();
@@ -1463,6 +1467,70 @@ describe("memory tools", () => {
     await tools.get("pis_memory_forget")!.execute({ id });
     const gone = await tools.get("pis_memory_search")!.execute({ query: "bun" });
     expect(gone.content[0]?.text).toBe("No matching memory.");
+  });
+
+  it("blocks computer tools when computer control is turned off", async () => {
+    const { handlers, activeTools } = await loadBridge(
+      "off",
+      ["read", "observe_ui", "computer_use_click", "computer_click", "browser_click"],
+      () => {},
+      { computerControl: false },
+    );
+    await handlers.get("session_start")!(
+      {},
+      context(() => {}),
+    );
+    expect(activeTools).not.toContain("observe_ui");
+    expect(activeTools).not.toContain("computer_use_click");
+    expect(activeTools).not.toContain("computer_click");
+    expect(activeTools).toContain("browser_click");
+    const declaredBlocked = await handlers.get("tool_call")!(
+      { toolName: "computer_click", input: {} },
+      context(() => {}),
+    );
+    expect(declaredBlocked).toMatchObject({
+      block: true,
+      reason: "Computer control is turned off in PiS settings.",
+    });
+    const blocked = await handlers.get("tool_call")!(
+      { toolName: "observe_ui", input: {} },
+      context(() => {}),
+    );
+    expect(blocked).toMatchObject({
+      block: true,
+      reason: "Computer control is turned off in PiS settings.",
+    });
+    const allowed = await handlers.get("tool_call")!(
+      { toolName: "browser_click", input: {} },
+      context(() => {}),
+    );
+    expect(allowed).toBeUndefined();
+  });
+
+  it("blocks browser tools when browser control is turned off", async () => {
+    const { handlers } = await loadBridge(
+      "off",
+      ["browser_click", "chrome_see", "read"],
+      () => {},
+      {
+        browserControl: false,
+      },
+    );
+    for (const toolName of ["browser_click", "chrome_see"]) {
+      const blocked = await handlers.get("tool_call")!(
+        { toolName, input: {} },
+        context(() => {}),
+      );
+      expect(blocked).toMatchObject({
+        block: true,
+        reason: "Browser control is turned off in PiS settings.",
+      });
+    }
+    const normal = await handlers.get("tool_call")!(
+      { toolName: "read", input: { path: "/tmp/x" } },
+      context(() => {}),
+    );
+    expect(normal).toBeUndefined();
   });
 
   it("is absent when memory is disabled", async () => {

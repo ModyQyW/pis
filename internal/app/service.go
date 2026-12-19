@@ -64,6 +64,8 @@ type Bootstrap struct {
 	Guard      GuardStatus       `json:"guard"`
 	Plan       PlanStatus        `json:"plan"`
 	Goal       GoalStatus        `json:"goal"`
+	// Integrations reports known external packages for each feature.
+	Integrations guard.Integrations `json:"integrations"`
 	// Computer and Browser list the detected desktop-control and
 	// browser-control packages. PiS has no tools of its own for either; it
 	// gates their tools in plan mode and smart approvals.
@@ -148,7 +150,11 @@ type Service struct {
 // New creates the app service. dir is the user data directory. mgr may be nil
 // in tests that only exercise preferences.
 func New(store *settings.Store, dir string, mgr *agent.Manager) *Service {
-	return &Service{store: store, dir: dir, agent: mgr, pi: PiStatus{Checking: true}}
+	s := &Service{store: store, dir: dir, agent: mgr, pi: PiStatus{Checking: true}}
+	if mgr != nil {
+		agent.SetSessionSettingsResolver(mgr, s.resolveSessionSettings)
+	}
+	return s
 }
 
 // validDeclaredMode accepts a package-selected mode derived from declared
@@ -171,21 +177,22 @@ func (s *Service) Bootstrap() Bootstrap {
 	trusted := workspaceTrusted(cfg, cfg.LastWorkspace)
 	report := guard.Inspect(sessions.AgentDir(), cfg.LastWorkspace, trusted)
 	return Bootstrap{
-		AppName:    mygo.App.Name(),
-		AppVersion: mygo.App.Version(),
-		Platform:   osPlatform(),
-		Arch:       osArch(),
-		DataDir:    s.dir,
-		Settings:   cfg,
-		Recents:    recents(cfg),
-		Pi:         s.piStatus(),
-		Guard:      s.guardStatusFor(cfg, report.Detected),
-		Plan:       planStatusFor(cfg, report.Plan),
-		Goal:       goalStatusFor(cfg, report.Goal),
-		Computer:   report.Computer,
-		Browser:    report.Browser,
-		Locale:     ResolveLocale(cfg.Language),
-		Conflicts:  report.Conflicts,
+		AppName:      mygo.App.Name(),
+		AppVersion:   mygo.App.Version(),
+		Platform:     osPlatform(),
+		Arch:         osArch(),
+		DataDir:      s.dir,
+		Settings:     cfg,
+		Recents:      recents(cfg),
+		Pi:           s.piStatus(),
+		Guard:        s.guardStatusFor(cfg, report.Detected),
+		Plan:         planStatusFor(cfg, report.Plan),
+		Goal:         goalStatusFor(cfg, report.Goal),
+		Integrations: report.Integrations,
+		Computer:     report.Computer,
+		Browser:      report.Browser,
+		Locale:       ResolveLocale(cfg.Language),
+		Conflicts:    report.Conflicts,
 	}
 }
 
@@ -199,7 +206,7 @@ func planStatusFor(cfg settings.Settings, installed []guard.PlanPackage) PlanSta
 	mode := cfg.PlanMode
 	if mode == "" || mode == guard.PlanModePis {
 		mode = guard.PlanModePis
-	} else {
+	} else if mode != guard.PlanModeOff {
 		found := false
 		for _, pkg := range installed {
 			if pkg.Mode == mode {
@@ -397,6 +404,8 @@ func (s *Service) OpenProject(path string) (Workspace, error) {
 	if err != nil {
 		return Workspace{}, err
 	}
+	s.refreshAgentPolicy()
+	s.SyncAgentSettings()
 	return ws, nil
 }
 
@@ -412,7 +421,7 @@ func (s *Service) RemoveRecent(path string) error {
 		return err
 	}
 	abs = canonicalPath(abs)
-	return s.store.Update(func(c *settings.Settings) error {
+	if err := s.store.Update(func(c *settings.Settings) error {
 		next := c.Recents[:0]
 		for _, r := range c.Recents {
 			if canonicalPath(r.Path) != abs {
@@ -424,7 +433,12 @@ func (s *Service) RemoveRecent(path string) error {
 			c.LastWorkspace = ""
 		}
 		return nil
-	})
+	}); err != nil {
+		return err
+	}
+	s.refreshAgentPolicy()
+	s.SyncAgentSettings()
+	return nil
 }
 
 // SetTheme persists the appearance choice.
@@ -488,6 +502,12 @@ type Preferences struct {
 	SpendCap *float64 `json:"spendCap,omitempty"`
 	// MemoryEnabled turns the local memory store on or off.
 	MemoryEnabled *bool `json:"memoryEnabled,omitempty"`
+	// MemorySource selects the memory provider: "pis" or an external package.
+	MemorySource *string `json:"memorySource,omitempty"`
+	// ComputerDisabled and BrowserDisabled block every tool call for that
+	// control surface in new chats.
+	ComputerDisabled *bool `json:"computerDisabled,omitempty"`
+	BrowserDisabled  *bool `json:"browserDisabled,omitempty"`
 	// Prewalk, Advisor, Voice, and Compaction replace the whole section.
 	Prewalk *settings.PrewalkSettings `json:"prewalk,omitempty"`
 	Advisor *settings.AdvisorSettings `json:"advisor,omitempty"`
@@ -580,7 +600,7 @@ func (s *Service) SetPreferences(p Preferences) error {
 		}
 		if p.PlanMode != nil {
 			mode := *p.PlanMode
-			if mode != "" && mode != guard.PlanModePis && mode != guard.PlanModePlannotator && mode != guard.PlanModePiPlan && !validDeclaredMode(mode) {
+			if mode != "" && mode != guard.PlanModePis && mode != guard.PlanModeOff && mode != guard.PlanModePlannotator && mode != guard.PlanModePiPlan && !validDeclaredMode(mode) {
 				return fmt.Errorf("unknown plan mode %q", mode)
 			}
 			c.PlanMode = mode
@@ -628,11 +648,28 @@ func (s *Service) SetPreferences(p Preferences) error {
 		if p.MemoryEnabled != nil {
 			c.Memory.Enabled = *p.MemoryEnabled
 		}
+		if p.MemorySource != nil {
+			source := strings.TrimSpace(*p.MemorySource)
+			if !settings.ValidMemorySource(source) {
+				return fmt.Errorf("unknown memory source %q", source)
+			}
+			c.Memory.Source = source
+		}
+		if p.ComputerDisabled != nil {
+			c.ComputerDisabled = *p.ComputerDisabled
+		}
+		if p.BrowserDisabled != nil {
+			c.BrowserDisabled = *p.BrowserDisabled
+		}
 		if p.Prewalk != nil {
 			next := *p.Prewalk
 			next.Into = strings.TrimSpace(next.Into)
 			if len(next.Into) > 120 {
 				return errors.New("prewalk target is too long")
+			}
+			next.Source = strings.TrimSpace(next.Source)
+			if !settings.ValidPrewalkSource(next.Source) {
+				return fmt.Errorf("unknown prewalk source %q", next.Source)
 			}
 			c.Prewalk = next
 		}
@@ -657,6 +694,10 @@ func (s *Service) SetPreferences(p Preferences) error {
 			}
 			if len(next.Watch) > 4000 {
 				return errors.New("advisor watch text is too long")
+			}
+			next.Source = strings.TrimSpace(next.Source)
+			if !settings.ValidAdvisorSource(next.Source) {
+				return fmt.Errorf("unknown advisor source %q", next.Source)
 			}
 			c.Advisor = next
 		}
@@ -722,22 +763,71 @@ func (s *Service) SyncAgentSettings() {
 		return
 	}
 	cfg := s.store.Snapshot()
+	active := guard.ActiveIntegrations(
+		sessions.AgentDir(),
+		cfg.LastWorkspace,
+		workspaceTrusted(cfg, cfg.LastWorkspace),
+	)
 	s.agent.SetRoles(cfg.Roles)
 	s.agent.SetSpendCap(cfg.SpendCap)
-	s.agent.SetMemory(filepath.Join(s.dir, "memory.jsonl"), cfg.Memory.Enabled)
+	s.agent.SetMemory(filepath.Join(s.dir, "memory.jsonl"), localMemoryEnabled(cfg, active))
 	agent.SetWebSearch(s.agent, cfg.WebSearch)
-	agent.SetFeatures(s.agent, bridgeFeatures(cfg))
+	agent.SetFeatures(s.agent, bridgeFeatures(cfg, active))
+}
+
+// resolveSessionSettings computes workspace-dependent settings for one new
+// session. A session can start in a workspace other than LastWorkspace, and pi
+// packages can change outside PiS, so the manager calls this at every start.
+func (s *Service) resolveSessionSettings(cwd string, trusted bool, detected []guard.GuardPackage) agent.SessionSettings {
+	cfg := s.store.Snapshot()
+	active := guard.ActiveIntegrations(sessions.AgentDir(), cwd, trusted)
+	return agent.SessionSettings{
+		Features:      bridgeFeatures(cfg, active),
+		MemoryEnabled: localMemoryEnabled(cfg, active),
+		GuardPolicy:   EffectiveGuardPolicy(cfg, detected),
+	}
+}
+
+// isBuiltinSource reports whether source selects the built-in PiS provider.
+func isBuiltinSource(source string) bool {
+	return source == "" || source == settings.SourcePis
+}
+
+// integrationActive reports whether a known package mode is configured in pi.
+func integrationActive(packages []guard.IntegrationPackage, mode string) bool {
+	if isBuiltinSource(mode) {
+		return false
+	}
+	for _, pkg := range packages {
+		if pkg.Mode == mode && pkg.Active {
+			return true
+		}
+	}
+	return false
+}
+
+// localMemoryEnabled reports whether PiS local memory runs. A selected
+// external package falls back to local memory when pi no longer loads it.
+func localMemoryEnabled(cfg settings.Settings, active guard.Integrations) bool {
+	if !cfg.Memory.Enabled {
+		return false
+	}
+	return isBuiltinSource(cfg.Memory.Source) || !integrationActive(active.Memory, cfg.Memory.Source)
 }
 
 // bridgeFeatures resolves settings into the environment values the bridge reads.
-func bridgeFeatures(cfg settings.Settings) agent.RuntimeFeatures {
+func bridgeFeatures(cfg settings.Settings, active guard.Integrations) agent.RuntimeFeatures {
 	out := agent.RuntimeFeatures{
 		CompactionThreshold: cfg.Compaction.ThresholdTokens,
 		CompactionMidTurn:   cfg.Compaction.MidTurn,
+		ComputerDisabled:    cfg.ComputerDisabled,
+		BrowserDisabled:     cfg.BrowserDisabled,
 	}
 	out.PrewalkEnabled = cfg.Prewalk.Enabled
 	out.PrewalkInto = cfg.Prewalk.Into
-	if cfg.Prewalk.Enabled {
+	out.PrewalkExternal = !isBuiltinSource(cfg.Prewalk.Source) &&
+		integrationActive(active.Prewalk, cfg.Prewalk.Source)
+	if cfg.Prewalk.Enabled && !out.PrewalkExternal {
 		into := cfg.Prewalk.Into
 		if into == "" {
 			into = "smol"
@@ -746,7 +836,9 @@ func bridgeFeatures(cfg settings.Settings) agent.RuntimeFeatures {
 			out.PrewalkTarget = encodeModel(choice)
 		}
 	}
-	if cfg.Advisor.Enabled {
+	builtinAdvisor := isBuiltinSource(cfg.Advisor.Source) ||
+		!integrationActive(active.Advisor, cfg.Advisor.Source)
+	if cfg.Advisor.Enabled && builtinAdvisor {
 		role := cfg.Advisor.Role
 		if role == "" {
 			role = "advisor"

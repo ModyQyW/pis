@@ -34,11 +34,30 @@ type guardSpec struct {
 // A pinned version, a scoped fork, and a plain entry resolve to one spec.
 var guardSpecs = []guardSpec{
 	{GuardPackage{"cc-safety-net", KindApproval}, "cc-safety-net", []string{"cc-safety-net"}},
-	{GuardPackage{"pi-permission-system", KindApproval}, "@gotgenes/pi-permission-system", []string{"permission-system"}},
+	{GuardPackage{"@gotgenes/pi-permission-system", KindApproval}, "@gotgenes/pi-permission-system", []string{"permission-system"}},
 	{GuardPackage{"@juicesharp/rpiv-permissions", KindApproval}, "@juicesharp/rpiv-permissions", []string{"rpiv-permissions"}},
 	{GuardPackage{"pi-sandbox", KindSandbox}, "pi-sandbox", []string{"pi-sandbox"}},
 	{GuardPackage{"pi-agent-sandbox", KindSandbox}, "pi-agent-sandbox", []string{"pi-agent-sandbox"}},
 	{GuardPackage{"pi-deltabox", KindSandbox}, "pi-deltabox", []string{"pi-deltabox"}},
+}
+
+// nonApprovalKeys name packages that PiS integrates elsewhere. They may listen
+// to tool calls, but they are not approval guards.
+var nonApprovalKeys = []string{
+	"pi-web-access",
+	"pi-powerline-footer",
+	"pi-rewind",
+	"pi-background-tasks",
+}
+
+func isKnownNonApproval(source string) bool {
+	low := strings.ToLower(strings.TrimSpace(source))
+	for _, key := range nonApprovalKeys {
+		if strings.Contains(low, key) {
+			return true
+		}
+	}
+	return false
 }
 
 // guardMatch finds the package a settings source names, or returns the zero
@@ -106,6 +125,9 @@ func detectPackages(sources []string, hooks func(source string) bool) []GuardPac
 	for _, source := range sources {
 		if pkg := guardMatch(source); pkg.Name != "" {
 			add(pkg)
+			continue
+		}
+		if isKnownNonApproval(source) {
 			continue
 		}
 		// A package that intercepts tool calls is an approval guard even

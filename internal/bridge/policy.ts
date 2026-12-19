@@ -2,12 +2,26 @@
 // The names below are the tool surfaces of the known packages; PiS gates
 // their mutating calls so plan mode stays read-only and smart approvals ask
 // before a screen or browser changes.
-const SURFACE_TOOL =
-  /^(computer_use_|browser_|chrome_)|^(find_roots|observe_ui|search_ui|expand_ui|inspect_ui|read_text|wait_for|act_ui|desktop_screenshot|desktop_input|launch_browser|navigate_browser|evaluate_browser)$/;
+const SURFACE_COMPUTER_PREFIX = /^computer_/;
+const SURFACE_BROWSER_PREFIX = /^(?:browser_|chrome_)/;
+const SURFACE_COMPUTER_NAMES =
+  /^(?:find_roots|observe_ui|search_ui|expand_ui|inspect_ui|read_text|wait_for|act_ui|desktop_screenshot|desktop_input)$/;
+const SURFACE_BROWSER_NAMES = /^(?:launch_browser|navigate_browser|evaluate_browser)$/;
 const SURFACE_READ_ONLY =
   /^(find_roots|observe_ui|search_ui|expand_ui|inspect_ui|read_text|wait_for|chrome_see|chrome_vision|computer_use_verify_state|computer_use_check_for_update)$|^(computer_use_(list|get)_|browser_(list|get)_|browser_(status|doctor|take_snapshot|take_screenshot|wait_for|analyze_screenshot)$)/;
 
-export const isSurfaceTool = (name: string) => SURFACE_TOOL.test(name);
+/** Reports whether a tool drives the desktop or a browser. */
+export function surfaceKind(name: string): "computer" | "browser" | null {
+  if (SURFACE_BROWSER_PREFIX.test(name) || SURFACE_BROWSER_NAMES.test(name)) {
+    return "browser";
+  }
+  if (SURFACE_COMPUTER_PREFIX.test(name) || SURFACE_COMPUTER_NAMES.test(name)) {
+    return "computer";
+  }
+  return null;
+}
+
+export const isSurfaceTool = (name: string) => surfaceKind(name) !== null;
 
 export const isReadOnlySurfaceTool = (name: string) => SURFACE_READ_ONLY.test(name);
 

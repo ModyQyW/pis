@@ -93,3 +93,107 @@ func TestSetPreferencesRejectsUnknownCheckInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSetPreferencesPlanOffAndPackageSources(t *testing.T) {
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	off := guard.PlanModeOff
+	memory := settings.MemorySourcePiHermes
+	prewalk := settings.PrewalkSettings{Enabled: true, Source: settings.PrewalkSourcePiPrewalk}
+	advisor := settings.AdvisorSettings{Enabled: true, Source: settings.AdvisorSourceRpiv}
+	computerOff := true
+	browserOff := true
+	if err := svc.SetPreferences(Preferences{
+		PlanMode:         &off,
+		MemorySource:     &memory,
+		Prewalk:          &prewalk,
+		Advisor:          &advisor,
+		ComputerDisabled: &computerOff,
+		BrowserDisabled:  &browserOff,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.PlanMode != guard.PlanModeOff || cfg.Memory.Source != settings.MemorySourcePiHermes ||
+		cfg.Prewalk.Source != settings.PrewalkSourcePiPrewalk ||
+		cfg.Advisor.Source != settings.AdvisorSourceRpiv ||
+		!cfg.ComputerDisabled || !cfg.BrowserDisabled {
+		t.Fatalf("stored settings = %+v", cfg)
+	}
+	if got := planStatusFor(cfg, nil).Mode; got != guard.PlanModeOff {
+		t.Fatalf("plan mode = %q", got)
+	}
+	bad := "unknown-package"
+	if err := svc.SetPreferences(Preferences{MemorySource: &bad}); err == nil {
+		t.Fatal("unknown memory source was accepted")
+	}
+	badPrewalk := settings.PrewalkSettings{Source: "unknown-package"}
+	if err := svc.SetPreferences(Preferences{Prewalk: &badPrewalk}); err == nil {
+		t.Fatal("unknown prewalk source was accepted")
+	}
+	badAdvisor := settings.AdvisorSettings{Source: "unknown-package"}
+	if err := svc.SetPreferences(Preferences{Advisor: &badAdvisor}); err == nil {
+		t.Fatal("unknown advisor source was accepted")
+	}
+}
+
+func TestBridgeFeaturesDisableBuiltinExternalSources(t *testing.T) {
+	cfg := settings.Defaults()
+	cfg.Roles["smol"] = settings.Role{Model: settings.ModelChoice{Provider: "p", Model: "m"}}
+	cfg.Roles["advisor"] = settings.Role{Model: settings.ModelChoice{Provider: "p", Model: "a"}}
+	cfg.Prewalk = settings.PrewalkSettings{Enabled: true, Source: settings.PrewalkSourcePiPrewalk}
+	cfg.Advisor = settings.AdvisorSettings{Enabled: true, Source: settings.AdvisorSourcePiFlow}
+	cfg.ComputerDisabled = true
+	cfg.BrowserDisabled = true
+	active := guard.Integrations{
+		Prewalk: []guard.IntegrationPackage{{Mode: settings.PrewalkSourcePiPrewalk, Active: true}},
+		Advisor: []guard.IntegrationPackage{{Mode: settings.AdvisorSourcePiFlow, Active: true}},
+	}
+	out := bridgeFeatures(cfg, active)
+	if out.PrewalkTarget != "" || out.Advisor != "" {
+		t.Fatalf("external packages kept built-in features on: %+v", out)
+	}
+	if !out.ComputerDisabled || !out.BrowserDisabled || out.PrewalkExternal != true {
+		t.Fatalf("bridge flags = %+v", out)
+	}
+}
+
+func TestBridgeFeaturesEnableBuiltinWhenExternalSourceIsInactive(t *testing.T) {
+	cfg := settings.Defaults()
+	cfg.Roles["smol"] = settings.Role{Model: settings.ModelChoice{Provider: "p", Model: "m"}}
+	cfg.Roles["advisor"] = settings.Role{Model: settings.ModelChoice{Provider: "p", Model: "a"}}
+	cfg.Prewalk = settings.PrewalkSettings{
+		Enabled: true,
+		Source:  settings.PrewalkSourcePiPrewalk,
+	}
+	cfg.Advisor = settings.AdvisorSettings{
+		Enabled: true,
+		Source:  settings.AdvisorSourcePiFlow,
+	}
+	out := bridgeFeatures(cfg, guard.Integrations{})
+	if out.PrewalkTarget == "" || out.Advisor == "" || out.PrewalkExternal {
+		t.Fatalf("inactive external source did not fall back: %+v", out)
+	}
+}
+
+func TestLocalMemoryFallsBackWhenExternalSourceIsInactive(t *testing.T) {
+	cfg := settings.Defaults()
+	cfg.Memory.Enabled = true
+	cfg.Memory.Source = settings.MemorySourcePiHermes
+	if !localMemoryEnabled(cfg, guard.Integrations{}) {
+		t.Fatal("inactive external memory source kept local memory off")
+	}
+	active := guard.Integrations{
+		Memory: []guard.IntegrationPackage{{Mode: settings.MemorySourcePiHermes, Active: true}},
+	}
+	if localMemoryEnabled(cfg, active) {
+		t.Fatal("active external memory source kept local memory on")
+	}
+	cfg.Memory.Source = settings.MemorySourcePis
+	if !localMemoryEnabled(cfg, active) {
+		t.Fatal("built-in memory source was turned off")
+	}
+}

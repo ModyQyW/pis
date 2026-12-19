@@ -120,11 +120,29 @@ func ValidThinking(level string) bool {
 	return false
 }
 
-// MemorySettings controls PiS's local memory store.
+// Source ids select the memory, prewalk, and advisor providers. An empty
+// value means the built-in PiS implementation.
+const (
+	SourcePis              = "pis"
+	MemorySourcePis        = SourcePis
+	MemorySourcePiHermes   = "pi-hermes-memory"
+	MemorySourcePiMemory   = "pi-memory"
+	PrewalkSourcePis       = SourcePis
+	PrewalkSourcePiPrewalk = "pi-prewalk"
+	AdvisorSourcePis       = SourcePis
+	AdvisorSourcePiFlow    = "pi-advisor-flow"
+	AdvisorSourceRpiv      = "rpiv-advisor"
+)
+
+// MemorySettings controls PiS's local memory store and selects an external
+// memory package when one runs instead.
 type MemorySettings struct {
-	// Enabled exposes the memory tools and injects saved entries. Off by
-	// default so a new install does not spend context or store notes.
+	// Enabled exposes the local memory tools and injects saved entries. Off
+	// by default so a new install does not spend context or store notes.
 	Enabled bool `json:"enabled"`
+	// Source is the memory provider: "pis" (or empty) for local notes, or an
+	// installed package mode. Local tools stay off while a package runs.
+	Source string `json:"source,omitempty"`
 }
 
 // PrewalkSettings configures the model handoff after a planning turn.
@@ -132,6 +150,9 @@ type PrewalkSettings struct {
 	Enabled bool `json:"enabled"`
 	// Into is a role id or provider/model[:thinking]. Empty means "smol".
 	Into string `json:"into,omitempty"`
+	// Source is "pis" (or empty) for the built-in handoff, or "pi-prewalk"
+	// when @oisin-ee/pi-prewalk handles the handoff instead.
+	Source string `json:"source,omitempty"`
 }
 
 // AdvisorSettings configures the second model that reviews a live run.
@@ -141,6 +162,36 @@ type AdvisorSettings struct {
 	Watch          string `json:"watch,omitempty"`
 	ReviewMode     string `json:"reviewMode,omitempty"`
 	ReviewInterval int    `json:"reviewInterval,omitempty"`
+	// Source is "pis" (or empty) for the built-in reviewer, or an external
+	// advisor package mode. Built-in review stays off while a package runs.
+	Source string `json:"source,omitempty"`
+}
+
+// ValidMemorySource reports whether source is a known memory provider.
+func ValidMemorySource(source string) bool {
+	switch source {
+	case "", MemorySourcePis, MemorySourcePiHermes, MemorySourcePiMemory:
+		return true
+	}
+	return false
+}
+
+// ValidPrewalkSource reports whether source is a known prewalk provider.
+func ValidPrewalkSource(source string) bool {
+	switch source {
+	case "", PrewalkSourcePis, PrewalkSourcePiPrewalk:
+		return true
+	}
+	return false
+}
+
+// ValidAdvisorSource reports whether source is a known advisor provider.
+func ValidAdvisorSource(source string) bool {
+	switch source {
+	case "", AdvisorSourcePis, AdvisorSourcePiFlow, AdvisorSourceRpiv:
+		return true
+	}
+	return false
 }
 
 // VoiceSettings configures dictation and spoken replies.
@@ -391,12 +442,19 @@ type Settings struct {
 	// value means pi's configuration was not reviewed yet.
 	PiConfigHash string `json:"piConfigHash,omitempty"`
 	// PlanMode selects the plan implementation: "pis" for the built-in mode,
-	// or a detected planning package. An empty value means "pis".
+	// "off" to hide the Plan button, or a detected planning package. An empty
+	// value means "pis".
 	PlanMode string `json:"planMode,omitempty"`
 	// GoalMode selects the goal implementation: "pis" for the built-in
 	// standing goal, "off", or a detected goal package. An empty value means
 	// "pis".
 	GoalMode string `json:"goalMode,omitempty"`
+	// ComputerDisabled blocks every computer-control tool call in new chats
+	// through the bridge. Off by default, so tools stay available.
+	ComputerDisabled bool `json:"computerDisabled,omitempty"`
+	// BrowserDisabled blocks every browser-control tool call in new chats
+	// through the bridge. Off by default, so tools stay available.
+	BrowserDisabled bool `json:"browserDisabled,omitempty"`
 	// CheckInterval is the number of minutes between automatic update checks.
 	// The updater plugin reads it once, at launch.
 	CheckInterval int `json:"checkInterval"`
@@ -639,6 +697,15 @@ func merge(def, cfg Settings) Settings {
 	}
 	if len(cfg.Advisor.Watch) > 4000 {
 		cfg.Advisor.Watch = ""
+	}
+	if !ValidMemorySource(cfg.Memory.Source) {
+		cfg.Memory.Source = ""
+	}
+	if !ValidPrewalkSource(cfg.Prewalk.Source) {
+		cfg.Prewalk.Source = ""
+	}
+	if !ValidAdvisorSource(cfg.Advisor.Source) {
+		cfg.Advisor.Source = ""
 	}
 	if len(cfg.Voice.DictationKey) > 60 {
 		cfg.Voice.DictationKey = ""

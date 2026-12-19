@@ -81,5 +81,7 @@ func (s *Service) SetProfile(name string) error {
 		_ = ApplyProfileDir(s.dir, previous)
 		return err
 	}
+	s.refreshAgentPolicy()
+	s.SyncAgentSettings()
 	return nil
 }

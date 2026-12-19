@@ -7,8 +7,10 @@
  * extension. All commands are namespaced `pis-*`.
  *
  * Env:
- *   PIS_GUARD      off | smart | ask | allow   (default off)
- *   PIS_WORKSPACE  absolute project directory
+ *   PIS_GUARD            off | smart | ask | allow   (default off)
+ *   PIS_WORKSPACE        absolute project directory
+ *   PIS_COMPUTER_CONTROL 0 turns off desktop tools for new chats (default 1)
+ *   PIS_BROWSER_CONTROL  0 turns off browser tools for new chats (default 1)
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
@@ -51,6 +53,7 @@ import {
   planShellRisk,
   shellFlagRisk,
   shellWordTokens,
+  surfaceKind,
 } from "./policy";
 import { createRules, ruleString, toolCommand, toolPath } from "./rules";
 import { registerExtraTools } from "./tools_extra";
@@ -60,6 +63,8 @@ import { Workflows } from "./workflows";
 
 const POLICY = (process.env.PIS_GUARD || "off") as "off" | "smart" | "ask" | "allow";
 const WORKSPACE = process.env.PIS_WORKSPACE || process.cwd();
+const COMPUTER_CONTROL = process.env.PIS_COMPUTER_CONTROL !== "0";
+const BROWSER_CONTROL = process.env.PIS_BROWSER_CONTROL !== "0";
 const RULES_TEXT = process.env.PIS_RULES || "";
 const GRANTS_FILE = process.env.PIS_GRANTS_FILE || "";
 // Child agents and Vibe workers have no approval surface. They still apply
@@ -523,6 +528,20 @@ export default function (pi: ExtensionAPI) {
     return { block: true, reason: "Denied by the user." };
   };
 
+  const surfaceAllowed = (name: string) => {
+    const kind = surfaceKind(name);
+    if (kind === "computer") return COMPUTER_CONTROL;
+    if (kind === "browser") return BROWSER_CONTROL;
+    return true;
+  };
+
+  const stripDisabledSurfaceTools = () => {
+    if (COMPUTER_CONTROL && BROWSER_CONTROL) return;
+    const current = pi.getActiveTools?.() ?? [];
+    const next = current.filter(surfaceAllowed);
+    if (next.length !== current.length) pi.setActiveTools?.(next);
+  };
+
   const isPlanFile = (p: string) => {
     if (!p) return false;
     return resolve(WORKSPACE, expandPath(p)) === PLAN_FILE;
@@ -540,14 +559,16 @@ export default function (pi: ExtensionAPI) {
       const current = pi.getActiveTools() ?? [];
       savedTools = current;
       const next = current.filter(
-        (name) => isPlanTool(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name)),
+        (name) =>
+          surfaceAllowed(name) &&
+          (isPlanTool(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name))),
       );
       pi.setActiveTools(next);
       plan = true;
       ctx.ui.setStatus(PLAN_STATUS, "plan");
       if (record) ctx.ui.notify("Plan mode on. Mutating tools are blocked.", "info");
     } else {
-      if (savedTools) pi.setActiveTools(savedTools);
+      if (savedTools) pi.setActiveTools(savedTools.filter(surfaceAllowed));
       savedTools = null;
       plan = false;
       ctx.ui.setStatus(PLAN_STATUS, undefined);
@@ -568,14 +589,16 @@ export default function (pi: ExtensionAPI) {
       const current = pi.getActiveTools() ?? [];
       savedTools = current;
       const next = current.filter(
-        (name) => isReviewTool(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name)),
+        (name) =>
+          surfaceAllowed(name) &&
+          (isReviewTool(name) || (isSurfaceTool(name) && isReadOnlySurfaceTool(name))),
       );
       pi.setActiveTools(next);
       review = true;
       ctx.ui.setStatus(REVIEW_STATUS, "review");
       if (record) ctx.ui.notify("Review mode on. Only read tools and the verdict remain.", "info");
     } else {
-      if (savedTools) pi.setActiveTools(savedTools);
+      if (savedTools) pi.setActiveTools(savedTools.filter(surfaceAllowed));
       savedTools = null;
       review = false;
       ctx.ui.setStatus(REVIEW_STATUS, undefined);
@@ -1045,6 +1068,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_start", (_event: any, ctx: any) => {
+    stripDisabledSurfaceTools();
     ctx.ui.setStatus(GUARD_STATUS, POLICY === "off" ? undefined : POLICY);
     const entries = ctx.sessionManager?.getBranch?.() ?? [];
     const lastMode = [...entries]
@@ -1063,6 +1087,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_agent_start", (event: any, ctx: any) => {
+    stripDisabledSurfaceTools();
     const sections: Record<string, string> = {};
     if (plan) sections["pis-plan"] = planInstructions();
     if (review) sections["pis-review"] = REVIEW_INSTRUCTIONS;
@@ -1125,6 +1150,13 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event: any, ctx: any) => {
     const name = String(event.toolName ?? "");
     const input = (event.input ?? {}) as Record<string, unknown>;
+    const kind = surfaceKind(name);
+    if (kind === "computer" && !COMPUTER_CONTROL) {
+      return { block: true, reason: "Computer control is turned off in PiS settings." };
+    }
+    if (kind === "browser" && !BROWSER_CONTROL) {
+      return { block: true, reason: "Browser control is turned off in PiS settings." };
+    }
     const workflowBlock = await workflows.onToolCall(name, input, ctx);
     if (workflowBlock) return workflowBlock;
     if (review) {
