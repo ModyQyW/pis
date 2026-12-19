@@ -104,7 +104,7 @@ Coverage by package:
 - `sandbox`: macOS profile rules and a real `/bin/sh` write inside and outside the project, plus Linux bubblewrap argument construction.
 - `security`: local scan patterns, secret masking in all excerpts, scope boundaries, saved findings, dismiss metadata, and JSON, SARIF, and Markdown export.
 - `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, symlink-safe path checks, pack bounds and named-pipe rejection, unpack, redact, import, and collect.
-- `settings`: defaults, damaged file backup, migration, validation, failed write isolation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
+- `settings`: defaults, damaged file backup, migration, validation, failed write isolation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, version 10 web search, external source selectors, and surface switches, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
 - `shellpath`: login shell PATH lookup.
 - `trust`: resource detection, repository config trust requirement, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.
 - `vibe`: worker range, parallel prompt start, review, steer behavior for active follow-ups, follow-up failure state, eviction cleanup, stop, and session cleanup.
@@ -151,13 +151,13 @@ Use real pi and a disposable project. Check:
 - Changes: diff line numbers, inline comment add/edit/delete, send comments to prompt, copy patch, revert, file and hunk staging, discard, commit staged or selected files, and review targets.
 - Source control: list PRs/MRs and issues, details, checks, checkout, create and edit.
 - Settings: all six categories and sections open; search finds sections across categories; comboboxes filter; Appearance and Notifications are separate; pi, models, skills, extensions, packages, and MCP write after user action and hide stored keys.
-- Settings → Plan mode, Goal, Approvals, Sandbox, Computer control, and Browser control list sources with badges, documentation links, and disabled uninstalled rows. Detected declared-tool packages can be selected. Sandbox asks before it turns on and a new chat runs under `sandbox-exec`.
+- Settings → Approvals, Plan mode, Goal, Prewalk, Advisor, Memory, Web access, Sandbox, Computer control, and Browser control list sources with badges, documentation links, and disabled unavailable rows. Detected declared-tool packages can be selected. Plan mode and Goal can be turned off. Prewalk, Advisor, and Memory can select an active external package and fall back to the built-in feature when it is inactive. Sandbox asks before it turns on and a new chat runs under `sandbox-exec`. Computer control and Browser control have Allow switches. Settings search finds the visible switch labels.
 - Settings → Prewalk, Advisor, Voice, Compaction, Stream rules, Keybindings, and Profiles save and reload. Invalid stream patterns and keybindings show an error. Vim mode works in the composer. Dictation and spoken replies work when the webview supports the Web Speech API.
 - Plan review: edit the plan, add comments, choose an implementation model, and start. Session actions: schedule a prompt, pack, redact, import, and archive old sessions. Profiles: switch the active profile and start a new session.
 - Files: preview PDF, Office, archive, SQLite, image, video, and web page. Structural tools: notebook edit, conflict resolution, AST preview and apply, archive read, SQLite query.
 - Agents: define, start in parallel, watch output, steer, stop. Memory: add, search, pin, edit, forget. Models and roles, and Usage and spend pages behave as labeled.
 - Worktrees: create, open, remove, dirty-removal confirmation.
-- Sidebar tree, search, project actions, bulk delete to Trash, and keyboard focus.
+- Sidebar tree, search, hover-only project actions, chat selection controls, confirmations for project and chat deletion, bulk delete to Trash, and keyboard focus.
 - Composer: attachment-only send, context panel, steer while streaming.
 - Settings language follows or overrides the system; raw extension widgets ask before turning on; custom UI requests show the explicit text fallback; native menus follow Chinese mode.
 - Vibe team: start 2 to 8 workers, read the review, follow up with one worker, and stop the run. Confirm workers have no approval prompts.
@@ -181,8 +181,10 @@ For frontend-only changes, use `bun run dev:web`:
 6. At 900 px and below the sidebar overlays with a scrim; at 1100 px and below the right panel becomes a sheet.
 7. Chinese interface has no obvious English leftovers.
 8. Each checkbox aligns with the first line of its multiline label. Dialog footers stay visible while the body scrolls.
-9. Settings shows six categories. Search opens a matching section in any category.
+9. Settings shows six categories. Search opens a matching section in any category and matches visible switch labels such as Allow computer control and Enable web search.
 10. Diff dialog shows old and new line numbers. A gutter click adds, edits, or removes a comment, and the comment list action adds comments to the composer draft.
+11. Project row actions appear on hover and keyboard focus. Stop selecting appears before Delete selected chats. Dangerous actions ask for confirmation.
+12. A role row toggle exposes its role name and expanded state. Closing a nested confirmation dialog with Escape keeps the parent dialog and its draft.
 
 Browser mode uses mock data. It does not replace a real pi test.
 

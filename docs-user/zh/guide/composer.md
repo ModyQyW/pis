@@ -175,11 +175,11 @@ PiS 自己的命令也以 `pis-` 开头，例如 `/pis-plan`。这些命令通�
 - `/pis-ratchet <gate command> [prompt]` 重复直到 gate 退出码为 0。
 - `/pis-autoresearch <benchmark command> [prompt]` 在数值基准结果改善时重复。
 
-## Prewalk 和顾问
+## 预走（Prewalk）和顾问（Advisor）
 
-Prewalk 在第一次成功编辑后切换到更便宜的模型。编辑计划文件不算第一次编辑。在设置中开启 Prewalk，或在会话中运行 `/pis-prewalk`；用 `/pis-prewalk off` 停止。
+预走（Prewalk）在第一次成功编辑后切换到更便宜的模型。编辑计划文件不算第一次编辑。在设置中开启预走（Prewalk），或在会话中运行 `/pis-prewalk`；用 `/pis-prewalk off` 停止。
 
-顾问可以审查运行，并在会话区添加简短意见。在「设置 → 顾问」开启。
+顾问（Advisor）可以审查运行，并在会话区添加简短意见。在「设置 → 顾问（Advisor）」开启。
 
 ## 发送按钮
 

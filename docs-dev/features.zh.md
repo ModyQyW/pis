@@ -57,9 +57,9 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 设置和输入框
 
-`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 29 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox` 和 `Checkbox`，不使用浏览器原生控件。
+`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 29 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，分类标签使用带 `group` 的 `SectionLabel`。
 
-`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（10）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入 Prewalk、顾问、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
+`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（10）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入预走（Prewalk）、顾问（Advisor）、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关、可选 `memory.source`、`prewalk.source`、`advisor.source` 选择项，以及 `computerDisabled` 和 `browserDisabled`。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、来源名称、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
 
 设置 → pi 可执行文件显示版本和来源。自动查找依次尝试设置、`PIS_PI`、`PATH` 中兼容的 `pi`、常见位置和内置副本。`Use built-in` 保存 `piBundled`，把内置副本放到 `PATH` 之前。`Use path` 固定一个绝对路径；之后 PiS 显示该路径的错误，不自动切换。
 
@@ -77,7 +77,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 - 发送键来自 `settings.sendOnEnter`。会话流式输出时，新提示使用 `streamingBehavior: "steer"`。
 - 上下文面板显示准确的已用和总 token 数，按系统提示、工具、技能、项目上下文和消息估算的拆分，剩余空间和 Compact context 操作。`sessions.Read` 从系统消息补丁和最新压缩快照重建当前系统提示；分类值是估算值。
 
-测试：`internal/settings/settings_test.go`、`internal/settings/settings_v6_test.go`、`frontend/src/lib/i18n.test.ts`、`frontend/src/store/chat.test.ts`、`internal/files/files_test.go`、`internal/sessions/sessions_test.go`。
+测试：`internal/settings/settings_test.go`、`internal/settings/settings_v6_test.go`、`internal/settings/settings_v8_test.go`、`internal/app/settings_sync_test.go`、`frontend/src/lib/i18n.test.ts`、`frontend/src/store/chat.test.ts`、`internal/files/files_test.go`、`internal/sessions/sessions_test.go`。
 
 ## 信任
 
@@ -106,11 +106,12 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 - 计划模式保留只读工具，只对应用数据目录下的 `PIS_PLAN_FILE` 保留 `write`、`edit` 和 `multi_edit`。它通过 `before_agent_start` 注入说明，阻止修改工具，并按只读白名单检查 shell 命令。检查会去掉 `argv[0]` 的目录前缀（因此校验命令名，不校验磁盘上的二进制），尊重引号，拒绝未加引号的重定向、替换、解释器和未知二进制。`git` 和包运行器按子命令检查。
 - `plan_mode_complete({ plan })` 记录计划，离开计划模式后 PiS 询问是否发送 `Implement the plan.`。计划状态保存在 `pis-plan` 自定义条目中，恢复时不写入新条目。
 - 目标：内置目标保存在 `pis-goal` 条目中，会话启动时恢复，提供 `/pis-goal set|clear`，把目标加入系统提示，并发布 `pis:goal` 状态。包文件存在时，`internal/guard/goal.go` 读取声明的工具并按工具分类目标包。包文件缺失时，保留按来源名匹配 `pi-goal-x` 和 `pi-codex-goal`。包不存在时设置回退到 PiS。设置也会列出检测到的 `declared:<source>` 目标包，供用户选择。
-- 包文件存在时，`internal/guard/plan.go` 读取声明的工具；文件缺失时保留按来源名匹配 `pi-plan-mode` 和 `plannotator`。设置把检测到的 `declared:<source>` 计划包列为可选来源。`internal/guard/guard.go` 对扩展分类：审批包（`cc-safety-net`、`pi-permission-system`、`@juicesharp/rpiv-permissions`）负责提示，因此 PiS 审批默认关闭，除非强制开启；沙箱包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，因此 PiS 审批保持开启。`Detected` 只在 pi 从包加载资源时计入，并返回空切片而不是 nil。
-- `internal/guard/declared.go` 扫描包的 `package.json` 和源码中的 `registerTool` 名称。`Conflicts` 报告声明了相同工具的启用包。设置显示冲突，并调用 `DisableGuardPackage`。`piconf.DisablePackage` 使用 pi 的设置锁把一个包标为未启用，不卸载它。`guard.Inspect` 扫描一次已配置的包，并为应用启动返回检测、冲突、计划、目标和界面控制结果。
+- 包文件存在时，`internal/guard/plan.go` 读取声明的工具；文件缺失时保留按来源名匹配 `pi-plan-mode` 和 `plannotator`。设置把检测到的 `declared:<source>` 计划包列为可选来源，并提供 `disabled` 选项。`internal/guard/guard.go` 对扩展分类：审批包（`cc-safety-net`、`@gotgenes/pi-permission-system`、`@juicesharp/rpiv-permissions`）负责提示，因此 PiS 审批默认关闭，除非强制开启；沙箱包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，因此 PiS 审批保持开启。`Detected` 只在 pi 从包加载资源时计入，并返回空切片而不是 nil。
+- `internal/guard/declared.go` 扫描包的 `package.json` 和源码中的 `registerTool` 名称。`hasToolCallHook` 扫描清单中的扩展入口，并跟随相对导入和 `require`。它在可达模块图中统计 `tool_call` 钩子和阻止信号，因此调用返回 `{ block: true }` 的辅助函数的钩子仍会把包归类为审批 guard。`Conflicts` 报告声明了相同工具的启用包。设置显示冲突，并调用 `DisableGuardPackage`。`piconf.DisablePackage` 使用 pi 的设置锁把一个包标为未启用，不卸载它。`guard.Inspect` 扫描一次已配置的包，并为应用启动返回检测、冲突、计划、目标、界面控制和集成结果。
+- `internal/guard/integrations.go` 在一次包扫描中为预走、顾问、记忆、网页访问、沙箱和审批报告已知外部包。包匹配接受 npm、git、file 和本地来源字符串。`internal/app/service.go` 按已启用的包解析 `prewalk.source`、`advisor.source` 和 `memory.source`：所选外部包在 pi 加载它时才关闭 PiS 内置控件；包缺失或未启用时，新会话回退到内置功能。`pi-memory` 来源还会显示不推荐说明。`SetTrust`、`OpenProject`、`RemoveRecent`、`SetProfile` 和 `DisableGuardPackage` 刷新基础快照，`agent.SetSessionSettingsResolver` 让 `Manager.Start` 按会话的 `cwd` 和信任状态重新计算功能、记忆和 guard 策略，因此会话不会继承其他工作区的包状态或过期的 pi 配置。
 - Smart 审批、bridge 系统提示和沙箱都允许会话根目录文件中的额外工作区根目录。损坏的根目录文件只保留主工作区。
-- `internal/guard/surface.go` 在 pi 设置和 `node_modules` 中检测五个已知的电脑和浏览器控制包。设置列出每个包、安装状态和文档链接；两个浏览器包共用 `browser_` 前缀时给出警告。计划模式下 bridge 保留只读观察工具，阻止修改工具；Smart 审批在修改类界面控制调用前询问。
-- 设置 → 审批、计划模式、目标、电脑控制和浏览器控制列出各来源，带 Active、Off 或 Installed 徽标和文档链接。选择 PiS 强制开启；选择审批扩展关闭 PiS。
+- `internal/guard/surface.go` 检测五个已知的电脑和浏览器控制包，以及声明了 `computer_` 或 `browser_` 工具的包。设置列出每个包、安装状态和文档链接；两个浏览器包共用 `browser_` 前缀时给出警告。`computerDisabled` 和 `browserDisabled` 向 bridge 传入 `PIS_COMPUTER_CONTROL=0` 和 `PIS_BROWSER_CONTROL=0`。bridge 从新会话的活动工具中移除匹配工具，并阻止它们的 `tool_call` 事件。计划模式下保留只读观察工具并阻止修改工具；Smart 审批在修改类界面控制调用前询问。
+- 设置 → 审批、计划模式、目标、预走、顾问、记忆、网页访问、沙箱、电脑控制和浏览器控制列出各来源，带 Active、Off、Installed 或 Not installed 徽标和文档链接。选择 PiS 强制开启；选择审批扩展关闭 PiS。计划模式和目标提供关闭选项。预走、顾问和记忆包含内置来源和检测到的外部包。沙箱列出已知沙箱包，开启 PiS 写入边界时会请求确认。
 
 测试：`internal/bridge/bridge.test.ts`、`internal/permissions/*_test.go`、`internal/guard/*_test.go`、`internal/app/guard_test.go`。
 
@@ -162,7 +163,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 角色、预设和费用
 
-`settings.Version` 10 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记和版本 10 的网页搜索开关 `webSearch`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
+`settings.Version` 10 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记、版本 10 的网页搜索开关 `webSearch`、可选来源选择项 `memory.source`、`prewalk.source`、`advisor.source`，以及 `computerDisabled` 和 `browserDisabled`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
 
 `Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。Prewalk 默认使用 `smol`，顾问使用 `advisor`，没有时回退到 `slow`。提交对话框使用 `commit`，模型安全扫描使用 `review`。bridge 通过 `PIS_ROLE_MODELS` 接收所有已配置的角色模型，因此 `/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置角色。`vision` 和 `judge` 只保存，不路由。
 
@@ -185,6 +186,8 @@ bridge 的 `pis_agent` 工具调用同一端点，因此子代理可以再启动
 `internal/memory` 是位于 `<data>/memory.jsonl` 的只追加 JSONL 日志。一行是一次添加、更新或忘记操作；读取时重放日志并跳过格式错误的行。`Add`、`Update`、`Forget`、`Prompt` 和 `List` 在互斥锁下运行；单次 `O_APPEND` 写入跨进程保持整行，残缺尾行之后另起一行。
 
 bridge 通过 `PIS_MEMORY_FILE` 读写同一文件。上一条记录缺少换行时，它先写入换行。会话启动时，`pis_memory_save`、`pis_memory_search` 和 `pis_memory_forget` 操作该文件；`memoryEnabled` 开启时把置顶和最近笔记注入系统提示。提示压平换行，把置顶笔记排在最近笔记之前并采用最新优先，跳过超过提示上限的笔记，截断后以 `…` 结尾。设置显示、添加、置顶、编辑和忘记笔记。
+
+设置 → 记忆列出 PiS 内置来源、`pi-hermes-memory` 和 `pi-memory`。选择已启用的外部记忆包会关闭 PiS 本地记忆控件；该包停止加载后，PiS 为新会话重新启用本地记忆。`pi-memory` 显示推荐 `pi-hermes-memory` 的说明，因为 `pi-memory` 需要手动更新记忆。
 
 测试：`internal/memory/memory_test.go`、`internal/bridge/bridge.test.ts`。
 
@@ -264,8 +267,8 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 - 目标预算和检查：`/pis-goal budget <tokens|off>` 和 `/pis-goal check <command|off>`。目标未暂停时，bridge 把助手消息的用量加入 `pis-goal` 条目，在预算用完时发送总结轮次，在代理结算时运行检查。检查退出码为 0 时目标完成，退出码为 1 时继续目标，其他退出码暂停目标。有检查或预算的目标在每次运行后继续，直到完成或暂停。没有检查或预算的目标只作为提示指导。工作流 shell 命令在 Unix 使用 `sh -c`，在 Windows 使用 `cmd.exe /d /s /c`。
 - 循环：`/pis-loop` 按 `--count`、`--max`、`--for` 时长、`--until` 或 `--while` 重复提示。除非 `--max` 设置上限，超过默认上限的 count 会运行全部请求次数。同时设置 `--until` 和 `--while` 时，bridge 检查两个条件。`/pis-ratchet <gate> [prompt]` 重复直到 gate 退出码为 0，四次失败后停止；`/pis-autoresearch <benchmark> [prompt]` 在数值指标改善时重复，两次停滞之后停止。`/pis-loop off` 停止循环，运行中止也会停止循环。
-- Prewalk：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。编辑计划文件不算第一次编辑。`/pis-prewalk <目标>` 接受角色、`@角色` 或 `provider/model[:thinking]`；`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。
-- 顾问：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条含文本的消息和最多 4000 字节的 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。轮次间隔跨运行累计。
+- 预走（Prewalk）：`prewalk` 设置选择角色或 `provider/model[:thinking]` 目标（默认 `smol`）。规划轮次之后，bridge 在第一次成功编辑后切换会话模型。编辑计划文件不算第一次编辑。`/pis-prewalk <目标>` 接受角色、`@角色` 或 `provider/model[:thinking]`；`/pis-prewalk off` 取消；`/pis-prewalk restart` 重新启用。选择 `@oisin-ee/pi-prewalk` 作为来源时，该包启用期间 PiS 关闭内置交接；在 pi 内的 `prewalk.json` 中配置目标。
+- 顾问（Advisor）：`advisor` 设置选择角色或模型、模式（`turn` 或 `agent-end`）、间隔和关注文本。bridge 读取最近 20 条含文本的消息和最多 4000 字节的 `<workspace>/WATCHDOG.md`，调用顾问模型，并最多发送两条 `nit:`、`concern:` 或 `blocker:` 意见。轮次间隔跨运行累计。选择 `pi-advisor-flow` 或 `@juicesharp/rpiv-advisor` 时，该包启用期间 PiS 关闭内置顾问。
 - 压缩：会话的「压缩」操作带可选焦点文本运行 pi 的压缩；`/pis-shake [elide|images|thinking]` 在不调用模型的情况下，从当前上下文丢弃大量工具输出、图片块或思考块。`/pis-handoff [focus]` 生成结构化检查点并压缩，把摘要保存到 `<planDir>/handoffs/`。`compaction` 设置设置 token 阈值和中途检查。
 - 流规则：`streamRules` 设置保存文本或工具规则。规则发送提醒，或中止运行并把规则消息作为下一条用户消息发送。被阻止的工具规则中止运行，并把规则消息作为后续用户消息发送。模式必须非空，并使用 JavaScript 兼容的正则表达式子集；bridge 支持一个位于开头的 `(?i)` 标志。
 

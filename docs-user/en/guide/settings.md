@@ -16,6 +16,11 @@ titles, setting names, and keywords across all categories. The first match
 opens at once, so you do not need to switch categories or scroll through the
 whole dialog.
 
+Each section heading has an info icon. Hover or focus it to see a short
+explanation of the task and scene. Switches control on and off settings.
+Numeric fields show examples for their thresholds. In Chinese, uncommon terms
+show the English name in parentheses.
+
 ## Appearance
 
 The theme mode has three choices:
@@ -53,7 +58,7 @@ Chinese interface example:
 
 ![Chinese settings panel](/images/zh-settings.png)
 
-Show raw extension widgets controls extension widgets.
+Show raw extension widgets is a switch for extension widgets.
 
 - The default is off.
 - When it is on, an expandable widget area appears above the composer.
@@ -173,11 +178,14 @@ The bundled pi updates with PiS. `pi update` does not change it.
 
 ## Approvals
 
-The section lists every approval source on this machine, with an Active, Off, or Installed badge:
+The section lists every approval source on this machine. Each row shows an Active, Available, Installed, or Not installed badge:
 
 - **PiS built-in**: the Smart and Ask all policies. Selecting it forces PiS approvals on, even when another approval extension is installed.
-- **Each detected approval extension** (`cc-safety-net`, `pi-permission-system`, and similar): installed and asking on its own. Selecting one turns PiS approvals off. PiS cannot switch the extension off.
+- **Known approval extensions** (`cc-safety-net`, `@gotgenes/pi-permission-system`, `@juicesharp/rpiv-permissions`) and other detected approval extensions: each loads in pi and asks on its own. Selecting one turns PiS approvals off. PiS cannot switch the extension off.
 - **Allow all**: turns PiS approvals off. Rules and saved grants do not run.
+
+Packages such as `pi-web-access`, `pi-powerline-footer`, `pi-rewind`, and
+`pi-background-tasks` are not approval sources. PiS does not list them here.
 
 While PiS built-in is active, the PiS policy row chooses Smart or Ask all. Smart covers destructive shell commands, sensitive reads and writes, protected paths, out-of-workspace paths, interpreter code, and edits outside the workspace. It is a rule check, not a sandbox.
 
@@ -202,17 +210,26 @@ See [Trust, approvals, and plan mode](/guide/approvals).
 The Web access section controls tools in new chats:
 
 - `pis_web_fetch` and `pis_read_document` are always available. They read public HTTP(S) pages and PDF, Word, PowerPoint, Excel, and EPUB files inside the project.
-- Enable web search adds `pis_web_search`. It searches DuckDuckGo and sends queries from this computer to that service.
+- **Enable web search** is a switch that adds `pis_web_search`. It searches DuckDuckGo and sends queries from this computer to that service.
+- **External package** lists `pi-web-access`. Its row shows an Active, Installed, or Not installed badge. The package runs in pi and adds its own web search and fetch tools. When it is active, configure providers in `web-search.json` in the pi agent folder.
 
-Local and private network addresses are refused for web fetch. Web and document tools apply the same project workspace rules as other tools. Changes apply to new chats.
+Local and private network addresses are refused for web fetch. Web and document tools apply the same project workspace rules as other tools. Changes apply to new chats. See the web access guide for search providers and package setup.
 
 ## Sandbox
 
-The section lists the sandbox sources:
+The **Enable PiS sandbox** switch controls the built-in write boundary described below. Turning it on asks for confirmation. Turning it off removes the boundary for new chats.
 
-- **PiS sandbox**: the built-in write boundary described below.
-- **Each detected sandbox extension** (`pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox`): runs inside pi; PiS cannot switch it on or off.
-- **No sandbox**: turns the built-in boundary off.
+The section lists sandbox extensions as rows with an Active, Installed, or Not installed badge:
+
+- `pi-sandbox`
+- `pi-deltabox`
+- `pi-agent-sandbox`
+
+Each extension runs inside pi. PiS cannot switch an extension on or off. Enable
+or remove the package in pi. If `pi-sandbox` is active, configure
+`sandbox.json` in the pi agent folder or `.pi/sandbox.json`; it needs ripgrep
+on `PATH`. If `pi-deltabox` is active, the sandbox stays off unless
+`deltabox.json` sets isolation to `deltabox`.
 
 The PiS sandbox confines each new pi process to the project folder and extra workspace roots.
 
@@ -229,7 +246,9 @@ The PiS sandbox and an installed sandbox extension are independent. Enabling one
 
 ## Plan mode
 
-Plan mode keeps planning read-only: it writes one plan file, then asks for approval. The section lists PiS built-in, `pi-plan-mode`, and Plannotator. An option that is not installed is disabled. The Plan button uses only the selected source; other planning extensions stay installed and keep their own commands.
+Plan mode keeps planning read-only: it writes one plan file, then asks for approval. The section lists PiS built-in, `pi-plan-mode`, Plannotator, and Disable plan mode. An option that is not installed is disabled. The Plan button uses only the selected source; other planning extensions stay installed and keep their own commands.
+
+Select Disable plan mode to hide the Plan button and add no planning mode.
 
 The open-documentation button beside an option opens its repository, or the PiS approvals page for the built-in source, in your browser.
 
@@ -241,7 +260,7 @@ This section selects the goal source.
 
 - **PiS built-in**: PiS keeps one objective in the session system context. You send each turn.
 - **`pi-goal-x` and `pi-codex-goal`**: PiS detects these packages. Select one to change the command that the Goal button runs. The package adds its own goal loop and dashboard.
-- **Off**: PiS hides the Goal button and adds no goal.
+- **Disable goal**: PiS hides the Goal button and adds no goal.
 
 The two goal packages declare the same tools. pi does not start when both are enabled. Remove one with `pi remove` before you select a source.
 
@@ -255,9 +274,16 @@ See [Composer](/guide/composer) for the Goal button.
 
 ## Prewalk
 
-Prewalk starts a task with a strong model, then switches after the first successful edit.
+Prewalk starts a task with a strong model, then switches after the first successful edit. Choose one source:
 
-- Turn on Prewalk.
+- **PiS built-in**: PiS arms the handoff in each session and switches after the first edit.
+- **`@oisin-ee/pi-prewalk`**: the package runs the handoff inside pi. PiS turns its built-in handoff off and keeps its controls disabled while this source is active. Configure the target in `prewalk.json` in the pi agent folder; run `/prewalk status` in pi to check it.
+
+If the selected package is not installed or not loaded by pi, PiS falls back to the built-in prewalk settings. Enable the package in pi first.
+
+For PiS built-in:
+
+- Turn on Switch model after the first edit.
 - Enter a role name (for example `smol`) or a `provider/model[:thinking]` target. Empty uses `smol`.
 - Click Save prewalk.
 
@@ -265,15 +291,34 @@ The model plans, writes a todo list, and starts the first edit. After that edit 
 
 ## Advisor
 
-The advisor is a second model that reviews the live conversation.
+The advisor is a second model that reviews the live conversation. Choose one source:
+
+- **PiS built-in**: PiS calls the advisor model and adds short review notes to the transcript.
+- **`pi-advisor-flow`**: enable the package in pi. Configure `advisor.json` in the pi agent folder, or use `/advisor-settings` in a pi terminal.
+- **`@juicesharp/rpiv-advisor`**: enable the package in pi. Configure `~/.config/rpiv-advisor/advisor.json`, or run `/advisor` in a pi terminal.
+
+The built-in controls turn off while an external package is active. If the selected package is not installed or not loaded by pi, PiS falls back to the built-in advisor settings. Enable the package in pi first.
+
+For PiS built-in:
 
 - Turn on Run an advisor model.
 - Enter a role name or a model reference. Empty tries the `advisor` role, then `slow`.
 - Choose the review time: `turn` reviews after each turn; `agent-end` reviews when the run ends.
-- Set the interval in turns, from 1 or more, and optional watch text.
+- Set the review interval in turns, from 1 to 20. For example, 5 reviews after turns 5, 10, and 15; 1 reviews after each turn.
+- Add optional watch text.
 - Click Save advisor.
 
 The advisor reads the last 20 messages and `<workspace>/WATCHDOG.md` when that file exists. The interval continues across separate runs. It does not edit files, and its errors do not stop the run. It sends at most two notes with `nit:`, `concern:`, or `blocker:`.
+
+## Memory
+
+Memory has one source at a time:
+
+- **PiS local memory**: stores explicit notes in PiS's data folder and injects them at session start. Use the Enable memory switch to control whether notes enter new sessions. You can add, edit, pin, and forget notes here. Forgetting a note asks for confirmation. PiS local memory tools and notes stay off while an external package manages memory.
+- **`pi-hermes-memory`** (recommended): provides automatic background learning, session search, and consolidation. It is closer to the Claude Code and Codex experience. Enable the package in pi, then select this source. Configure it inside pi.
+- **`pi-memory`** (not recommended): it needs manual memory updates. `pi-hermes-memory` is closer to the Claude Code and Codex experience.
+
+If a selected external package is not installed or not loaded by pi, PiS falls back to local memory settings until the package is active again.
 
 ## Voice
 
@@ -281,7 +326,7 @@ Voice uses the browser speech engine. Support depends on the webview.
 
 - Turn on Enable dictation and spoken replies.
 - Set an optional dictation shortcut, such as `Mod+Shift+D`.
-- Turn on Spell replies to read assistant replies aloud.
+- Turn on Speak assistant replies to read assistant replies aloud.
 - Enter an optional system voice name. Empty uses the default voice.
 - Click Save voice.
 
@@ -291,7 +336,7 @@ The composer shows a microphone button. PiS adds speech text to the end of the d
 
 Compaction controls when PiS asks pi to compact the context.
 
-- Set a token threshold. Zero turns the threshold check off.
+- Set a token threshold in tokens. 0 turns the threshold check off. For example, 120000 checks after the context passes 120,000 tokens.
 - Turn on Mid-turn checks to check the threshold after each tool call too.
 - Click Save compaction.
 
@@ -305,11 +350,15 @@ Automatic compaction in pi still works. The session actions menu also has:
 
 Stream rules watch assistant text or tool calls.
 
-- Add a rule with a name, pattern, scope, action, and message.
-- Scope is `text`, `tool`, or `tool:<name>`.
-- Action is `block` or `remind`.
-- A `block` rule stops the run and sends the message as the next user message. A `remind` rule adds a visible note.
+- Add a rule with a name, scope, pattern, action, and message.
+- **Scope** `text` checks streamed assistant text. `tool` checks any tool call. `tool:<name>` checks one tool, for example `tool:bash`.
+- **Action** Block stops the run and sends the message to the model. Remind adds a visible note and lets the run continue.
 - Click Save stream rules.
+
+Examples:
+
+- Action Block, scope `tool:bash`, pattern `git push .*--force`, message `Use --force-with-lease instead.`
+- Action Remind, scope `text`, pattern `console\.log`, message `Remove debug logs before finishing.`
 
 Patterns use JavaScript-compatible regular expressions. PiS accepts one leading `(?i)` for a case-insensitive match. Rules apply to new sessions.
 
@@ -346,11 +395,17 @@ packages:
 PiS shows an Installed badge when it finds a package in pi's configuration or
 its install folder. The documentation button opens the package repository.
 
-When PiS approvals are on, a tool call that changes the screen asks first. Plan
-mode blocks that call. Read-only calls, such as a window observation, run
-without a prompt and stay active in plan mode.
+**Allow computer control** is a switch. It is on by default. When it is off,
+PiS removes desktop tools from new sessions and blocks every desktop tool call
+in new chats, including tools from packages that declare `computer_` tools. The
+package stays installed.
 
-PiS cannot switch a package off. To remove one, run `pi remove <source>` in a
+When PiS approvals are on, a tool call that changes the screen asks first. Plan
+mode blocks that call while computer control is on. Read-only calls, such as a
+window observation, run without a prompt and stay active in plan mode.
+
+PiS cannot switch an installed package off. Use Allow computer control to block
+its tools in new chats. To remove a package, run `pi remove <source>` in a
 terminal. Then open Settings and click Reload pi configuration.
 
 See [Trust, approvals, and plan mode](/guide/approvals).
@@ -364,7 +419,10 @@ packages:
 - `pi-browser-use`
 - `pi-browser-use-lite`
 
-PiS applies the same approval and plan-mode rules as for computer control.
+**Allow browser control** is a switch. It is on by default. When it is off,
+PiS removes browser tools from new sessions and blocks every browser tool call
+in new chats. The package stays installed. PiS applies the same approval and
+plan-mode rules as for computer control while browser control is on.
 
 `@amaster.ai/pi-browser-use` and `pi-browser-use` both use the `browser_` tool
 prefix. Do not enable both. PiS shows a warning when it finds both.

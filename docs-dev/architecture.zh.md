@@ -81,7 +81,7 @@ mygo 提供系统 WebView、窗口、菜单、通知和 IPC。Go 服务用 `mygo
 
 - 新会话：`--session-id <id>`，可选 `--name`、`--append-system-prompt`、`--tools`、`--model` 和 `--thinking`、`--approve`、`-e <bridge>`。
 - 恢复会话：`--session <path>`。
-- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_RULES`、`PIS_GRANTS_FILE`、`PIS_WORKSPACE`、`PIS_ROOTS_FILE`、`PIS_PLAN_FILE`、`PIS_MEMORY`、`PIS_MEMORY_FILE`、`PIS_AGENTS_URL`、`PIS_AGENTS_TOKEN`、`PIS_PARENT_SESSION` 和 `PIS_AGENT`。
+- 环境变量：`PIS=1`、`PIS_SESSION_ID`、`PIS_GUARD`、`PIS_RULES`、`PIS_GRANTS_FILE`、`PIS_WORKSPACE`、`PIS_ROOTS_FILE`、`PIS_PLAN_FILE`、`PIS_MEMORY`、`PIS_MEMORY_FILE`、`PIS_AGENTS_URL`、`PIS_AGENTS_TOKEN`、`PIS_PARENT_SESSION`、`PIS_AGENT`、`PIS_COMPUTER_CONTROL` 和 `PIS_BROWSER_CONTROL`。
 - 开启沙箱设置时，macOS 用生成的 seatbelt 配置在 `/usr/bin/sandbox-exec` 下启动进程，Linux 用 `bwrap` 以只读根文件系统和可写绑定挂载启动。两种模式都允许额外工作区根目录。启用沙箱的会话保持启动时的根目录；未启用沙箱的会话可以实时更新根目录。
 
 `Agent manager` 用 map 保存会话 id 到进程。会话关闭时，Go 侧关闭 stdin，等待 3 秒，再杀进程。
@@ -275,7 +275,9 @@ PiS 把决定和已确认资源集合的指纹一起保存。当前集合不同�
 - 计划模式保留只读工具，把 `write`、`edit` 和 `multi_edit` 限制到 `PIS_PLAN_FILE`，按只读白名单检查 shell 命令，并把状态保存在 `pis-plan` 条目中。
 - 目标状态保存在 `pis-goal` 条目中。目标可以有 token 预算和 shell 完成检查。bridge 从助手消息记录用量，在预算用完时发送总结轮次，并在代理结算时运行完成检查。
 - 流规则检查助手文本和工具调用。规则可以发送提醒，也可以中止运行并发送规则消息作为后续输入。bridge 支持一个位于开头的 `(?i)` 标志，用于忽略大小写。
-- bridge 还运行提示循环、Prewalk 模型切换、顾问审查、压缩阈值、交接检查点和批量内容省略。审批、计划、目标和界面控制包的检测在 `internal/guard`。
+- bridge 还运行提示循环、预走模型交接、顾问审查、压缩阈值、交接检查点和批量内容省略。guard、计划、目标和界面控制包检测位于 `internal/guard`。
+- `PIS_COMPUTER_CONTROL=0` 和 `PIS_BROWSER_CONTROL=0` 让 bridge 从新会话中移除对应工具，并阻止它们的 `tool_call` 事件。PiS 检查已知电脑和浏览器包，以及声明了 `computer_` 或 `browser_` 工具的包。包仍保持安装。
+- `internal/guard/integrations.go` 在一次包扫描中为预走、顾问、记忆、网页访问、沙箱和审批报告已知外部包。如果所选的预走、顾问或记忆外部包未在 pi 中启用，服务为新会话回退到 PiS 内置功能。
 
 计划模式是规则保护，不是安全边界：已批准的脚本或未知扩展工具仍可能修改文件。ADR-009、ADR-010 和 ADR-025 记录了这个边界。每种检查的细节见[功能实现](features.zh.md#审批计划模式目标和界面控制)。
 

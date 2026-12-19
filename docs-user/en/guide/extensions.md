@@ -63,11 +63,16 @@ the generic tool card and RPC dialog path.
 | `pi-subagents` | Agents tab and subagent cards, from `subagent` tool calls and results | The optional host component protocol is not implemented |
 | `@juicesharp/rpiv-ask-user-question` | Inline question card with options and selected answers | Uses the tool's RPC fallback |
 | `@juicesharp/rpiv-todo` | Plan tab reads `rpiv-todo-state` custom entries | Read-only view |
-| `cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions` | Detected as an existing approval guard; PiS approvals stay off by default | Their rules run inside pi and are not shown in PiS |
-| `pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox` | Detected as a sandbox; PiS approvals stay on | A sandbox limits reach but does not approve destructive commands |
+| `cc-safety-net`, `@gotgenes/pi-permission-system`, `@juicesharp/rpiv-permissions` | Detected as an existing approval guard; PiS approvals stay off by default | Their rules run inside pi and are not shown in PiS |
+| `pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox` | Sandbox source rows with Active, Installed, or Not installed badges; PiS approvals stay on | PiS cannot switch a package on or off |
 | `pi-goal-x`, `pi-codex-goal` | Detected as goal packages; the Goal button inserts their command when selected in Settings | Their goal loop, dashboard, and controls stay inside pi |
+| `@oisin-ee/pi-prewalk` | Prewalk source row; PiS turns its built-in handoff off while selected | Configure the target in `prewalk.json` inside pi |
+| `pi-advisor-flow`, `@juicesharp/rpiv-advisor` | Advisor source rows; PiS turns its built-in advisor off while selected | Configure the package inside pi or with its commands |
+| `pi-hermes-memory`, `pi-memory` | Memory source rows; PiS turns local memory and notes off while selected. `pi-memory` shows a not-recommended note | Configure the package inside pi; `pi-hermes-memory` is recommended |
+| `pi-web-access` | Web access source row; PiS does not list it as an approval guard | Configure providers in `web-search.json` inside pi |
+| `pi-powerline-footer`, `pi-rewind`, `pi-background-tasks` | Not approval guards; their tool hooks do not turn off PiS approvals | Shown through their own tools and extension UI |
 | `powershell` tool | Shell card, like `bash` | Windows only |
-| `pi-lens`, `pi-web-access`, `pi-open-artifact`, and other tools | Generic tool cards; statuses, widgets, and dialogs from RPC | No custom `ctx.ui.custom()` components |
+| `pi-lens`, `pi-open-artifact`, and other tools | Generic tool cards; statuses, widgets, and dialogs from RPC | No custom `ctx.ui.custom()` components |
 
 The two goal packages declare the same tools. pi does not start when both are enabled. Settings shows a warning. Remove one with `pi remove`.
 
@@ -75,6 +80,10 @@ The bundled `pis-bridge` adds only `pis-*` commands and namespaced tools:
 session tree, plan mode, goals, budgets, loops, prewalk, advisor, stream rules,
 compaction checks, review, named agents, memory, LSP, DAP, structural editing,
 archive and SQLite reads, and approvals. It does not take a common command name.
+
+If a selected external prewalk, advisor, or memory package stops loading, PiS
+falls back to the built-in settings for that feature. Install and enable the
+package in pi before you select it again.
 
 This table lists the integrations that PiS handles by name. It is not a
 compatibility guarantee for every extension version. Read the release notes

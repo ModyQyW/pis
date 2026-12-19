@@ -131,8 +131,12 @@ PiS detects other extensions that react to tool calls, and treats two kinds diff
 
 | Kind | Packages | Effect on PiS approvals |
 |---|---|---|
-| Approval | `cc-safety-net`, `pi-permission-system`, `@juicesharp/rpiv-permissions` | Off by default; the other extension asks |
+| Approval | `cc-safety-net`, `@gotgenes/pi-permission-system`, `@juicesharp/rpiv-permissions` | Off by default; the other extension asks |
 | Sandbox | `pi-sandbox`, `pi-agent-sandbox`, `pi-deltabox` | Stay on; a sandbox limits reach, it does not decide |
+
+Packages such as `pi-web-access`, `pi-powerline-footer`, `pi-rewind`, and
+`pi-background-tasks` are not approval guards. PiS ignores their tool hooks
+when it looks for approval extensions.
 
 An approval extension can replace PiS's prompts. PiS turns its own approvals off by default when it detects one, so the other extension asks. Settings → Approvals selects one source. Choosing PiS built-in forces PiS approvals on even when an approval extension is installed; the other extension stays active and can ask again for the same call. PiS never disables or edits the other package. Rules and saved grants belong to PiS; when another approval extension takes over, PiS rules do not run.
 
@@ -152,8 +156,13 @@ add tools that read or change a desktop or a browser.
 - Plan mode blocks a changing call and keeps the read-only calls active.
 
 The package adds the tools. PiS adds only these guard rules. Settings lists the
-known packages and shows which one is installed. PiS cannot switch a package
-off; remove it with `pi remove`.
+known packages and shows which one is installed.
+
+Settings → Computer control and Settings → Browser control have Allow switches.
+When a switch is off, PiS removes that control's tools from new sessions and
+blocks every call with that control's tool prefix or known tool name in new
+chats. The package stays installed. PiS cannot switch an installed package off;
+remove it with `pi remove`.
 
 ## Plan mode
 
@@ -219,6 +228,7 @@ Settings → Plan mode and choose which one the Plan button uses:
   `/plannotator-plan-mode`.
 - **pi-plan-mode** (`@narumitw/pi-plan-mode`): the Plan button inserts its own
   `/plan` command.
+- **Disable plan mode**: PiS hides the Plan button and adds no planning mode.
 
 Only the chosen implementation runs from the Plan button. Other installed
 extensions stay loaded and keep their own commands. PiS never disables or edits

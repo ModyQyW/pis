@@ -166,7 +166,7 @@ Open the command palette (`⌘K`) for these actions:
 
 - **Unpack session archive…** installs a PiS session archive as a new session in the open project.
 - **Import session from another agent…** reads a Claude or Codex session file and creates a new pi session in the open project.
-- **Archive old sessions** moves closed sessions older than 30 days to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder. The newest five sessions of the project and open sessions stay in place.
+- **Archive old sessions** moves sessions older than 30 days that are not open to `<agentDir>/archive/sessions/<encoded-workspace>/` in the active pi agent folder. The newest five sessions of the project and open sessions stay in place.
 
 PiS writes a new session file for unpack and import. It does not edit the source archive or the imported file. Move to worktree also writes a new session file for the new workspace. See [Worktrees](/guide/worktrees).
 

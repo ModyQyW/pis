@@ -57,15 +57,22 @@ PiS 为以下扩展 API 提供专门显示。其他扩展使用通用工具卡�
 | `pi-subagents` | Agents 标签和子代理卡片，读取 `subagent` 工具调用和结果 | 未实现可选的主机组件协议 |
 | `@juicesharp/rpiv-ask-user-question` | 内联问题卡片，显示选项和已选答案 | 使用工具的 RPC 回退 |
 | `@juicesharp/rpiv-todo` | Plan 标签读取 `rpiv-todo-state` 自定义条目 | 只读显示 |
-| `cc-safety-net`、`pi-permission-system`、`@juicesharp/rpiv-permissions` | 识别为已有审批 guard，PiS 审批默认关闭 | 规则在 pi 内运行，PiS 不显示 |
-| `pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox` | 识别为沙箱，PiS 审批保持开启 | 沙箱限制范围，但不审批破坏性命令 |
+| `cc-safety-net`、`@gotgenes/pi-permission-system`、`@juicesharp/rpiv-permissions` | 识别为已有审批 guard，PiS 审批默认关闭 | 规则在 pi 内运行，PiS 不显示 |
+| `pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox` | 沙箱来源行显示「使用中」「已安装」或「未安装」标记；PiS 审批保持开启 | PiS 无法开启或关闭包 |
 | `pi-goal-x`、`pi-codex-goal` | 识别为目标包；在设置中选中后，「目标」按钮插入它们的命令 | 目标循环、面板和控制都留在 pi 内 |
+| `@oisin-ee/pi-prewalk` | 预走（Prewalk）来源行；选中时 PiS 关闭内置交接 | 在 pi 内的 `prewalk.json` 中配置目标 |
+| `pi-advisor-flow`、`@juicesharp/rpiv-advisor` | 顾问（Advisor）来源行；选中时 PiS 关闭内置顾问 | 在 pi 内或使用包提供的命令配置 |
+| `pi-hermes-memory`、`pi-memory` | 记忆（Memory）来源行；选中时 PiS 关闭本地记忆和笔记。`pi-memory` 显示不推荐说明 | 在 pi 内配置包；推荐 `pi-hermes-memory` |
+| `pi-web-access` | 网页访问来源行；PiS 不把它列为审批 guard | 在 pi 内的 `web-search.json` 中配置提供方 |
+| `pi-powerline-footer`、`pi-rewind`、`pi-background-tasks` | 不是审批 guard；它们的工具钩子不会关闭 PiS 审批 | 通过自己的工具和扩展界面显示 |
 | `powershell` 工具 | 与 `bash` 相同的 shell 卡片 | 仅 Windows |
-| `pi-lens`、`pi-web-access`、`pi-open-artifact` 等工具 | 通用工具卡片；通过 RPC 显示状态、widget 和对话框 | 不支持自定义 `ctx.ui.custom()` 组件 |
+| `pi-lens`、`pi-open-artifact` 等工具 | 通用工具卡片；通过 RPC 显示状态、widget 和对话框 | 不支持自定义 `ctx.ui.custom()` 组件 |
 
 两个目标包声明了相同的工具。同时启用时 pi 无法启动。设置会显示警告。用 `pi remove` 删除其中一个。
 
-内置 `pis-bridge` 只添加 `pis-*` 命令和带命名空间的工具：会话树、计划模式、目标、预算、循环、Prewalk、顾问、流规则、压缩检查、审查、具名代理、记忆、LSP、DAP、结构化编辑、压缩包和 SQLite 读取，以及审批，不占用通用命令名。
+内置 `pis-bridge` 只添加 `pis-*` 命令和带命名空间的工具：会话树、计划模式、目标、预算、循环、预走（Prewalk）、顾问（Advisor）、流规则（Stream rules）、压缩（Compaction）检查、审查、具名代理、记忆（Memory）、LSP、DAP、结构化编辑、压缩包和 SQLite 读取，以及审批，不占用通用命令名。
+
+如果所选的预走（Prewalk）、顾问（Advisor）或记忆（Memory）外部包停止加载，PiS 回退到该功能的内置设置。请先在 pi 中安装并启用该包，再重新选择。
 
 此表列出 PiS 按名称处理的集成，不是对每个扩展版本的兼容保证。扩展修改 RPC 接口时，请阅读其发布说明。
 
@@ -130,9 +137,9 @@ PiS 自带一个小的 bridge 扩展，用来补齐 RPC 缺口。
 
 PiS 升级时会删除旧的 bridge 文件和文件夹。不得手动加载未知的 bridge。
 
-## 记忆
+## 记忆（Memory）
 
-「设置 > 记忆」打开本地记忆并列出笔记。记忆开启时，置顶和最近笔记在会话开始时进入系统提示。
+「设置 > 记忆（Memory）」打开本地记忆（Memory）并列出笔记。记忆（Memory）开启时，置顶和最近笔记在会话开始时进入系统提示。
 
 模型可以用 `pis_memory_save`、`pis_memory_search` 和 `pis_memory_forget` 添加、搜索和忘记笔记。在设置中可以：
 
@@ -142,7 +149,7 @@ PiS 升级时会删除旧的 bridge 文件和文件夹。不得手动加载未�
 - 编辑正文和标签。
 - 忘记笔记。
 
-记忆是 PiS 数据目录中的明文 `memory.jsonl` 文件，不加密，也不写入项目。笔记可能包含密钥；不要在那里保存凭据。具名代理只有在 `allow` 规则允许时才能写入记忆。
+记忆（Memory）是 PiS 数据目录中的明文 `memory.jsonl` 文件，不加密，也不写入项目。笔记可能包含密钥；不要在那里保存凭据。具名代理只有在 `allow` 规则允许时才能写入记忆（Memory）。
 
 ## 代码智能
 

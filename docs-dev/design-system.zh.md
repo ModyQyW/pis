@@ -79,7 +79,10 @@
 | `Checkbox` | `components/ui/checkbox.tsx` | Base UI 复选框。用 `CheckboxField` 让复选框和标签显示在同一行。不要使用原生复选框。 |
 | `Tooltip` | `components/ui/tooltip.tsx` | Base UI 工具提示，共用延迟和弹窗表面。不要使用原生 `title=`。 |
 | `Popover` | `components/ui/popover.tsx` | Base UI 浮层，用于可交互面板；从触发器定位，共用弹窗表面。 |
-| `SectionLabel` | `components/ui/section-label.tsx` | 11 px 大写分组标签。 |
+| `InfoTip` | `components/ui/info-tip.tsx` | 带共享工具提示的信息图标按钮。放在分区标题旁解释任务和场景。 |
+| `SwitchField` | `components/ui/switch.tsx` | 布尔设置使用的 Base UI 开关行。标签和说明在左侧，开关在右侧。 |
+| `FormSection` | `components/ui/form-section.tsx` | 分区标题，可带信息工具提示、说明、操作和分隔线。 |
+| `SectionLabel` | `components/ui/section-label.tsx` | 11 px 大写分组标签。设置 `group` 后增加分类强调条和更强对比度。 |
 | `Kbd` | `components/ui/kbd.tsx` | 统一边框和尺寸的键帽。 |
 | `StatusPill` | `components/ui/status-pill.tsx` | 色调：neutral、ready、brand、success、warning、danger、faint。 |
 | `Message`、`Bubble`、`Marker`、`Trace` | `components/ui/` | 会话记录原语。 |
@@ -95,7 +98,7 @@
 - 大字、图标和控件边界达到 3:1。
 - 不只用颜色表达状态；圆点和底色必须配文字。
 - 每个控件都有可访问名称。输入框使用 `htmlFor` 或 `aria-label`。
-- 单选按钮暴露 `aria-pressed`。
+- 单选按钮暴露 `aria-pressed`。布尔设置使用带可访问标签的 `SwitchField`。
 - 全局焦点：2 px `--focus-ring` 外框，偏移 2 px。不要移除。
 - 不要在可获得焦点的元素上写 `outline-none`。在 Tailwind v4 里它设置 `--tw-outline-style: none`，而 `focus-visible:outline-2` 不会撤销它——它只设宽度。外框会静默消失。请用 `focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]`，不要 `outline-none`。
 - 外框位于 `outline-offset` 留出的间隙里，接触的是控件背后的表面（canvas、surface、surface-2），不是控件自身填充色。`--focus-ring` 在所有色板和模式下对它们都 ≥3:1；比较对象是该表面，不是控件填充色。

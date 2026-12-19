@@ -59,17 +59,19 @@ Tokens, palettes, type scale, shadows, and accessibility floors are in [Design s
 - Right panel tabs: Changes, Files, Plan, Agents. Plan is a quiet checklist with completed items struck through and the active item marked "now". It reads pi todo state.
 - MCP and worktree managers are dialogs, not new top-level pages. They show source (`user` / `project`) and put destructive actions behind confirmation. The MCP dialog works without a project: it lists and edits user servers and hides the project-local option.
 - Per-file revert is a hover action with a danger confirmation. It is never the default action. Hover-only action rows also appear on keyboard focus and focus within.
+- Project rows keep New chat, Select chats, and Remove project hidden on desktop pointers until hover or focus. In chat selection mode, Show selecting stays beside Select all and Delete selected chats.
 - Images in the transcript, composer, and tool cards set width and height attributes. Their CSS preserves aspect ratio and maximum size.
 
 ## Settings
 
-- Settings uses a section list on the left, grouped into six categories: General, Appearance, Models, Agents & tools, Safety & sandbox, and Advanced. Each section renders alone, and the surface keeps a fixed height (`min(760px, calc(100dvh - 64px))`) so the list does not move.
+- Settings uses a section list on the left, grouped into six categories: General, Appearance, Models, Agents & tools, Safety & sandbox, and Advanced. Category labels have an accent bar. Each section renders alone, and the surface keeps a fixed height (`min(760px, calc(100dvh - 64px))`) so the list does not move.
+- Section headings use the larger title style with an info icon that explains the task and scene. Boolean settings use switches; numeric settings explain thresholds with examples. Section groups use clearer spacing and dividers.
 - The search field matches section titles, setting names, and keywords in all categories in the current language and opens the first match. Category sections do not limit the search results.
 - Dropdowns use the shared Base UI Select or Combobox. Combobox fields are searchable: opening selects the current label, and typing filters the list.
 - When the default provider is Automatic, the model popup shows a provider rail that filters the list to one provider.
 - Appearance and Notifications are separate sections; provider sign-in lives in Models and providers.
-- Approval, Sandbox, Plan mode, Goal, Computer control, and Browser control list each source with a badge, documentation link, and disabled uninstalled rows. Turning Sandbox on or enabling raw extension widgets asks once. The built-in goal has a popover to set, show, or clear the objective; an active goal shows in the status rail. Details are in [Feature implementation](features.md#approvals-plan-mode-and-goals).
-- Language offers Automatic, English, and Chinese.
+- Approval, Plan mode, Goal, Prewalk, Advisor, Memory, Web access, Sandbox, Computer control, and Browser control list each source with a badge, documentation link, and disabled unavailable rows. Prewalk, Advisor, and Memory can select an active external package; PiS disables its built-in controls and falls back to them when the package is not active. Turning Sandbox on or enabling raw extension widgets asks once. The built-in goal has a popover to set, show, or clear the objective; an active goal shows in the status rail. Details are in [Feature implementation](features.md#approvals-plan-mode-and-goals).
+- Language offers Automatic, English, and Chinese. In Chinese, uncommon terms show the English name in parentheses.
 
 ## Transcript
 

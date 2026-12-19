@@ -79,7 +79,10 @@ The desktop body size is intentionally below the 16 px web baseline. Do not intr
 | `Checkbox` | `components/ui/checkbox.tsx` | Base UI checkbox. Use `CheckboxField` to show the checkbox and label in one row. Do not use a native checkbox. |
 | `Tooltip` | `components/ui/tooltip.tsx` | Base UI tooltip with the shared delay and popup surface. Do not use native `title=`. |
 | `Popover` | `components/ui/popover.tsx` | Base UI popover for interactive panels; positions from the trigger and shares the popover surface. |
-| `SectionLabel` | `components/ui/section-label.tsx` | 11 px uppercase grouping label. |
+| `InfoTip` | `components/ui/info-tip.tsx` | Info icon button with the shared tooltip. Use it beside section headings to explain the task and scene. |
+| `SwitchField` | `components/ui/switch.tsx` | Base UI switch row for boolean settings. The label and description sit on the left and the switch sits on the right. |
+| `FormSection` | `components/ui/form-section.tsx` | Section heading with an optional info tooltip, description, action, and divider. |
+| `SectionLabel` | `components/ui/section-label.tsx` | 11 px uppercase grouping label. Set `group` to add the category accent bar and stronger contrast. |
 | `Kbd` | `components/ui/kbd.tsx` | Keycap with consistent border and size. |
 | `StatusPill` | `components/ui/status-pill.tsx` | Tones: neutral, ready, brand, success, warning, danger, faint. |
 | `Message`, `Bubble`, `Marker`, `Trace` | `components/ui/` | Transcript primitives. |
@@ -95,7 +98,7 @@ Product-specific surfaces (tool cards, diff, approval dock, extension rail, chan
 - Large text, icons, and control boundaries: 3:1.
 - Never rely on color alone; pair dots and tints with text.
 - Every control has an accessible name. Inputs use `htmlFor` or `aria-label`.
-- Single-choice buttons expose `aria-pressed`.
+- Single-choice buttons expose `aria-pressed`. Boolean settings use `SwitchField` with an accessible label.
 - Global focus: 2 px `--focus-ring` outline with a 2 px offset. Do not remove it.
 - Never put `outline-none` on a focusable element. In Tailwind v4 it sets `--tw-outline-style: none`, which `focus-visible:outline-2` does not undo — it only sets the width. The ring silently stops painting. Use `focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]` and no `outline-none`.
 - The ring sits in the `outline-offset` gap, so it meets the surface behind the control (canvas, surface, surface-2), never the control's own fill. `--focus-ring` clears 3:1 against all of them in every palette and mode; compare it with that surface, not the control fill.

@@ -164,13 +164,13 @@ PiS 先关闭打开中的会话，再把 session 文件移到系统废纸篓。�
 
 - **解包会话归档…** 把 PiS 会话归档安装为当前项目的新会话。
 - **从其他代理导入会话…** 读取 Claude 或 Codex 会话文件，并在当前项目中创建新 pi 会话。
-- **归档旧会话** 把超过 30 天的已关闭会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`。项目最新的五个会话和打开中的会话保持不变。
+- **归档旧会话** 把超过 30 天且未打开的会话移到活动 pi agent 目录下的 `<agentDir>/archive/sessions/<encoded-workspace>/`。项目最新的五个会话和打开中的会话保持不变。
 
 解包和导入会写新的会话文件。PiS 不修改源归档或导入文件。
 
-## 配置
+## 配置（Profiles）
 
-「设置 → 配置」保存独立的 pi agent 目录。每个配置有自己的会话、凭据和 pi 设置。
+「设置 → 配置（Profiles）」保存独立的 pi agent 目录。每个配置有自己的会话、凭据和 pi 设置。
 
 - `default` 配置使用标准 pi agent 目录。
 - 命名配置使用 `<data>/profiles/<name>/agent/`。

@@ -2,6 +2,15 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.40 (2026-12-19)
+
+- Show project actions on hover and keyboard focus. Swap Stop selecting and Delete selected chats. Wrap dropdown menu triggers with tooltips. Add confirmation dialogs for dangerous actions.
+- Rework Settings readability: category accent bars, larger section headings with info tooltips, switch controls for booleans, numeric thresholds with examples, and clearer off wording. Allow disabling plan mode and goal. Add stream rule examples.
+- Show English names beside uncommon Chinese terms.
+- Support external package sources for prewalk (`@oisin-ee/pi-prewalk`), advisor (`pi-advisor-flow`, `@juicesharp/rpiv-advisor`), memory (`pi-hermes-memory`, `pi-memory`), web access (`pi-web-access`), sandbox (`pi-deltabox`, `pi-sandbox`), and approvals (`@gotgenes/pi-permission-system`). Mark `pi-memory` as not recommended and exclude non-approval packages from approval detection.
+- Add Allow computer control and Allow browser control switches. Resolve external package state for each new session from its workspace and trust state, and refresh agent settings after trust, workspace, or profile changes. Follow relative imports and split hook and block modules when scanning approval guards.
+- Update comments and documentation in ASD-STE100 style.
+
 ## 0.0.39 (2026-12-18)
 
 - Add inline diff comments. The diff view shows old and new line numbers and hunk headers. Click a line gutter to add, edit, or delete a comment. Send comments to prompt adds a Markdown block to the composer draft. Sent comments clear only after the send succeeds.

@@ -81,7 +81,7 @@ Start arguments:
 
 - New session: `--session-id <id>`, optional `--name`, `--append-system-prompt`, `--tools`, `--model` with `--thinking`, `--approve`, and `-e <bridge>`.
 - Resume: `--session <path>`.
-- Environment: `PIS=1`, `PIS_SESSION_ID`, `PIS_GUARD`, `PIS_RULES`, `PIS_GRANTS_FILE`, `PIS_WORKSPACE`, `PIS_ROOTS_FILE`, `PIS_PLAN_FILE`, `PIS_MEMORY`, `PIS_MEMORY_FILE`, `PIS_AGENTS_URL`, `PIS_AGENTS_TOKEN`, `PIS_PARENT_SESSION`, and `PIS_AGENT`.
+- Environment: `PIS=1`, `PIS_SESSION_ID`, `PIS_GUARD`, `PIS_RULES`, `PIS_GRANTS_FILE`, `PIS_WORKSPACE`, `PIS_ROOTS_FILE`, `PIS_PLAN_FILE`, `PIS_MEMORY`, `PIS_MEMORY_FILE`, `PIS_AGENTS_URL`, `PIS_AGENTS_TOKEN`, `PIS_PARENT_SESSION`, `PIS_AGENT`, `PIS_COMPUTER_CONTROL`, and `PIS_BROWSER_CONTROL`.
 - With the Sandbox setting on, macOS starts the process under `/usr/bin/sandbox-exec` with a generated seatbelt profile. Linux starts it under `bwrap` with a read-only root and writable bind mounts. Extra workspace roots are allowed in both modes. A sandboxed session keeps its start roots; an unconfined session can update them live.
 
 The agent manager maps a session id to its process. When a session closes, Go closes stdin, waits 3 seconds, then kills the process.
@@ -276,6 +276,8 @@ After the user trusts the project, the start arguments include `--approve`. pi t
 - Goal state lives in a `pis-goal` entry. A goal can have a token budget and a shell finish check. The bridge tracks usage from assistant messages, sends a wrap-up turn at the budget, and runs the finish check at agent settle.
 - Stream rules check assistant text and tool calls. A rule sends a reminder or aborts the run and sends the rule message as a follow-up. The bridge registers one leading `(?i)` flag for case-insensitive matching.
 - The bridge also runs prompt loops, prewalk model handoff, the advisor reviewer, compaction thresholds, handoff checkpoints, and bulk content elision. Guard, plan, goal, and surface package detection lives in `internal/guard`.
+- `PIS_COMPUTER_CONTROL=0` and `PIS_BROWSER_CONTROL=0` make the bridge remove matching tools from new sessions and block their `tool_call` events. PiS checks the known computer and browser packages and packages that declare `computer_` or `browser_` tools. The package stays installed.
+- `internal/guard/integrations.go` reports known external packages for prewalk, advisor, memory, web access, sandbox, and approvals from one package scan. If a selected external prewalk, advisor, or memory package is not active in pi, the service falls back to the PiS built-in feature for new sessions.
 
 Plan mode is a rule guard, not a security boundary: an approved script or an unknown extension tool can still change files. ADR-009, ADR-010, and ADR-025 record this boundary. Details of each check are in [Feature implementation](features.md#approvals-plan-mode-and-goals).
 

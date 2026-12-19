@@ -66,23 +66,27 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
 - **Approvals**: optional Smart / Ask all / Allow all policy, once, session, and
   saved grants, and per-tool allow/ask/deny rules, no auto-deny. When an
   approval guard such as `cc-safety-net` or
-  `pi-permission-system` is detected, PiS's guard stays off unless you enable
-  it. A sandbox such as `pi-sandbox`, `pi-agent-sandbox`, or `pi-deltabox` is
-  detected separately: it limits reach but does not decide, so approvals stay on.
+  `@gotgenes/pi-permission-system` is detected, PiS's guard stays off unless
+  you enable it. A sandbox such as `pi-sandbox`, `pi-agent-sandbox`, or
+  `pi-deltabox` is detected separately: it limits reach but does not decide, so
+  approvals stay on. Packages such as `pi-web-access` are not approval guards.
 - **Plan mode**: read-only exploration and a plan; common mutating tools and
   shell commands are blocked until you turn it off. It is a workflow guardrail,
-  not a sandbox. Plan review can refine the plan, or implement it in the same
-  context, after compaction, or in a fresh session.
+  not a sandbox. Settings can disable plan mode. Plan review can refine the
+  plan, or implement it in the same context, after compaction, or in a fresh
+  session.
 - **Goal**: one standing objective per session, kept in the system context and
   shown above the composer. Settings selects the built-in goal, a detected
   `pi-goal-x` or `pi-codex-goal` package, or Off. The two packages cannot run
   together. A built-in goal can have a token budget, a shell finish check,
   prompt loops, ratchet and autoresearch loops.
-- **Workflow**: prewalk model handoff, an advisor reviewer, stream rules,
-  compaction thresholds and mid-turn checks, focused compaction, handoff
-  checkpoints, bulk content drop, plan review with comments and an
+- **Workflow**: prewalk model handoff, an advisor reviewer, stream rules with
+  examples, compaction thresholds and mid-turn checks, focused compaction,
+  handoff checkpoints, bulk content drop, plan review with comments and an
   implementation model, voice dictation and spoken replies, custom keybindings,
-  and Vim prompt mode.
+  and Vim prompt mode. Settings can select external packages for prewalk,
+  advisor, memory, and web access; the built-in feature stays off only while
+  the selected package is active.
  - **Session operations and profiles**: schedule prompts, pack, unpack, redact,
   import Claude or Codex sessions, archive old sessions, and keep named
   profiles with separate pi agent folders. Pin sessions, clear context, and
@@ -109,8 +113,9 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
 - **Computer and browser control**: detect `@amaster.ai/pi-computer-use`,
   `@nredd/pi-computer-use`, `@amaster.ai/pi-browser-use`, `pi-browser-use`,
   and `pi-browser-use-lite`. Settings lists each package with a documentation
-  link. Smart approvals ask before a call that changes a screen or a browser;
-  plan mode blocks that call and keeps read-only calls active.
+  link and has Allow computer control and Allow browser control switches. Smart
+  approvals ask before a call that changes a screen or a browser; plan mode
+  blocks that call and keeps read-only calls active.
 - **Changes and files**: Git branch/status, per-file unified diff, copy patch,
   per-file and hunk stage, hunk discard, per-file revert-to-HEAD with
   confirmation, commit of staged files or selected files through a temporary
@@ -132,7 +137,9 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   run can start its own agents. Child sessions and Vibe workers inherit
   permission rules and protected-path checks.
 - **Memory**: optional local notes are injected at session start and can be
-  added, searched, pinned, or forgotten from Settings or the prompt.
+  added, searched, pinned, or forgotten from Settings or the prompt. Settings
+  also supports `pi-hermes-memory` (recommended) and `pi-memory` (not
+  recommended because it needs manual updates) as external sources.
 - **Code intelligence**: LSP definition, references, rename, and diagnostics,
   plus a DAP debugger tool, when the matching server or adapter is installed.
 - **Extension catalog**: search the npm registry for pi packages and skills,
@@ -142,10 +149,11 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   they change. Edit startup defaults, compatible providers and their models,
   skill and extension paths, and package sources. Enable or disable discovered
   skills and extensions, and import project config from Claude, Codex, or
-  OpenCode. Settings has a section list
-  and search; the provider and model fields are searchable, and the model popup
-  filters by provider. Writes go to pi's own files only when you save; stored
-  API keys are never read back.
+  OpenCode. Settings has six categories with accent bars, section info
+  tooltips, switches, numeric examples, and search across all categories. The
+  provider and model fields are searchable, and the model popup filters by
+  provider. Writes go to pi's own files only when you save; stored API keys are
+  never read back.
 - **MCP and worktrees**: manage user/project MCP entries (add, enable, remove,
   sign in, test, reload; advanced fields stay in `mcp.json`), and
   list/create/open/remove/move-to Git
