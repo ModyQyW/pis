@@ -13,11 +13,11 @@ PiS 是基于 [mygo](https://mygo.run)、以 [pi](https://pi.dev) 为引擎的�
 
 PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 RPC 运行 pi。PiS 自带 pi 的独立包，所以新安装无需单独配置 pi 即可开始会话；模型、凭据、会话、技能、提示模板、包和扩展仍由 pi 保存。已装的兼容 pi 优先启动；内置副本作为后备。PiS 不安装第二套 agent runtime，默认也不保留第二份配置。可选的命名配置保存独立的 pi agent 目录。只有你在应用中明确操作后，PiS 才写入 pi 的 `settings.json`、`models.json` 和 `mcp.json`。明确导入和资源切换可以写入项目 `.pi` 文件。PiS 在解包、导入、脱敏或移到工作树时写新的会话文件；清除上下文时，pi 启动新的会话文件。
 
-## 状态（2026-12-16）
+## 状态（2026-12-19）
 
 V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。CI 在 macOS、Windows 和 Linux 上运行运行时自检。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作、多根目录工作区、安全扫描、诊断、协作和桌面外壳均可用。
 
-当前公开版本是 **[0.0.38](https://github.com/ModyQyW/pis/releases/tag/v0.0.38)**。更新 feed 指向 `0.0.38`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.40](https://github.com/ModyQyW/pis/releases/tag/v0.0.40)**。更新 feed 指向 `0.0.40`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 

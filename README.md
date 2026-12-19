@@ -24,7 +24,7 @@ can write project `.pi` files. It writes a new session file for unpack, import,
 redact, or move to worktree, and pi starts a new session file when you clear
 context.
 
-## Status (2026-12-16)
+## Status (2026-12-19)
 
 V1 is implemented and packaged for macOS arm64 validation; the release workflow
 builds macOS, Windows, and Linux artifacts for both amd64 and arm64. CI runs a
@@ -34,8 +34,8 @@ model roles, usage, agents, memory, code intelligence, MCP configuration,
 worktrees, session search, workflow features, session operations, multi-root
 workspaces, security scans, diagnostics, collaboration, and the desktop shell
 work.
-Current public release: **[0.0.38](https://github.com/ModyQyW/pis/releases/tag/v0.0.38)**.
-The update feed resolves to `0.0.38`. The release and
+Current public release: **[0.0.40](https://github.com/ModyQyW/pis/releases/tag/v0.0.40)**.
+The update feed resolves to `0.0.40`. The release and
 update feed are public. The default macOS build is ad-hoc signed, so Gatekeeper
 requires a one-time approval; set the signing secrets to publish a signed and
 notarized build. English is the default. Chinese is available in Settings.

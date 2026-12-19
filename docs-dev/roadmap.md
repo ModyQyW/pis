@@ -77,7 +77,7 @@ PiS already covers core pi desktop workflows (R-01 to R-32). Before tagging `v0.
 
 ### Additions
 
-0.0.39 ships A-01, U-01 to U-06, C-01 for `SettingsDialog.tsx` and `bridge.ts`, and C-02. A-02, A-03, A-04, U-07, and C-03 to C-06 remain open for 0.1.0.
+0.0.39 ships A-01, U-01 to U-06, C-01 for `SettingsDialog.tsx` and `bridge.ts`, and C-02. 0.0.40 adds external package sources, surface control switches, and UI readability updates. A-02, A-03, A-04, U-07, and C-03 to C-06 remain open for 0.1.0.
 
 | ID | Priority | Item | Layer | Target | Why |
 |---|---|---|---|---|---|
