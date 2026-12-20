@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.42（2026-12-20）
+
+- 加固登录 PTY 处理：收紧 `providerRE` 以拒绝前导标点与 `..`，在 `Resize()` 中为 `pty.Setsize`、在 `Shutdown()` 中为 `ptmx.Close()` 加 `writeMu` 锁，在 `wait()` 和 `Cancel()` 中将 `time.After` 替换为可停止的 `time.NewTimer`，并在关闭时短暂等待 `<-s.done`。
+- 在 `startProcess()` 的两个 `os.Pipe()` 错误分支中关闭 `stdin`。
+- 在 spend-cap 处理中检查 `abort.write` 返回的错误，并将其包含在发送的 `spend-cap` 状态消息中。
+- 将 `MarkUpdateInstalled` 移为包级辅助函数 `app.MarkUpdateInstalled(s *Service)`，不再暴露在 `Desktop` IPC 绑定上。
+- 在聊天存储的 `applyEvent` 和 `applyExtensionUI` 状态更新器内读取最新会话状态，在调用 `updateLive` 前收窄 `ev.kind`，并在孤儿事件缓冲达到 20 条时仅淘汰最旧的键。
+
 ## 0.0.41（2026-12-20）
 
 - 把渲染进程 IPC 的 `Agent` 绑定收敛为窄接口 `app.AgentAPI`，在 `Start` 中校验会话路径与信任状态，并在退出时关闭本地工具服务。

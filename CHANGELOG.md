@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.42 (2026-12-20)
+
+- Harden auth pty handling: tighten `providerRE` to reject leading punctuation and `..`, lock `writeMu` around `pty.Setsize` in `Resize()` and `ptmx.Close()` in `Shutdown()`, replace `time.After` with stopped `time.NewTimer` in `wait()` and `Cancel()`, and wait briefly for `<-s.done` on shutdown.
+- Close `stdin` on both `os.Pipe()` error paths in `startProcess()`.
+- Check the error from `abort.write` in the spend-cap handler and include it in the emitted `spend-cap` status message.
+- Move `MarkUpdateInstalled` to a package-level helper `app.MarkUpdateInstalled(s *Service)` so it is no longer exposed on the `Desktop` IPC binding.
+- Read the latest session state inside `applyEvent` and `applyExtensionUI` updaters in the chat store, narrow `ev.kind` before calling `updateLive`, and evict only the oldest orphan key when buffering reaches 20 entries.
+
 ## 0.0.41 (2026-12-20)
 
 - Restrict the renderer IPC `Agent` binding to a narrow `app.AgentAPI` surface and validate session paths and trust state in `Start`. Close the local tools server cleanly on quit.
