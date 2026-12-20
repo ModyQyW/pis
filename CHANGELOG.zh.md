@@ -2,6 +2,15 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.41（2026-12-20）
+
+- 把渲染进程 IPC 的 `Agent` 绑定收敛为窄接口 `app.AgentAPI`，在 `Start` 中校验会话路径与信任状态，并在退出时关闭本地工具服务。
+- 为本地回环工具服务强制校验按会话令牌与 `X-Pis-Session` 归属，并在代理服务中对 `X-Pis-Token` 使用恒定时间比较。
+- 加固审批 guard 扫描（`block: true` 匹配、npm 包名、`EvalSymlinks` 边界检查）、安全扫描（普通文件检查、`0o700`/`0o600` 导出权限、保留模型发现）、诊断脱敏、配置导入限制、会话归档与导入检查、Git 补丁校验与进程组超时、沙箱清理安全性以及 `piconf` 未信任项目检查。
+- 加固 bridge 权限（`0o600`）、陈旧临时文件清理、`pathRisk` 与 `isPlanFile` 符号链接检查、会话启动/关闭时的模式重置、`pis_debug` 审批详情、`pis_agent` 中止与输出上限、相对额外根目录按工作区解析，以及规则 `realPath` 匹配。
+- 修复 `FilePreviewDialog` 陈旧压缩包成员状态，以及 `AssistantMessage` 工具后文本折叠和逐块 `durationMs` 显示。
+- 修复 `TestLoginPtyRoundTrip` 数据竞态，并改进 `ApplyRole`、`startPiDiscovery` 与 `setPi` 处理。
+
 ## 0.0.40（2026-12-19）
 
 - 项目操作在悬停和键盘聚焦时显示。对调「停止选择」和「删除所选对话」按钮。用工具提示包裹下拉菜单触发器。为危险操作增加确认对话框。

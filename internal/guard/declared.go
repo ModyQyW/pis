@@ -22,8 +22,8 @@ var (
 	toolStringRE = regexp.MustCompile(`registerTool\s*\(\s*["'` + "`" + `]([^"'` + "`" + `]+)["'` + "`" + `]`)
 	toolCallRE   = regexp.MustCompile(`(?s)(?:pi\s*\.\s*on|\.on)\s*\(\s*["'` + "`" + `]tool_call["'` + "`" + `]`)
 	// A tool_call hook alone can observe or annotate a call. Only a hook that
-	// returns a block decision replaces PiS approvals.
-	blockSignalRE = regexp.MustCompile(`\bblock\s*:`)
+	// returns a true block decision replaces PiS approvals.
+	blockSignalRE = regexp.MustCompile(`\bblock\s*:\s*true\b`)
 	// relativeImportRE finds local module specifiers in import, export, and
 	// require statements. Package specifiers are ignored.
 	relativeImportRE = regexp.MustCompile(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.\.?/[^"']+)["']`)
@@ -49,18 +49,51 @@ func npmPackageName(source string) string {
 		if idx := strings.LastIndex(s, "@"); idx > 0 {
 			s = s[:idx]
 		}
-		return s
-	}
-	if idx := strings.LastIndex(s, "@"); idx > 0 {
+	} else if idx := strings.LastIndex(s, "@"); idx > 0 {
 		s = s[:idx]
 	}
-	return s
+	clean := filepath.ToSlash(filepath.Clean(s))
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(clean, "/../") || strings.HasPrefix(clean, "/") || strings.ContainsRune(clean, 0) {
+		return ""
+	}
+	return clean
+}
+
+func withinDir(root, target string) bool {
+	rootAbs, err := filepath.Abs(root)
+	if err != nil {
+		return false
+	}
+	targetAbs, err := filepath.Abs(target)
+	if err != nil {
+		return false
+	}
+	if resolvedRoot, err := filepath.EvalSymlinks(rootAbs); err == nil {
+		rootAbs = resolvedRoot
+	}
+	if resolvedTarget, err := filepath.EvalSymlinks(targetAbs); err == nil {
+		targetAbs = resolvedTarget
+	}
+	rel, err := filepath.Rel(rootAbs, targetAbs)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func packageDirs(agentDir, workspace string, trusted bool, source string) []string {
 	var dirs []string
 	seen := map[string]bool{}
-	add := func(dir string) {
+	addWithin := func(root, dir string) {
+		if root == "" || dir == "" || seen[dir] {
+			return
+		}
+		if !withinDir(root, dir) {
+			return
+		}
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			seen[dir] = true
+			dirs = append(dirs, dir)
+		}
+	}
+	addAbs := func(dir string) {
 		if dir == "" || seen[dir] {
 			return
 		}
@@ -70,19 +103,21 @@ func packageDirs(agentDir, workspace string, trusted bool, source string) []stri
 		}
 	}
 	if name := npmPackageName(source); name != "" {
-		add(filepath.Join(agentDir, "npm", "node_modules", filepath.FromSlash(name)))
+		nodeModules := filepath.Join(agentDir, "npm", "node_modules")
+		addWithin(nodeModules, filepath.Join(nodeModules, filepath.FromSlash(name)))
 		if workspace != "" && trusted {
-			add(filepath.Join(workspace, ".pi", "npm", "node_modules", filepath.FromSlash(name)))
+			wsNodeModules := filepath.Join(workspace, ".pi", "npm", "node_modules")
+			addWithin(wsNodeModules, filepath.Join(wsNodeModules, filepath.FromSlash(name)))
 		}
 	}
 	raw := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(source), "file:"))
 	if raw != "" && !strings.Contains(raw, "://") && !strings.Contains(raw, "git+") {
 		if filepath.IsAbs(raw) {
-			add(raw)
+			addAbs(raw)
 		} else if strings.HasPrefix(raw, ".") || strings.ContainsAny(raw, `/\`) {
-			add(filepath.Join(agentDir, raw))
+			addWithin(agentDir, filepath.Join(agentDir, raw))
 			if workspace != "" && trusted {
-				add(filepath.Join(workspace, raw))
+				addWithin(workspace, filepath.Join(workspace, raw))
 			}
 		}
 	}
@@ -139,8 +174,8 @@ func declaredTools(dir string) []string {
 		default:
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil || info.Size() > 1<<20 {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 || !withinDir(dir, path) {
 			return nil
 		}
 		data, err := os.ReadFile(path)
@@ -226,16 +261,12 @@ func hasToolCallHook(dir string) bool {
 		default:
 			return false
 		}
-		info, err := os.Stat(path)
+		info, err := os.Lstat(path)
 		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
 			return false
 		}
 		abs, err := filepath.Abs(path)
-		if err != nil || seen[abs] {
-			return false
-		}
-		rel, err := filepath.Rel(absDir, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if err != nil || seen[abs] || !withinDir(absDir, abs) {
 			return false
 		}
 		seen[abs] = true
@@ -272,12 +303,11 @@ func hasToolCallHook(dir string) bool {
 		for _, rel := range extensions {
 			rel = strings.TrimPrefix(filepath.Clean(filepath.FromSlash(rel)), string(filepath.Separator))
 			target := filepath.Join(absDir, rel)
-			pathRel, relErr := filepath.Rel(absDir, target)
-			if relErr != nil || pathRel == ".." || strings.HasPrefix(pathRel, ".."+string(filepath.Separator)) {
+			if !withinDir(absDir, target) {
 				continue
 			}
-			info, statErr := os.Stat(target)
-			if statErr != nil {
+			info, statErr := os.Lstat(target)
+			if statErr != nil || info.Mode()&os.ModeSymlink != 0 {
 				continue
 			}
 			if info.IsDir() {
@@ -334,16 +364,12 @@ func resolveLocalImport(root, fromFile, spec string) string {
 		candidates = append(candidates, stem+".ts", stem+".tsx")
 	}
 	for _, candidate := range candidates {
-		info, err := os.Stat(candidate)
+		info, err := os.Lstat(candidate)
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
 		abs, err := filepath.Abs(candidate)
-		if err != nil {
-			continue
-		}
-		rel, err := filepath.Rel(root, abs)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if err != nil || !withinDir(root, abs) {
 			continue
 		}
 		return abs

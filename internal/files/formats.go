@@ -28,7 +28,13 @@ import (
 	"time"
 )
 
-const mediaLimit = 25 << 20
+const (
+	mediaLimit             = 25 << 20
+	maxArchiveEntriesScan  = 4096
+	maxArchiveDecompressed = 64 << 20
+)
+
+var publicHTTPClient = &http.Client{Timeout: 15 * time.Second, Transport: safeTransport()}
 
 var mimeTypes = map[string]string{
 	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
@@ -171,6 +177,9 @@ func previewOffice(path, full string, size int64, ext string, maxBytes int) (Fil
 		return FileView{}, fmt.Errorf("open %s: %w", ext, err)
 	}
 	defer reader.Close()
+	if len(reader.File) > maxArchiveEntriesScan {
+		return FileView{}, fmt.Errorf("%s contains too many entries (%d)", ext, len(reader.File))
+	}
 	files := make(map[string]*zip.File, len(reader.File))
 	var names []string
 	for _, f := range reader.File {
@@ -541,12 +550,18 @@ func previewArchive(path, full string, size int64, kind string, maxBytes int) (F
 				return FileView{}, fmt.Errorf("open gzip: %w", err)
 			}
 			defer gz.Close()
-			reader = gz
+			reader = io.LimitReader(gz, maxArchiveDecompressed+1)
 		} else if kind == "tarbz2" {
-			reader = bzip2.NewReader(f)
+			reader = io.LimitReader(bzip2.NewReader(f), maxArchiveDecompressed+1)
 		}
 		tarReader := tar.NewReader(reader)
+		seenHeaders := 0
 		for {
+			seenHeaders++
+			if seenHeaders > maxArchiveEntriesScan {
+				view.Truncated = true
+				break
+			}
 			header, err := tarReader.Next()
 			if err == io.EOF {
 				break
@@ -598,14 +613,20 @@ func previewMember(path, full, member string, maxBytes int) (FileView, error) {
 				gz, err = gzip.NewReader(f)
 				if err == nil {
 					defer gz.Close()
-					reader = gz
+					reader = io.LimitReader(gz, maxArchiveDecompressed+1)
 				}
 			} else if strings.HasSuffix(lower, ".bz2") || strings.HasSuffix(lower, ".tbz2") {
-				reader = bzip2.NewReader(f)
+				reader = io.LimitReader(bzip2.NewReader(f), maxArchiveDecompressed+1)
 			}
 			if err == nil {
 				tarReader := tar.NewReader(reader)
+				seenHeaders := 0
 				for {
+					seenHeaders++
+					if seenHeaders > maxArchiveEntriesScan {
+						err = errors.New("archive contains too many entries")
+						break
+					}
 					header, nextErr := tarReader.Next()
 					if nextErr == io.EOF {
 						err = errors.New("archive member not found")
@@ -764,8 +785,7 @@ func (s *Service) SearchWeb(query string, limit int) ([]SearchResult, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; PiS web search)")
-	client := &http.Client{Timeout: 15 * time.Second, Transport: safeTransport()}
-	resp, err := client.Do(req)
+	resp, err := publicHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -878,8 +898,7 @@ func FetchURL(raw string) (FileView, error) {
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return FileView{}, errors.New("only http and https URLs are supported")
 	}
-	client := &http.Client{Timeout: 15 * time.Second, Transport: safeTransport()}
-	resp, err := client.Get(parsed.String())
+	resp, err := publicHTTPClient.Get(parsed.String())
 	if err != nil {
 		return FileView{}, err
 	}

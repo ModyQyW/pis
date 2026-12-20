@@ -25,18 +25,21 @@ export function FilePreviewDialog({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [memberPath, setMemberPath] = useState(path);
+  const activeMember = memberPath === path ? member : "";
   useEffect(() => {
-    if (open) setMember("");
+    setMember("");
+    setMemberPath(path);
   }, [open, path]);
 
   useEffect(() => {
-    if (!open || (!path && !member)) return;
+    if (!open || (!path && !activeMember)) return;
     let alive = true;
     setLoading(true);
     setError(null);
     const isUrl = /^https?:\/\//i.test(path);
-    const target = member ? `${path}!${member}` : path;
-    (isUrl && !member ? api.fetchURL(target) : api.previewFile(workspace, target))
+    const target = activeMember ? `${path}!${activeMember}` : path;
+    (isUrl && !activeMember ? api.fetchURL(target) : api.previewFile(workspace, target))
       .then((next) => {
         if (!alive) return;
         setView(next);
@@ -52,7 +55,7 @@ export function FilePreviewDialog({
     return () => {
       alive = false;
     };
-  }, [open, workspace, path, member]);
+  }, [open, workspace, path, activeMember]);
 
   const isUrl = /^https?:\/\//i.test(path);
   const fullPath = isUrl ? path : `${workspace.replace(/\/$/, "")}/${path}`;

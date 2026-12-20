@@ -74,10 +74,6 @@ func guardMatch(source string) GuardPackage {
 			}
 		}
 	}
-	// An unknown fork still counts when its name says it decides approvals.
-	if strings.Contains(low, "permission") || strings.Contains(low, "safety") {
-		return GuardPackage{Name: source, Kind: KindApproval}
-	}
 	return GuardPackage{}
 }
 

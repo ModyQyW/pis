@@ -59,10 +59,18 @@ type Share struct {
 	StartedAt time.Time `json:"startedAt"`
 }
 
+const (
+	maxRecordingBytes = 64 << 20
+	maxReplayEntries  = 10000
+	maxReplayLine     = 4 << 20
+)
+
 type activeRecording struct {
-	meta Recording
-	file *os.File
-	mu   sync.Mutex
+	meta     Recording
+	file     *os.File
+	written  int64
+	writeErr error
+	mu       sync.Mutex
 }
 
 type shareState struct {
@@ -296,13 +304,20 @@ func (s *Service) Observe(ev agent.Event) {
 		line, err := json.Marshal(RecordedEvent{At: time.Now().UTC(), Event: ev})
 		if err == nil {
 			active.mu.Lock()
-			if active.file != nil {
-				_, _ = active.file.Write(append(line, '\n'))
-				active.meta.Events++
-				rec := active.meta
-				s.mu.Lock()
-				s.meta[rec.ID] = rec
-				s.mu.Unlock()
+			if active.file != nil && active.writeErr == nil {
+				payload := append(line, '\n')
+				if active.written+int64(len(payload)) > maxRecordingBytes {
+					active.writeErr = errors.New("recording size limit reached")
+				} else if n, err := active.file.Write(payload); err != nil {
+					active.writeErr = err
+				} else {
+					active.written += int64(n)
+					active.meta.Events++
+					rec := active.meta
+					s.mu.Lock()
+					s.meta[rec.ID] = rec
+					s.mu.Unlock()
+				}
 			}
 			active.mu.Unlock()
 		}
@@ -607,7 +622,9 @@ func (sh *shareState) close() {
 		sh.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		_ = sh.srv.Shutdown(ctx)
+		if err := sh.srv.Shutdown(ctx); err != nil {
+			_ = sh.srv.Close()
+		}
 		_ = sh.ln.Close()
 	})
 }
@@ -637,17 +654,37 @@ func (s *Service) Replay(id string) ([]ReplayEntry, error) {
 	defer f.Close()
 	entries := []ReplayEntry{}
 	reader := bufio.NewReaderSize(f, 64*1024)
-	for {
-		line, err := reader.ReadBytes('\n')
-		if len(line) > 0 {
+	for len(entries) < maxReplayEntries {
+		var buf []byte
+		oversized := false
+		var readErr error
+		for {
+			chunk, isPrefix, err := reader.ReadLine()
+			if !oversized {
+				if len(buf)+len(chunk) > maxReplayLine {
+					oversized = true
+					buf = nil
+				} else {
+					buf = append(buf, chunk...)
+				}
+			}
+			if err != nil {
+				readErr = err
+				break
+			}
+			if !isPrefix {
+				break
+			}
+		}
+		if !oversized && len(buf) > 0 {
 			var recorded RecordedEvent
-			if json.Unmarshal(line, &recorded) == nil {
+			if json.Unmarshal(buf, &recorded) == nil {
 				if entry, ok := replayEntry(recorded); ok {
 					entries = append(entries, entry)
 				}
 			}
 		}
-		if err != nil {
+		if readErr != nil {
 			break
 		}
 	}

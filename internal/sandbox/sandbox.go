@@ -10,7 +10,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // profile is a macOS seatbelt policy. It allows everything, denies every
@@ -63,16 +65,34 @@ func launcher() (string, bool) {
 	return "", false
 }
 
-// Sweep removes profiles a previous run left behind. A quit or a crash skips
-// the exit cleanup, and each profile is one small file per session.
+// Sweep removes profiles left by previous runs whose owner is gone. Active
+// sibling PiS instances keep their own profile directory alive.
 func Sweep() {
 	dirs, err := filepath.Glob(filepath.Join(os.TempDir(), "pis-sandbox-*"))
 	if err != nil {
 		return
 	}
 	for _, dir := range dirs {
+		if pid, ok := readSandboxPID(dir); ok && processAlive(pid) {
+			continue
+		}
+		if info, err := os.Stat(dir); err == nil && time.Since(info.ModTime()) < time.Hour {
+			continue
+		}
 		os.RemoveAll(dir)
 	}
+}
+
+func readSandboxPID(dir string) (int, bool) {
+	data, err := os.ReadFile(filepath.Join(dir, "pid"))
+	if err != nil {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil || pid <= 0 {
+		return 0, false
+	}
+	return pid, true
 }
 
 // Wrap returns the executable, arguments, and a cleanup to run when the
@@ -103,6 +123,7 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 		return "", nil, noop, err
 	}
 	cleanup := func() { os.RemoveAll(dir) }
+	_ = os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 	path := filepath.Join(dir, "profile.sb")
 	if err := os.WriteFile(path, []byte(renderProfile(w)), 0o600); err != nil {
 		cleanup()

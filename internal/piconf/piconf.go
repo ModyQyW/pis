@@ -182,7 +182,11 @@ func (s *Service) Inspect(workspace string) (Snapshot, error) {
 			snap.ProjectDefaults = &overrides
 		}
 	}
-	if servers, err := mcp.List(ws); err != nil {
+	mcpWorkspace := ""
+	if trusted {
+		mcpWorkspace = ws
+	}
+	if servers, err := mcp.List(mcpWorkspace); err != nil {
 		snap.Warnings = append(snap.Warnings, fmt.Sprintf("mcp.json: %v", err))
 	} else {
 		snap.MCP = servers
@@ -241,24 +245,43 @@ func (s *Service) Models() ([]AvailableModel, error) {
 	}
 	dir, err := os.MkdirTemp("", "pis-models-")
 	if err != nil {
-		dir = os.TempDir()
-	} else {
-		defer os.RemoveAll(dir)
+		return nil, fmt.Errorf("create models temp directory: %w", err)
 	}
+	defer os.RemoveAll(dir)
 	cmd := exec.CommandContext(ctx, st.Path, "--list-models")
 	// List user-level models; a project .pi in the launch directory must not
 	// change the list or load project extensions.
 	cmd.Dir = dir
-	out, err := cmd.Output()
-	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
-			return nil, fmt.Errorf("pi --list-models: %s", strings.TrimSpace(string(exitErr.Stderr)))
+	stdout := &limitedBuffer{max: 4 << 20}
+	stderr := &limitedBuffer{max: 64 << 10}
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	if err := cmd.Run(); err != nil {
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return nil, fmt.Errorf("pi --list-models: %s", msg)
 		}
 		return nil, fmt.Errorf("pi --list-models: %w", err)
 	}
-	return parseModels(string(out)), nil
+	return parseModels(stdout.String()), nil
 }
+
+type limitedBuffer struct {
+	max int
+	buf []byte
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if remain := b.max - len(b.buf); remain > 0 {
+		if len(p) > remain {
+			b.buf = append(b.buf, p[:remain]...)
+		} else {
+			b.buf = append(b.buf, p...)
+		}
+	}
+	return len(p), nil
+}
+
+func (b *limitedBuffer) String() string { return string(b.buf) }
 
 // SetDefaults writes pi's startup model choices. Empty values remove the key
 // so pi falls back to its automatic choice.
@@ -1835,7 +1858,7 @@ func updateModels(path string, fn func(map[string]any) error) error {
 // the same protocol, so a concurrent pi write waits for PiS instead of losing
 // a change. A lock older than 30 seconds is stale after a crash.
 func withFileLock(path string, fn func() error) error {
-	lock := path + ".lock"
+	lock := jsonx.ResolvePath(path) + ".lock"
 	if err := os.MkdirAll(filepath.Dir(lock), 0o700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}

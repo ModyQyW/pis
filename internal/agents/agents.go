@@ -8,6 +8,7 @@ package agents
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -810,7 +811,7 @@ func (s *Service) Handler(token string) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"output": text})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token == "" || r.Header.Get("X-Pis-Token") != token {
+		if token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Pis-Token")), []byte(token)) != 1 {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}

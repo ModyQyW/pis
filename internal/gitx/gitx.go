@@ -1,6 +1,6 @@
-// Package gitx reads and restores the workspace's Git state for the changes
-// panel: status, diff, numstat, one-path restore, and worktrees. It never
-// stages or commits.
+// Package gitx manages the workspace's Git state for the changes panel:
+// status, diff, numstat, staging, hunk discard, commits, one-path restore,
+// and worktrees.
 package gitx
 
 import (
@@ -105,6 +105,7 @@ func run(ctx context.Context, dir string, args ...string) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "git", append([]string{"-C", dir}, args...)...)
+	configureProcessGroup(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

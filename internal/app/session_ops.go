@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -197,22 +198,33 @@ func StartScheduler(s *SessionsService) { s.startScheduler() }
 
 func (s *SessionsService) startScheduler() {
 	s.mu.Lock()
-	if s.stop != nil {
+	if s.stopCancel != nil {
 		s.mu.Unlock()
 		return
 	}
-	stop := make(chan struct{})
-	s.stop = stop
+	prevDone := s.schedDone
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.stopCancel = cancel
+	s.schedDone = done
 	s.mu.Unlock()
 	go func() {
+		defer close(done)
+		if prevDone != nil {
+			select {
+			case <-prevDone:
+			case <-ctx.Done():
+				return
+			}
+		}
 		ticker := time.NewTicker(2 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-stop:
+			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				s.runDueSchedules()
+				s.runDueSchedulesWithContext(ctx)
 			}
 		}
 	}()
@@ -223,14 +235,18 @@ func ShutdownSessions(s *SessionsService) { s.shutdown() }
 
 func (s *SessionsService) shutdown() {
 	s.mu.Lock()
-	if s.stop != nil {
-		close(s.stop)
-		s.stop = nil
+	if s.stopCancel != nil {
+		s.stopCancel()
+		s.stopCancel = nil
 	}
 	s.mu.Unlock()
 }
 
 func (s *SessionsService) runDueSchedules() {
+	s.runDueSchedulesWithContext(context.Background())
+}
+
+func (s *SessionsService) runDueSchedulesWithContext(parent context.Context) {
 	now := time.Now()
 	s.mu.Lock()
 	if err := s.loadSchedulesLocked(); err != nil {
@@ -248,17 +264,20 @@ func (s *SessionsService) runDueSchedules() {
 		return
 	}
 	for _, item := range due {
+		if parent.Err() != nil {
+			return
+		}
 		live, err := agent.LiveSessionByFile(s.agent, item.SessionFile)
 		if err != nil || live.Streaming || live.Compacting {
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 		_, err = s.agent.Prompt(ctx, agent.PromptRequest{SessionID: live.ID, Message: item.Message})
 		cancel()
 		s.mu.Lock()
 		if err == nil {
 			s.removeScheduleLocked(item.ID)
-		} else {
+		} else if parent.Err() == nil {
 			s.attempts[item.ID]++
 			if s.attempts[item.ID] >= 3 {
 				s.removeScheduleLocked(item.ID)
@@ -279,7 +298,9 @@ func (s *SessionsService) removeScheduleLocked(id string) {
 	}
 	s.schedules = next
 	delete(s.attempts, id)
-	_ = s.persistSchedulesLocked()
+	if err := s.persistSchedulesLocked(); err != nil {
+		log.Printf("pis: persist schedules: %v", err)
+	}
 }
 
 // Pack writes a session file to a tar.gz archive chosen in a save dialog.

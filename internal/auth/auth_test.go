@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -38,19 +39,31 @@ func TestLoginPtyRoundTrip(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf 'Login prompt\\n'\nread line\necho \"got:$line\"\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	var out strings.Builder
+	var (
+		mu  sync.Mutex
+		out strings.Builder
+	)
+	output := func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return out.String()
+	}
 	exits := make(chan Exit, 1)
-	m := New(func() string { return script }, func(o Output) { out.WriteString(o.Data) }, func(e Exit) { exits <- e })
+	m := New(func() string { return script }, func(o Output) {
+		mu.Lock()
+		out.WriteString(o.Data)
+		mu.Unlock()
+	}, func(e Exit) { exits <- e })
 	info, err := m.Start("test", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) && !strings.Contains(out.String(), "Login prompt") {
+	for time.Now().Before(deadline) && !strings.Contains(output(), "Login prompt") {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !strings.Contains(out.String(), "Login prompt") {
-		t.Fatalf("no prompt: %q", out.String())
+	if !strings.Contains(output(), "Login prompt") {
+		t.Fatalf("no prompt: %q", output())
 	}
 	if err := m.Write(info.ID, "hello\n"); err != nil {
 		t.Fatal(err)
@@ -63,8 +76,8 @@ func TestLoginPtyRoundTrip(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("login did not exit")
 	}
-	if !strings.Contains(out.String(), "got:hello") {
-		t.Fatalf("missing echo: %q", out.String())
+	if !strings.Contains(output(), "got:hello") {
+		t.Fatalf("missing echo: %q", output())
 	}
 }
 

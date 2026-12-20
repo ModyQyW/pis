@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,9 +26,11 @@ import (
 )
 
 type session struct {
-	info      SessionInfo
-	proc      *process
-	rootsFile string
+	info       SessionInfo
+	proc       *process
+	rootsFile  string
+	toolsToken string
+	settledSeq uint64
 	// runCost and runTokens accumulate the current run's reported usage.
 	// They reset on agent_start and are written to the usage ledger on
 	// agent_settled.
@@ -421,7 +424,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	agentsURL := m.agentsURL
 	agentsToken := m.agentsToken
 	toolsURL := m.toolsURL
-	toolsToken := m.toolsToken
+	toolsToken := newToolsToken()
 	webSearch := m.webSearch
 	features := m.features
 	resolver := m.sessionResolver
@@ -506,7 +509,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_ROOTS_FILE="+rootsFile,
 	)
 
-	s := &session{rootsFile: rootsFile, roles: sessionRoles, info: SessionInfo{
+	s := &session{rootsFile: rootsFile, toolsToken: toolsToken, roles: sessionRoles, info: SessionInfo{
 		ID:          id,
 		PiSessionID: id,
 		File:        path,
@@ -675,9 +678,16 @@ func sameFile(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
-// SessionWorkspace returns the workspace of a live session. The local tool
-// endpoint uses it to bind a request to its session. It is a package function
-// so the bound Manager does not expose it to the page.
+func newToolsToken() string {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return newID() + newID()
+	}
+	return hex.EncodeToString(buf)
+}
+
+// SessionWorkspace returns the workspace of a live session. It is a package
+// function so the bound Manager does not expose it to the page.
 func SessionWorkspace(m *Manager, id string) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -686,6 +696,31 @@ func SessionWorkspace(m *Manager, id string) (string, bool) {
 		return "", false
 	}
 	return s.info.Cwd, true
+}
+
+// SessionByToolsToken resolves a per-session tools bearer token to the owning
+// session's ID and workspace using a constant-time comparison.
+func SessionByToolsToken(m *Manager, token string) (string, string, bool) {
+	if token == "" {
+		return "", "", false
+	}
+	tb := []byte(token)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var matchedID, matchedCwd string
+	for id, s := range m.sessions {
+		if s == nil || s.toolsToken == "" || s.info.Cwd == "" {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(s.toolsToken), tb) == 1 {
+			matchedID = id
+			matchedCwd = s.info.Cwd
+		}
+	}
+	if matchedID == "" {
+		return "", "", false
+	}
+	return matchedID, matchedCwd, true
 }
 
 // LiveSessionByFile returns the live session that owns a session file. It is
@@ -931,7 +966,8 @@ func (m *Manager) ApplyRole(ctx context.Context, id, role string) (Model, error)
 		}
 		if choice.Thinking != "" {
 			if err := m.SetThinking(ctx, id, choice.Thinking); err != nil {
-				return model, fmt.Errorf("%s %s: thinking %s: %w", model.Provider, model.ID, choice.Thinking, err)
+				last = fmt.Errorf("%s %s: thinking %s: %w", model.Provider, model.ID, choice.Thinking, err)
+				continue
 			}
 		}
 		return model, nil
@@ -974,6 +1010,7 @@ func (m *Manager) observe(id string, raw []byte) {
 	case "turn_start":
 		s.info.Streaming = true
 	case "agent_settled":
+		s.settledSeq++
 		s.info.Streaming = false
 		if s.runCost > 0 || s.runTokens > 0 {
 			settled = &usageRecord{
@@ -1543,6 +1580,15 @@ func (m *Manager) Prompt(ctx context.Context, req PromptRequest) (PromptResult, 
 	if req.Behavior != "" {
 		command["streamingBehavior"] = req.Behavior
 	}
+	// Capture the current settled count before sending the prompt so a fast
+	// agent_settled event arriving before m.call returns cannot be overwritten
+	// with Streaming = true.
+	m.mu.Lock()
+	var settledBefore uint64
+	if s := m.sessions[req.SessionID]; s != nil {
+		settledBefore = s.settledSeq
+	}
+	m.mu.Unlock()
 	resp, err := m.call(ctx, req.SessionID, command, 30*time.Second)
 	if err != nil {
 		return PromptResult{}, err
@@ -1551,9 +1597,9 @@ func (m *Manager) Prompt(ctx context.Context, req PromptRequest) (PromptResult, 
 		Disposition string `json:"disposition"`
 	}
 	_ = json.Unmarshal(resp.Data, &data)
-	if data.Disposition == "started" || data.Disposition == "queued" {
+	if data.Disposition == "started" {
 		m.mu.Lock()
-		if s := m.sessions[req.SessionID]; s != nil {
+		if s := m.sessions[req.SessionID]; s != nil && s.settledSeq == settledBefore {
 			s.info.Streaming = true
 		}
 		m.mu.Unlock()

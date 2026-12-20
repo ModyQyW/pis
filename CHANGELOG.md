@@ -2,6 +2,15 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.41 (2026-12-20)
+
+- Restrict the renderer IPC `Agent` binding to a narrow `app.AgentAPI` surface and validate session paths and trust state in `Start`. Close the local tools server cleanly on quit.
+- Enforce per-session token and `X-Pis-Session` ownership checks on the loopback local tools server and use constant-time comparison for `X-Pis-Token` in the agent server.
+- Harden approval guard scanning (`block: true` matching, npm package names, `EvalSymlinks` boundary checks), security scans (regular-file checks, `0o700`/`0o600` exports, keeping model findings), diagnostics redaction, config import limits, session archive/import checks, git patch validation and process-group timeouts, sandbox sweep safety, and `piconf` untrusted inspection.
+- Harden bridge permissions (`0o600`), stale temp cleanup, `pathRisk` and `isPlanFile` symlink checks, mode reset on session start/shutdown, `pis_debug` approval details, `pis_agent` abort/output caps, relative extra root resolution against workspace, and rule `realPath` matching.
+- Fix `FilePreviewDialog` stale archive member state and `AssistantMessage` post-tool text folding and per-block `durationMs`.
+- Fix data race in `TestLoginPtyRoundTrip` and race-free `ApplyRole`, `startPiDiscovery`, and `setPi` handling.
+
 ## 0.0.40 (2026-12-19)
 
 - Show project actions on hover and keyboard focus. Swap Stop selecting and Delete selected chats. Wrap dropdown menu triggers with tooltips. Add confirmation dialogs for dangerous actions.

@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -165,9 +166,13 @@ func importSkills(source, destRoot string, seen map[string]bool) ([]string, erro
 		return nil, err
 	}
 	var added []string
+	files := 0
 	for _, item := range items {
 		if !item.IsDir() || seen[item.Name()] {
 			continue
+		}
+		if len(added) >= importMaxFiles {
+			return added, errors.New("configuration import has too many skills")
 		}
 		srcDir := filepath.Join(source, item.Name())
 		info, err := os.Lstat(srcDir)
@@ -183,7 +188,6 @@ func importSkills(source, destRoot string, seen map[string]bool) ([]string, erro
 		if _, err := os.Lstat(dst); err == nil {
 			continue
 		}
-		files := 0
 		if err := copyTree(srcDir, dst, &files); err != nil {
 			_ = os.RemoveAll(dst)
 			return added, err
@@ -235,10 +239,16 @@ func copyTree(src, dst string, files *int) error {
 		if err != nil {
 			return err
 		}
-		if _, err := io.Copy(out, io.LimitReader(in, importMaxBytes+1)); err != nil {
+		written, err := io.Copy(out, io.LimitReader(in, importMaxBytes+1))
+		if err != nil {
 			out.Close()
 			_ = os.Remove(target)
 			return err
+		}
+		if written > importMaxBytes {
+			out.Close()
+			_ = os.Remove(target)
+			return fmt.Errorf("configuration import file %s exceeds %d bytes", rel, importMaxBytes)
 		}
 		if err := out.Close(); err != nil {
 			_ = os.Remove(target)

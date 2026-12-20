@@ -19,6 +19,7 @@ const (
 	commandTimeout = 15 * time.Second
 	closeGrace     = 3 * time.Second
 	stderrLines    = 200
+	stderrMaxBytes = 256 << 10
 )
 
 type processOptions struct {
@@ -46,8 +47,9 @@ type process struct {
 	once    sync.Once
 	readers sync.WaitGroup
 
-	stderrMu   sync.Mutex
-	stderrTail []string
+	stderrMu    sync.Mutex
+	stderrTail  []string
+	stderrBytes int
 
 	opts processOptions
 }
@@ -221,11 +223,17 @@ func (p *process) dispatch(raw []byte) {
 // its limit and leaves the pipe unread, which blocks the child on write.
 func (p *process) readStderr(r io.Reader) {
 	readRecords(r, 1<<20, func(line []byte) {
+		text := string(line)
+		if len(text) > stderrMaxBytes {
+			text = text[:stderrMaxBytes]
+		}
 		p.stderrMu.Lock()
-		if len(p.stderrTail) == stderrLines {
+		for len(p.stderrTail) > 0 && (len(p.stderrTail) >= stderrLines || p.stderrBytes+len(text) > stderrMaxBytes) {
+			p.stderrBytes -= len(p.stderrTail[0])
 			p.stderrTail = p.stderrTail[1:]
 		}
-		p.stderrTail = append(p.stderrTail, string(line))
+		p.stderrTail = append(p.stderrTail, text)
+		p.stderrBytes += len(text)
 		p.stderrMu.Unlock()
 	}, nil)
 }
@@ -286,9 +294,27 @@ func (p *process) call(ctx context.Context, command map[string]any) (Response, e
 		delete(p.pending, id)
 		p.pendingMu.Unlock()
 	}
-	if err := p.write(command); err != nil {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	writeErr := make(chan error, 1)
+	go func() {
+		writeErr <- p.write(command)
+	}()
+	select {
+	case err := <-writeErr:
+		if err != nil {
+			cleanup()
+			return Response{}, err
+		}
+	case <-ctx.Done():
 		cleanup()
-		return Response{}, err
+		return Response{}, ctx.Err()
+	case <-timer.C:
+		cleanup()
+		return Response{}, fmt.Errorf("pi %v timed out after %s", command["type"], timeout)
+	case <-p.done:
+		cleanup()
+		return Response{}, p.exitError()
 	}
 	// A process that exits right after it answers leaves both this channel and
 	// the done channel ready; take the answer, which is the real result.
@@ -300,8 +326,6 @@ func (p *process) call(ctx context.Context, command map[string]any) (Response, e
 		return resp, nil
 	default:
 	}
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
 	select {
 	case resp := <-ch:
 		if !resp.Success {

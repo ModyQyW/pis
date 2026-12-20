@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"pis/internal/agent"
+	"pis/internal/settings"
 )
 
 type diagnosticsReport struct {
@@ -28,9 +29,9 @@ type diagnosticsReport struct {
 
 var (
 	secretShape  = regexp.MustCompile(`sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[A-Za-z0-9-]{10,}|glpat-[A-Za-z0-9_-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)
-	secretAuth   = regexp.MustCompile(`(?i)(authorization\s*:\s*(?:bearer|basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}`)
+	secretAuth   = regexp.MustCompile(`(?i)(authorization\\?["']?\s*:\s*\\?["']?(?:bearer|basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}`)
 	secretBearer = regexp.MustCompile(`(?i)(\bbearer\s+)[A-Za-z0-9._~+/=-]{12,}`)
-	secretAssign = regexp.MustCompile(`(?i)\b((?:api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|secret|password|passwd|token|private[_-]?key)\\?["']?\s*[=:]\s*\\?["']?)[^\s"'\\&,;]+`)
+	secretAssign = regexp.MustCompile(`(?i)\b((?:api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|secret|password|passwd|token|private[_-]?key|authorization|cookie|set-cookie)\\?["']?\s*[=:]\s*\\?["']?)[^\s"'\\&,;]+`)
 	secretURL    = regexp.MustCompile(`(https?://)[^/\s:@]+:[^/\s@]+@`)
 )
 
@@ -142,7 +143,20 @@ func (s *Service) writeDiagnosticsBundle(dest string) error {
 		tmp.Close()
 		return err
 	}
-	cfgJSON, err := json.MarshalIndent(s.store.Snapshot(), "", "  ")
+	cfg := s.store.Snapshot()
+	if cfg.Advisor.Watch != "" {
+		cfg.Advisor.Watch = "[REDACTED]"
+	}
+	if len(cfg.StreamRules) > 0 {
+		rules := append([]settings.StreamRule(nil), cfg.StreamRules...)
+		for i := range rules {
+			if rules[i].Message != "" {
+				rules[i].Message = "[REDACTED]"
+			}
+		}
+		cfg.StreamRules = rules
+	}
+	cfgJSON, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		zw.Close()
 		tmp.Close()

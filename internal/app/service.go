@@ -1070,9 +1070,9 @@ func (s *Service) startPiDiscovery() {
 			cfg := s.store.Snapshot()
 			shellpath.Refresh()
 			st := piinfo.Discover(context.Background(), cfg.PiPath, cfg.PiBundled)
-			// The path may have been pinned while this probe ran; a result
-			// computed without it must not win. Look again with the new setting.
-			if s.store.Snapshot().PiPath != cfg.PiPath {
+			// The path or bundled choice may have changed while this probe ran;
+			// a result computed without it must not win. Look again.
+			if latest := s.store.Snapshot(); latest.PiPath != cfg.PiPath || latest.PiBundled != cfg.PiBundled {
 				continue
 			}
 			// A manual check may have found pi while this probe ran; do not
@@ -1108,8 +1108,12 @@ func retryPiDiscovery(st piinfo.Status, explicit string) bool {
 }
 
 func (s *Service) setPi(st piinfo.Status) {
-	if st.Usable() && s.agent != nil {
-		s.agent.SetExecutable(st.Path)
+	if s.agent != nil {
+		if st.Usable() {
+			s.agent.SetExecutable(st.Path)
+		} else {
+			s.agent.SetExecutable("")
+		}
 	}
 	s.mu.Lock()
 	s.pi = PiStatus{

@@ -297,12 +297,19 @@ func skipLineSecret(line string) bool {
 	return false
 }
 
+var (
+	authHeaderSecretRE = regexp.MustCompile(`(?i)(\b(?:bearer|basic|token)\s+)[A-Za-z0-9._~+/=-]{8,}`)
+	urlCredsSecretRE   = regexp.MustCompile(`(https?://)[^/\s:@]+:[^/\s@]+@`)
+)
+
 func maskSecret(line string) string {
 	for _, r := range rules {
 		if r.secret {
 			line = r.re.ReplaceAllString(line, "[REDACTED]")
 		}
 	}
+	line = authHeaderSecretRE.ReplaceAllString(line, "${1}[REDACTED]")
+	line = urlCredsSecretRE.ReplaceAllString(line, "${1}[REDACTED]@")
 	return line
 }
 
@@ -312,6 +319,10 @@ func findingID(workspace, ruleID, file string, line int, text string) string {
 }
 
 func scanFile(workspace, path string, rel string, now time.Time, out *[]Finding) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxScanFileSize {
+		return
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return
@@ -449,7 +460,7 @@ func (s *Service) Scan(workspace, scope string) (ScanResult, error) {
 		return f.File == strings.TrimSuffix(cleanScope, "/") || strings.HasPrefix(f.File, scopePrefix)
 	}
 	for _, old := range s.findings[abs] {
-		if inScope(old) {
+		if inScope(old) && old.Rule != "model" {
 			continue
 		}
 		if !seen[old.ID] {
@@ -730,10 +741,10 @@ func (s *Service) ExportTo(workspace, format, dest string) error {
 	default:
 		data = []byte(markdownReport(abs, list))
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(dest, data, 0o644)
+	return os.WriteFile(dest, data, 0o600)
 }
 
 func normalizeFormat(format string) string {

@@ -137,13 +137,12 @@ func main() {
 		log.Printf("pis: agent endpoint: %v", err)
 	}
 	localTools := app.NewLocalTools(
-		func(id string) (string, bool) { return agent.SessionWorkspace(mgr, id) },
+		func(token string) (string, string, bool) { return agent.SessionByToolsToken(mgr, token) },
 		func() bool { return agent.WebSearchEnabled(mgr) },
 	)
-	toolsToken := agents.NewToken()
-	toolsServer := &http.Server{Handler: localTools.Handler(toolsToken), ReadHeaderTimeout: 5 * time.Second}
+	toolsServer := &http.Server{Handler: localTools.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
-		agent.SetToolsBridge(mgr, "http://"+ln.Addr().String(), toolsToken)
+		agent.SetToolsBridge(mgr, "http://"+ln.Addr().String(), "")
 		go func() {
 			if err := toolsServer.Serve(ln); err != nil && err != http.ErrServerClosed {
 				log.Printf("pis: local tools endpoint: %v", err)
@@ -162,7 +161,6 @@ func main() {
 		}
 	}
 	mygo.BindAs("Desktop", svc)
-	mygo.BindAs("Agent", mgr)
 	sessionsSvc := app.NewSessions(mgr, workspaceTrusted, func(path string) bool {
 		abs, err := filepath.Abs(path)
 		if err != nil {
@@ -182,6 +180,7 @@ func main() {
 		return false
 	}, dataDir)
 	app.StartScheduler(sessionsSvc)
+	mygo.BindAs("Agent", app.NewAgentAPI(mgr, svc, sessionsSvc))
 	mygo.BindAs("Sessions", sessionsSvc)
 	mygo.BindAs("Files", files.New())
 	mygo.BindAs("Git", gitx.New())
@@ -251,6 +250,7 @@ func main() {
 		collabSvc.Shutdown()
 		vibeSvc.Shutdown()
 		_ = agentServer.Close()
+		_ = toolsServer.Close()
 		mgr.Shutdown()
 	})
 	if err := mygo.App.Run(); err != nil {

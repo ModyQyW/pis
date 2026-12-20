@@ -23,18 +23,18 @@ const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markd
 type AssistantItem = Extract<ChatItem, { kind: "assistant" }>;
 
 export function AssistantMessage({ item }: { item: AssistantItem }) {
-  // Text in a message that also calls tools is a preamble, not the answer.
-  // Fold it into that segment's thinking row so the final output stands alone.
-  const foldsSteps =
-    item.blocks.some((block) => block.kind === "tool") &&
-    item.blocks.some((block) => block.kind === "thinking" && block.text);
+  // Text before a tool call in a message that also thinks is a preamble.
+  // Keep post-tool text visible as the answer.
+  const firstToolIndex = item.blocks.findIndex((block) => block.kind === "tool");
+  const thinkingIndex = item.blocks.findIndex((block) => block.kind === "thinking" && block.text);
+  const foldsSteps = firstToolIndex >= 0 && thinkingIndex >= 0;
   const stepText = foldsSteps
     ? item.blocks
-        .filter((block) => block.kind === "text")
+        .slice(0, firstToolIndex)
+        .filter((block): block is Extract<typeof block, { kind: "text" }> => block.kind === "text")
         .map((block) => block.text)
         .join("\n\n")
     : "";
-  const thinkingIndex = item.blocks.findIndex((block) => block.kind === "thinking" && block.text);
   const time = messageTime(item.timestamp);
   const stopLabel =
     item.stopReason === "aborted"
@@ -47,7 +47,7 @@ export function AssistantMessage({ item }: { item: AssistantItem }) {
       <MessageContent className="gap-1">
         {item.blocks.map((block, i) => {
           if (block.kind === "text") {
-            if (foldsSteps) return null;
+            if (foldsSteps && i < firstToolIndex) return null;
             return (
               <Suspense
                 key={i}
@@ -68,7 +68,7 @@ export function AssistantMessage({ item }: { item: AssistantItem }) {
                 text={block.text}
                 detail={i === thinkingIndex ? stepText : undefined}
                 redacted={block.redacted}
-                durationMs={item.durationMs}
+                durationMs={i === thinkingIndex ? item.durationMs : undefined}
               />
             );
           }

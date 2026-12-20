@@ -112,6 +112,7 @@ func Ensure(dir string) (string, error) {
 // file is left alone so a quiet launch does not touch app data.
 func writeFile(path, source string) error {
 	if data, err := os.ReadFile(path); err == nil && string(data) == source {
+		_ = os.Chmod(path, 0o600)
 		return nil
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".pis-bridge-*")
@@ -143,6 +144,10 @@ func cleanupOld(dir, keep string) {
 	for _, entry := range entries {
 		name := entry.Name()
 		if name == keep {
+			continue
+		}
+		if strings.HasPrefix(name, ".pis-bridge-") && !entry.IsDir() {
+			_ = os.Remove(filepath.Join(dir, name))
 			continue
 		}
 		if !strings.HasPrefix(name, extensionPrefix) && !strings.HasPrefix(name, legacyExtensionPrefix) {

@@ -221,6 +221,7 @@ func gitInput(ctx context.Context, dir, input string, env []string, args ...stri
 	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(cctx, "git", append([]string{"-C", dir}, args...)...)
+	configureProcessGroup(cmd)
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}
@@ -248,8 +249,23 @@ func validatePatch(patch string) error {
 	if !strings.HasPrefix(patch, "diff --git ") {
 		return errors.New("patch must start with diff --git")
 	}
+	inHunk := false
 	for _, line := range strings.Split(patch, "\n") {
 		line = strings.TrimSuffix(line, "\r")
+		if strings.HasPrefix(line, "diff --git ") {
+			inHunk = false
+			if err := checkDiffGitHeader(line[len("diff --git "):]); err != nil {
+				return err
+			}
+			continue
+		}
+		if strings.HasPrefix(line, "@@ ") {
+			inHunk = true
+			continue
+		}
+		if inHunk {
+			continue
+		}
 		switch {
 		case strings.HasPrefix(line, "+++ "):
 			if err := checkPatchPath(line[len("+++ "):]); err != nil {
@@ -259,6 +275,74 @@ func validatePatch(patch string) error {
 			if err := checkPatchPath(line[len("--- "):]); err != nil {
 				return err
 			}
+		case strings.HasPrefix(line, "rename from "):
+			if err := checkPatchPath(line[len("rename from "):]); err != nil {
+				return err
+			}
+		case strings.HasPrefix(line, "rename to "):
+			if err := checkPatchPath(line[len("rename to "):]); err != nil {
+				return err
+			}
+		case strings.HasPrefix(line, "copy from "):
+			if err := checkPatchPath(line[len("copy from "):]); err != nil {
+				return err
+			}
+		case strings.HasPrefix(line, "copy to "):
+			if err := checkPatchPath(line[len("copy to "):]); err != nil {
+				return err
+			}
+		case line == "GIT binary patch":
+			return errors.New("binary patches are not supported")
+		}
+	}
+	return nil
+}
+
+func checkDiffGitHeader(rest string) error {
+	parts := make([]string, 0, 2)
+	s := rest
+	for len(s) > 0 && len(parts) < 2 {
+		s = strings.TrimLeft(s, " ")
+		if s == "" {
+			break
+		}
+		if s[0] == '"' {
+			end := 1
+			escaped := false
+			for end < len(s) {
+				if escaped {
+					escaped = false
+					end++
+					continue
+				}
+				if s[end] == '\\' {
+					escaped = true
+					end++
+					continue
+				}
+				if s[end] == '"' {
+					end++
+					break
+				}
+				end++
+			}
+			parts = append(parts, s[:end])
+			s = s[end:]
+			continue
+		}
+		idx := strings.IndexByte(s, ' ')
+		if idx < 0 {
+			parts = append(parts, s)
+			break
+		}
+		parts = append(parts, s[:idx])
+		s = s[idx+1:]
+		// If two unquoted paths have no quotes, standard git headers hold
+		// two tokens separated by a single space unless filenames contain spaces.
+	}
+	for _, part := range parts {
+		if err := checkPatchPath(part); err != nil {
+			return err
 		}
 	}
 	return nil

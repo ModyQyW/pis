@@ -199,7 +199,7 @@ func Unpack(archive, cwd string, allowProject bool) (string, error) {
 		return "", errors.New("not a tar.gz session archive")
 	}
 	defer gz.Close()
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(io.LimitReader(gz, (maxSessionBytes*2)+1))
 	var data []byte
 	for {
 		header, err := tr.Next()
@@ -236,19 +236,9 @@ func CloneToWorkspace(path, workspace string, allowProject bool) (string, error)
 	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
 		return "", errors.New("not a session file")
 	}
-	info, err := os.Stat(path)
+	data, err := readRegularSessionFile(path)
 	if err != nil {
 		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("not a regular session file")
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
-	if len(data) > maxSessionBytes {
-		return "", errors.New("session file is too large")
 	}
 	return installSession(data, workspace, allowProject)
 }
@@ -349,11 +339,37 @@ func redactValue(value any) any {
 }
 
 // Redact writes a copy of a session with secrets and email addresses masked.
+func readRegularSessionFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("not a regular session file")
+	}
+	if info.Size() > maxSessionBytes {
+		return nil, errors.New("session file is too large")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxSessionBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxSessionBytes {
+		return nil, errors.New("session file is too large")
+	}
+	return data, nil
+}
+
 func Redact(path, dest string) (string, error) {
 	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
 		return "", errors.New("not a session file")
 	}
-	data, err := os.ReadFile(path)
+	data, err := readRegularSessionFile(path)
 	if err != nil {
 		return "", err
 	}
@@ -394,8 +410,22 @@ func Redact(path, dest string) (string, error) {
 }
 
 // Import converts a session from pi, Claude Code, or Codex into a pi session.
+func isPiSessionHeader(text string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var header struct {
+			Type string `json:"type"`
+		}
+		return json.Unmarshal([]byte(line), &header) == nil && header.Type == "session"
+	}
+	return false
+}
+
 func Import(agent, source, cwd string, allowProject bool) (string, error) {
-	data, err := os.ReadFile(source)
+	data, err := readRegularSessionFile(source)
 	if err != nil {
 		return "", err
 	}
@@ -404,7 +434,7 @@ func Import(agent, source, cwd string, allowProject bool) (string, error) {
 	if agent == "" {
 		trimmed := strings.TrimSpace(text)
 		switch {
-		case strings.HasPrefix(trimmed, `{"type":"session"`):
+		case isPiSessionHeader(trimmed):
 			agent = "pi"
 		case strings.Contains(trimmed, `"response_item"`) || strings.Contains(trimmed, `"event_msg"`):
 			agent = "codex"
@@ -695,13 +725,35 @@ func convertCodex(text string) ([]map[string]any, error) {
 			items = append(items, message)
 		}
 	}
-	if len(items) == 0 {
-		items = events
+	if len(events) > 0 {
+		seen := make(map[string]bool, len(items))
+		for _, item := range items {
+			role, _ := item["role"].(string)
+			text := firstText(item["content"])
+			seen[role+"\x00"+text] = true
+		}
+		for _, ev := range events {
+			role, _ := ev["role"].(string)
+			text := firstText(ev["content"])
+			if !seen[role+"\x00"+text] {
+				seen[role+"\x00"+text] = true
+				items = append(items, ev)
+			}
+		}
 	}
 	if len(items) == 0 {
 		return nil, errors.New("no Codex messages found")
 	}
 	return items, scanner.Err()
+}
+
+func firstText(content any) string {
+	parts, ok := content.([]map[string]any)
+	if !ok || len(parts) == 0 {
+		return ""
+	}
+	s, _ := parts[0]["text"].(string)
+	return s
 }
 
 // Collect moves old session files into the archive folder. It keeps the newest

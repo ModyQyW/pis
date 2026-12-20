@@ -41,13 +41,16 @@ func TestLocalToolsBindWorkspaceAndRequireToken(t *testing.T) {
 	writeDocx(t, workspace, "doc.docx", "workspace text")
 	writeDocx(t, other, "doc.docx", "other text")
 	search := false
-	tools := NewLocalTools(func(id string) (string, bool) {
-		if id == "s1" {
-			return workspace, true
+	tools := NewLocalTools(func(token string) (string, string, bool) {
+		if token == "secret" {
+			return "s1", workspace, true
 		}
-		return "", false
+		if token == "secret2" {
+			return "s2", other, true
+		}
+		return "", "", false
 	}, func() bool { return search })
-	server := httptest.NewServer(tools.Handler("secret"))
+	server := httptest.NewServer(tools.Handler())
 	defer server.Close()
 
 	call := func(method, token, session, path string, body map[string]any) (*http.Response, map[string]any) {

@@ -260,7 +260,6 @@ export default function (pi: ExtensionAPI) {
     if (SENSITIVE.test(fullNorm) || SENSITIVE.test(realNorm)) {
       return "path looks sensitive (credentials or secrets)";
     }
-    if (mode === "write" && full === PLAN_FILE) return null;
     if (mode === "read" || mode === "search") {
       if (
         PROTECTED_READ.test(fullNorm) ||
@@ -276,6 +275,7 @@ export default function (pi: ExtensionAPI) {
     if (PROTECTED_WRITE.test(fullNorm) || PROTECTED_WRITE.test(realNorm)) {
       return "path is protected (repository or agent configuration)";
     }
+    if (mode === "write" && full === PLAN_FILE && real === realPath(PLAN_FILE)) return null;
     if (!insideRoot) {
       return "path is outside the workspace";
     }
@@ -468,9 +468,24 @@ export default function (pi: ExtensionAPI) {
       const action = typeof input.action === "string" ? input.action : "";
       if (["stack", "variables"].includes(action)) return null;
       const base = "the debugger may launch or change state";
-      return action === "start"
-        ? `${base}; adapter: ${debugAdapterCommand(WORKSPACE, projectTrusted)}`
-        : base;
+      if (action !== "start") return base;
+      const program = typeof input.program === "string" ? input.program.slice(0, 120) : "";
+      const cwd = typeof input.cwd === "string" ? input.cwd.slice(0, 120) : "";
+      const args = Array.isArray(input.args)
+        ? input.args
+            .filter((item): item is string => typeof item === "string")
+            .join(" ")
+            .slice(0, 120)
+        : "";
+      const extra = [
+        `adapter: ${debugAdapterCommand(WORKSPACE, projectTrusted)}`,
+        program && `program: ${program}`,
+        args && `args: ${args}`,
+        cwd && `cwd: ${cwd}`,
+      ]
+        .filter(Boolean)
+        .join("; ");
+      return `${base}; ${extra}`;
     }
     if (ENFORCE_RULES && (name === "pis_memory_save" || name === "pis_memory_forget")) {
       return "memory writes are outside the workspace";
@@ -544,7 +559,8 @@ export default function (pi: ExtensionAPI) {
 
   const isPlanFile = (p: string) => {
     if (!p) return false;
-    return resolve(WORKSPACE, expandPath(p)) === PLAN_FILE;
+    const full = resolve(WORKSPACE, expandPath(p));
+    return full === PLAN_FILE && realPath(p) === realPath(PLAN_FILE);
   };
 
   const planInstructions = () => PLAN_INSTRUCTIONS.replace("{PLAN_FILE}", PLAN_FILE);
@@ -923,7 +939,11 @@ export default function (pi: ExtensionAPI) {
         },
         required: ["action"],
       },
-      execute: async (_toolCallId: string, params: Record<string, unknown>) => {
+      execute: async (
+        _toolCallId: string,
+        params: Record<string, unknown>,
+        signal?: AbortSignal,
+      ) => {
         const action = asText(params?.action);
         try {
           if (action === "list") {
@@ -949,12 +969,16 @@ export default function (pi: ExtensionAPI) {
               timeoutMs: 120_000,
             });
             const runId = asText(run.id);
+            if (!runId) return toolText("spawn returned no run id.");
             if (params?.wait === false) {
               return toolText(
                 `Started ${asText(run.name) || agent} as run ${runId}. Use status to watch it.`,
               );
             }
             for (let i = 0; i < 600; i += 1) {
+              if (signal?.aborted) {
+                return toolText(`Cancelled waiting for run ${runId}.`);
+              }
               await delay(1000);
               const current = await agents.request(`/run?id=${encodeURIComponent(runId)}`);
               const status = asText(current.status);
@@ -962,7 +986,7 @@ export default function (pi: ExtensionAPI) {
                 const output: Record<string, unknown> = await agents
                   .request(`/output?id=${encodeURIComponent(runId)}`)
                   .catch(() => ({}));
-                const text = asText(output.output);
+                const text = asText(output.output).slice(0, 64_000);
                 return toolText(
                   `Run ${runId} ${status}.${current.error ? `\nError: ${asText(current.error)}` : ""}\n\n${text || "(no output)"}`,
                 );
@@ -1063,11 +1087,17 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async () => {
+    plan = false;
+    review = false;
+    savedTools = null;
     await disposeLsp();
     await disposeDap();
   });
 
   pi.on("session_start", (_event: any, ctx: any) => {
+    plan = false;
+    review = false;
+    savedTools = null;
     stripDisabledSurfaceTools();
     ctx.ui.setStatus(GUARD_STATUS, POLICY === "off" ? undefined : POLICY);
     const entries = ctx.sessionManager?.getBranch?.() ?? [];

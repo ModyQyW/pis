@@ -28,7 +28,8 @@ type SessionsService struct {
 	schedules       []Schedule
 	schedulesLoaded bool
 	attempts        map[string]int
-	stop            chan struct{}
+	stopCancel      context.CancelFunc
+	schedDone       chan struct{}
 }
 
 // NewSessions creates the session service. trusted reports whether a project
