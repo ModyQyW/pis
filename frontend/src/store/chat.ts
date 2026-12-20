@@ -819,13 +819,13 @@ export const useChat = create<Store>((set, get) => ({
       const starting = Object.values(state.sessions).some((s) => s.status === "loading");
       if (!starting) return;
       set((s) => {
-        const orphan = Object.keys(s.orphan).length < 20 ? s.orphan : {};
-        return {
-          orphan: {
-            ...orphan,
-            [ev.sessionId]: [...(s.orphan[ev.sessionId] ?? []), ev].slice(-200),
-          },
-        };
+        const keys = Object.keys(s.orphan);
+        const orphan = { ...s.orphan };
+        if (keys.length >= 20 && !orphan[ev.sessionId]) {
+          delete orphan[keys[0]!];
+        }
+        orphan[ev.sessionId] = [...(orphan[ev.sessionId] ?? []), ev].slice(-200);
+        return { orphan };
       });
       return;
     }
@@ -834,35 +834,55 @@ export const useChat = create<Store>((set, get) => ({
 
     if (ev.kind === "status") {
       if (ev.status === "exited") {
-        set((s) => ({
-          sessions: {
-            ...s.sessions,
-            [key]: { ...cur, status: "exited", streaming: false, error: ev.error || cur.error },
-          },
-        }));
+        set((s) => {
+          const latest = s.sessions[key];
+          if (!latest) return s;
+          return {
+            sessions: {
+              ...s.sessions,
+              [key]: {
+                ...latest,
+                status: "exited",
+                streaming: false,
+                error: ev.error || latest.error,
+              },
+            },
+          };
+        });
       } else if (ev.status === "ready") {
-        set((s) => ({
-          sessions: { ...s.sessions, [key]: { ...cur, status: "ready" } },
-        }));
+        set((s) => {
+          const latest = s.sessions[key];
+          if (!latest) return s;
+          return { sessions: { ...s.sessions, [key]: { ...latest, status: "ready" } } };
+        });
       } else if (ev.status === "spend-cap") {
-        set((s) => ({
-          sessions: {
-            ...s.sessions,
-            [key]: { ...cur, streaming: false, error: ev.error || "spend cap reached" },
-          },
-        }));
+        set((s) => {
+          const latest = s.sessions[key];
+          if (!latest) return s;
+          return {
+            sessions: {
+              ...s.sessions,
+              [key]: { ...latest, streaming: false, error: ev.error || "spend cap reached" },
+            },
+          };
+        });
       } else if (ev.status === "role-error" && ev.error) {
-        set((s) => ({
-          sessions: { ...s.sessions, [key]: { ...cur, error: ev.error } },
-        }));
+        set((s) => {
+          const latest = s.sessions[key];
+          if (!latest) return s;
+          return { sessions: { ...s.sessions, [key]: { ...latest, error: ev.error } } };
+        });
       }
       return;
     }
     if (ev.kind === "text" || ev.kind === "thinking") {
-      const live = updateLive(cur, ev.kind, ev.contentIndex ?? 0, ev.delta ?? "");
-      set((s) => ({
-        sessions: { ...s.sessions, [key]: { ...cur, live, streaming: true } },
-      }));
+      const kind = ev.kind;
+      set((s) => {
+        const latest = s.sessions[key];
+        if (!latest) return s;
+        const live = updateLive(latest, kind, ev.contentIndex ?? 0, ev.delta ?? "");
+        return { sessions: { ...s.sessions, [key]: { ...latest, live, streaming: true } } };
+      });
       return;
     }
     if (ev.kind === "extension-ui") {
@@ -872,15 +892,20 @@ export const useChat = create<Store>((set, get) => ({
       return;
     }
     if (ev.kind === "error") {
-      set((s) => ({
-        sessions: { ...s.sessions, [key]: { ...cur, error: ev.error || "pi error" } },
-      }));
+      set((s) => {
+        const latest = s.sessions[key];
+        if (!latest) return s;
+        return { sessions: { ...s.sessions, [key]: { ...latest, error: ev.error || "pi error" } } };
+      });
       return;
     }
     if (ev.kind !== "event" || !ev.raw) return;
     const event = ev.raw as PiEvent;
-    const next = reduceEvent(cur, event);
-    set((s) => ({ sessions: { ...s.sessions, [key]: next } }));
+    set((s) => {
+      const latest = s.sessions[key];
+      if (!latest) return s;
+      return { sessions: { ...s.sessions, [key]: reduceEvent(latest, event) } };
+    });
     if (event.type === "agent_settled" && cur.appId) {
       refreshStats(set, key, cur.appId);
     }
@@ -1190,37 +1215,45 @@ function applyExtensionUI(key: string, cur: ChatSession, req: ExtensionUIRequest
     return;
   }
   if (req.method === "setStatus") {
-    const statuses = { ...cur.statuses };
-    if (req.statusKey) {
-      if (req.statusText) statuses[req.statusKey] = req.statusText;
-      else delete statuses[req.statusKey];
-    }
-    useChat.setState((state) => ({
-      sessions: { ...state.sessions, [key]: { ...cur, statuses } },
-    }));
+    useChat.setState((state) => {
+      const latest = state.sessions[key];
+      if (!latest) return state;
+      const statuses = { ...latest.statuses };
+      if (req.statusKey) {
+        if (req.statusText) statuses[req.statusKey] = req.statusText;
+        else delete statuses[req.statusKey];
+      }
+      return { sessions: { ...state.sessions, [key]: { ...latest, statuses } } };
+    });
     return;
   }
   if (req.method === "setWidget") {
-    const widgets = { ...cur.widgets };
-    if (req.widgetKey) {
-      if (req.widgetLines && req.widgetLines.length) widgets[req.widgetKey] = req.widgetLines;
-      else delete widgets[req.widgetKey];
-    }
-    useChat.setState((state) => ({
-      sessions: { ...state.sessions, [key]: { ...cur, widgets } },
-    }));
+    useChat.setState((state) => {
+      const latest = state.sessions[key];
+      if (!latest) return state;
+      const widgets = { ...latest.widgets };
+      if (req.widgetKey) {
+        if (req.widgetLines && req.widgetLines.length) widgets[req.widgetKey] = req.widgetLines;
+        else delete widgets[req.widgetKey];
+      }
+      return { sessions: { ...state.sessions, [key]: { ...latest, widgets } } };
+    });
     return;
   }
   if (req.method === "setTitle") {
-    useChat.setState((state) => ({
-      sessions: { ...state.sessions, [key]: { ...cur, extensionTitle: req.title } },
-    }));
+    useChat.setState((state) => {
+      const latest = state.sessions[key];
+      if (!latest) return state;
+      return { sessions: { ...state.sessions, [key]: { ...latest, extensionTitle: req.title } } };
+    });
     return;
   }
   if (req.method === "set_editor_text") {
-    useChat.setState((state) => ({
-      sessions: { ...state.sessions, [key]: { ...cur, draft: req.text ?? "" } },
-    }));
+    useChat.setState((state) => {
+      const latest = state.sessions[key];
+      if (!latest) return state;
+      return { sessions: { ...state.sessions, [key]: { ...latest, draft: req.text ?? "" } } };
+    });
     return;
   }
   if (

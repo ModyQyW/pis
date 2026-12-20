@@ -63,13 +63,13 @@ func New(executable func() string, emit func(Output), emitExit func(Exit)) *Mana
 	return &Manager{exec: executable, emit: emit, emitExit: emitExit}
 }
 
-var providerRE = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+var providerRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // Start launches `pi auth login <provider>` (account) or with --api-key.
 func (m *Manager) Start(provider string, apiKey bool) (Info, error) {
 	shellpath.Apply()
 	provider = strings.TrimSpace(provider)
-	if !providerRE.MatchString(provider) {
+	if !providerRE.MatchString(provider) || strings.Contains(provider, "..") {
 		return Info{}, errors.New("provider must be a simple id such as anthropic or openai")
 	}
 	exe := m.exec()
@@ -171,9 +171,11 @@ func (m *Manager) wait(s *session) {
 		// The child can exit while the pty still has the final bytes buffered.
 		// Let the reader drain them before closing the descriptor and telling
 		// the UI that the login ended.
+		t := time.NewTimer(2 * time.Second)
 		select {
 		case <-s.readDone:
-		case <-time.After(2 * time.Second):
+			t.Stop()
+		case <-t.C:
 		}
 		close(s.done)
 		m.mu.Lock()
@@ -211,6 +213,8 @@ func (m *Manager) Resize(id string, cols, rows int) error {
 	if cols <= 0 || rows <= 0 {
 		return nil
 	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 }
 
@@ -226,9 +230,11 @@ func (m *Manager) Cancel(id string) error {
 	_, _ = s.ptmx.Write([]byte{3})
 	s.writeMu.Unlock()
 	go func() {
+		t := time.NewTimer(2 * time.Second)
 		select {
 		case <-s.done:
-		case <-time.After(2 * time.Second):
+			t.Stop()
+		case <-t.C:
 			_ = s.cmd.Process.Kill()
 		}
 	}()
@@ -243,6 +249,14 @@ func (m *Manager) Shutdown() {
 	m.mu.Unlock()
 	if s != nil {
 		_ = s.cmd.Process.Kill()
+		s.writeMu.Lock()
 		_ = s.ptmx.Close()
+		s.writeMu.Unlock()
+		t := time.NewTimer(2 * time.Second)
+		select {
+		case <-s.done:
+			t.Stop()
+		case <-t.C:
+		}
 	}
 }

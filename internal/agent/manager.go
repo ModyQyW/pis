@@ -1063,12 +1063,15 @@ func (m *Manager) observe(id string, raw []byte) {
 	m.mu.Unlock()
 	if abort != nil {
 		go func() {
-			_ = abort.write(map[string]any{"type": "abort"})
+			msg := fmt.Sprintf("Spend cap reached at $%.4f. The run was stopped.", capCost)
+			if err := abort.write(map[string]any{"type": "abort"}); err != nil {
+				msg = fmt.Sprintf("Spend cap reached at $%.4f, but abort failed: %v", capCost, err)
+			}
 			m.emit(Event{
 				SessionID: id,
 				Kind:      "status",
 				Status:    "spend-cap",
-				Error:     fmt.Sprintf("Spend cap reached at $%.4f. The run was stopped.", capCost),
+				Error:     msg,
 			})
 		}()
 	}

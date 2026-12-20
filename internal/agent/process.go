@@ -69,10 +69,12 @@ func startProcess(opts processOptions) (*process, error) {
 	// final records from pi.
 	outR, outW, err := os.Pipe()
 	if err != nil {
+		_ = stdin.Close()
 		return nil, err
 	}
 	errR, errW, err := os.Pipe()
 	if err != nil {
+		_ = stdin.Close()
 		_ = outR.Close()
 		_ = outW.Close()
 		return nil, err

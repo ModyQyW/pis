@@ -152,7 +152,7 @@ func main() {
 		log.Printf("pis: local tools endpoint: %v", err)
 	}
 	// A background download reports through the same top-bar button.
-	updater.OnInstalled(svc.MarkUpdateInstalled)
+	updater.OnInstalled(func() { app.MarkUpdateInstalled(svc) })
 	if mygo.IsDev() {
 		if open := os.Getenv("PIS_OPEN"); open != "" {
 			if _, err := svc.OpenProject(open); err != nil {

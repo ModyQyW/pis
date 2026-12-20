@@ -99,8 +99,9 @@ func (s *Service) DownloadUpdate() (UpdateStatus, error) {
 }
 
 // MarkUpdateInstalled records an update the plugin installed in the
-// background, so the top-bar button appears.
-func (s *Service) MarkUpdateInstalled() {
+// background, so the top-bar button appears. It is a package-level helper so
+// it stays off the Desktop IPC binding.
+func MarkUpdateInstalled(s *Service) {
 	s.updateMu.Lock()
 	s.updateReady = true
 	s.updateMu.Unlock()
