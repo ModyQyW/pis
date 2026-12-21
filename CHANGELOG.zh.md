@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.45（2026-12-21）
+
+- 删除尚未落盘的“新对话”时，显示友好的 `新对话已关闭。` 提示，不再误报为 `not a pi session file` 错误。
+- 将输入框（Composer）的聚焦样式从内部 `textarea` 移至外层圆角卡片（`border-brand` 搭配浅色 `ring-1`），与卡片轮廓保持一致。
+- 将用户消息中的 `<skill name="..." location="...">...</skill>` 块折叠为可展开的 `SkillBadge` 标签（`技能：{name}`），仅在展开时显示路径和正文。
+- 推导会话标题时去掉 skill 块，仅含 skill 块的消息显示为 `/skill:{name}`。
+- 新增 `frontend/src/lib/skill-blocks.ts` 及其单元测试 `frontend/src/lib/skill-blocks.test.ts`。
+
 ## 0.0.44（2026-12-21）
 
 - 升级 Go 模块（`[github.com/egoist/mygo](https://github.com/egoist/mygo)` v0.11.1 及间接依赖）与 Bun/NPM 依赖（`mygo-runtime` 0.11.1、`mygo-cli` 0.11.1、`typescript` 7.1.2、`vite` 8.4.4、`vite-plus` 1.11.1、`vitest` 5.1.2、`@rspress/core` 2.2.0、`@base-ui/react` 1.10.0、`lucide-react` 1.94.0、`streamdown` 2.8.3 等），并重新生成 `frontend/src/mygo.ts`。

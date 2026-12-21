@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.45 (2026-12-21)
+
+- Show a friendly `New chat closed.` toast when you delete an unsaved new chat that has no session file on disk yet.
+- Move the Composer focus ring from the inner `textarea` to the outer rounded card (`border-brand` with a subtle `ring-1`) so focus styling matches the card shape.
+- Collapse `<skill name="..." location="...">...</skill>` blocks in user messages into an expandable `SkillBadge` chip (`Skill: {name}`) showing the skill path and body only when expanded.
+- Derive session titles from user text without skill blocks, using `/skill:{name}` when a message contains only a skill block.
+- Add `frontend/src/lib/skill-blocks.ts` with unit tests in `frontend/src/lib/skill-blocks.test.ts`.
+
 ## 0.0.44 (2026-12-21)
 
 - Upgrade Go modules (`[github.com/egoist/mygo](https://github.com/egoist/mygo)` v0.11.1 and indirect deps) and Bun/NPM dependencies (`mygo-runtime` 0.11.1, `mygo-cli` 0.11.1, `typescript` 7.1.2, `vite` 8.4.4, `vite-plus` 1.11.1, `vitest` 5.1.2, `@rspress/core` 2.2.0, `@base-ui/react` 1.10.0, `lucide-react` 1.94.0, `streamdown` 2.8.3, and related packages). Regenerate `frontend/src/mygo.ts`.
