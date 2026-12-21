@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,7 +47,7 @@ func (a *AgentAPI) Start(ctx context.Context, req agent.StartRequest) (agent.Ses
 		if a.sessions != nil && !a.sessions.allowedPath(path) {
 			return agent.SessionInfo{}, errors.New("not a pi session file")
 		}
-		info, err := os.Stat(path)
+		info, err := os.Lstat(path)
 		if err != nil || !info.Mode().IsRegular() {
 			return agent.SessionInfo{}, errors.New("not a regular session file")
 		}
@@ -57,9 +58,11 @@ func (a *AgentAPI) Start(ctx context.Context, req agent.StartRequest) (agent.Ses
 		clean.Path = abs
 	}
 	if cwd := strings.TrimSpace(clean.Cwd); cwd != "" && a.app != nil {
-		if info, err := a.app.WorkspaceTrust(cwd); err == nil {
-			clean.Trusted = info.Effective
+		info, err := a.app.WorkspaceTrust(cwd)
+		if err != nil {
+			return agent.SessionInfo{}, fmt.Errorf("check workspace trust: %w", err)
 		}
+		clean.Trusted = info.Effective
 	}
 	return a.mgr.Start(ctx, clean)
 }

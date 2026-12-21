@@ -100,6 +100,9 @@ func TestLocalToolsBindWorkspaceAndRequireToken(t *testing.T) {
 	if resp, _ := call(http.MethodPost, "secret", "gone", "/document/read", map[string]any{"path": "doc.docx"}); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("unknown session status = %d", resp.StatusCode)
 	}
+	if resp, _ := call(http.MethodPost, "secret", "s2", "/document/read", map[string]any{"path": "doc.docx"}); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-session token status = %d", resp.StatusCode)
+	}
 	if resp, _ := call(http.MethodPost, "secret", "s1", "/document/read", map[string]any{"path": "../" + filepath.Base(other) + "/doc.docx"}); resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("outside path status = %d", resp.StatusCode)
 	}

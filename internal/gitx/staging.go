@@ -337,8 +337,6 @@ func checkDiffGitHeader(rest string) error {
 		}
 		parts = append(parts, s[:idx])
 		s = s[idx+1:]
-		// If two unquoted paths have no quotes, standard git headers hold
-		// two tokens separated by a single space unless filenames contain spaces.
 	}
 	for _, part := range parts {
 		if err := checkPatchPath(part); err != nil {

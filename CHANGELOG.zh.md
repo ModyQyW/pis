@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.43（2026-12-21）
+
+- 在 `AgentAPI.Start` 中使用 `os.Lstat` 检查会话恢复文件以拒绝符号链接，并返回工作区信任查询错误而非忽略。
+- 更新 `LocalTools.Handler` 文档注释，使其与按会话校验 `X-Pis-Token` 和 `X-Pis-Session` 的实现一致。
+- 返回 `internal/bridge/bridge.go` 中 `os.Chmod` 的错误，以及 `internal/sandbox/sandbox.go` 中写入沙箱 `pid` 文件的错误。
+- 在 `internal/bridge/bridge.ts` 中提取 `resetSessionMode`，由 `session_start` 和 `session_shutdown` 共同调用。
+- 将 `internal/sessions/ops.go` 中 `Redact` 和 `Import` 的 Go 文档注释移回函数上方，并移除 `internal/gitx/staging.go` 中的过时注释。
+- 在 `internal/app/local_tools_test.go` 中新增跨会话令牌拒绝测试，并在 `internal/auth/auth_test.go` 中新增无效 provider 拒绝测试。
+- 统一 `README.md`、`README.zh.md`、`docs-dev/history.md` 和 `docs-dev/history.zh.md` 中的当前公开版本号。
+
 ## 0.0.42（2026-12-20）
 
 - 加固登录 PTY 处理：收紧 `providerRE` 以拒绝前导标点与 `..`，在 `Resize()` 中为 `pty.Setsize`、在 `Shutdown()` 中为 `ptmx.Close()` 加 `writeMu` 锁，在 `wait()` 和 `Cancel()` 中将 `time.After` 替换为可停止的 `time.NewTimer`，并在关闭时短暂等待 `<-s.done`。

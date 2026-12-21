@@ -103,3 +103,12 @@ func TestSecondLoginIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStartRejectsInvalidProvider(t *testing.T) {
+	m := New(func() string { return "pi" }, func(Output) {}, func(Exit) {})
+	for _, provider := range []string{".anthropic", "-openai", "foo..bar", ".."} {
+		if _, err := m.Start(provider, false); err == nil {
+			t.Fatalf("provider %q must be rejected", provider)
+		}
+	}
+}

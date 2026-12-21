@@ -338,7 +338,7 @@ func redactValue(value any) any {
 	}
 }
 
-// Redact writes a copy of a session with secrets and email addresses masked.
+// readRegularSessionFile reads a regular, non-symlink session file within the size limit.
 func readRegularSessionFile(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -365,6 +365,7 @@ func readRegularSessionFile(path string) ([]byte, error) {
 	return data, nil
 }
 
+// Redact writes a copy of a session with secrets and email addresses masked.
 func Redact(path, dest string) (string, error) {
 	if !strings.HasSuffix(strings.ToLower(path), ".jsonl") {
 		return "", errors.New("not a session file")
@@ -409,7 +410,7 @@ func Redact(path, dest string) (string, error) {
 	return dest, nil
 }
 
-// Import converts a session from pi, Claude Code, or Codex into a pi session.
+// isPiSessionHeader reports whether the first non-empty line is a pi session header.
 func isPiSessionHeader(text string) bool {
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
@@ -424,6 +425,7 @@ func isPiSessionHeader(text string) bool {
 	return false
 }
 
+// Import converts a session from pi, Claude Code, or Codex into a pi session.
 func Import(agent, source, cwd string, allowProject bool) (string, error) {
 	data, err := readRegularSessionFile(source)
 	if err != nil {

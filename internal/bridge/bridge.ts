@@ -1086,18 +1086,20 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
-  pi.on("session_shutdown", async () => {
+  const resetSessionMode = () => {
     plan = false;
     review = false;
     savedTools = null;
+  };
+
+  pi.on("session_shutdown", async () => {
+    resetSessionMode();
     await disposeLsp();
     await disposeDap();
   });
 
   pi.on("session_start", (_event: any, ctx: any) => {
-    plan = false;
-    review = false;
-    savedTools = null;
+    resetSessionMode();
     stripDisabledSurfaceTools();
     ctx.ui.setStatus(GUARD_STATUS, POLICY === "off" ? undefined : POLICY);
     const entries = ctx.sessionManager?.getBranch?.() ?? [];

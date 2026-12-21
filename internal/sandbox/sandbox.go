@@ -123,7 +123,10 @@ func Wrap(exe string, args []string, w Writes) (string, []string, func(), error)
 		return "", nil, noop, err
 	}
 	cleanup := func() { os.RemoveAll(dir) }
-	_ = os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(os.Getpid())), 0o600)
+	if err := os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		cleanup()
+		return "", nil, noop, err
+	}
 	path := filepath.Join(dir, "profile.sb")
 	if err := os.WriteFile(path, []byte(renderProfile(w)), 0o600); err != nil {
 		cleanup()

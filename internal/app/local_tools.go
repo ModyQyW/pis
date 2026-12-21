@@ -55,9 +55,8 @@ type localDocumentResponse struct {
 	Notice    string `json:"notice,omitempty"`
 }
 
-// Handler returns the authenticated HTTP handler for the bridge. If token is
-// non-empty it acts as a fallback guard checked only alongside session lookup;
-// production wires per-session tokens via sessionByToken.
+// Handler returns the authenticated HTTP handler for the bridge.
+// Requests must include matching X-Pis-Token and X-Pis-Session headers for a live session.
 func (a *LocalTools) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/web/fetch", func(w http.ResponseWriter, r *http.Request) {

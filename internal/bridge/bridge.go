@@ -112,8 +112,7 @@ func Ensure(dir string) (string, error) {
 // file is left alone so a quiet launch does not touch app data.
 func writeFile(path, source string) error {
 	if data, err := os.ReadFile(path); err == nil && string(data) == source {
-		_ = os.Chmod(path, 0o600)
-		return nil
+		return os.Chmod(path, 0o600)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".pis-bridge-*")
 	if err != nil {

@@ -17,7 +17,7 @@ PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 R
 
 V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。CI 在 macOS、Windows 和 Linux 上运行运行时自检。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作、多根目录工作区、安全扫描、诊断、协作和桌面外壳均可用。
 
-当前公开版本是 **[0.0.41](https://github.com/ModyQyW/pis/releases/tag/v0.0.41)**。更新 feed 指向 `0.0.41`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.43](https://github.com/ModyQyW/pis/releases/tag/v0.0.43)**。更新 feed 指向 `0.0.43`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 

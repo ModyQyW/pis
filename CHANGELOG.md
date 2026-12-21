@@ -2,6 +2,16 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.43 (2026-12-21)
+
+- Check session resume files with `os.Lstat` in `AgentAPI.Start` to reject symlinks. Return workspace trust lookup errors instead of ignoring them.
+- Update the `LocalTools.Handler` doc comment to match per-session `X-Pis-Token` and `X-Pis-Session` checks.
+- Return errors from `os.Chmod` in `internal/bridge/bridge.go` and from writing the sandbox `pid` file in `internal/sandbox/sandbox.go`.
+- Extract `resetSessionMode` in `internal/bridge/bridge.ts` to share session mode resets between `session_start` and `session_shutdown`.
+- Restore the Go doc comments directly above `Redact` and `Import` in `internal/sessions/ops.go`, and remove the obsolete comment in `internal/gitx/staging.go`.
+- Add tests for cross-session token rejection in `internal/app/local_tools_test.go` and invalid provider rejection in `internal/auth/auth_test.go`.
+- Align the current public release version across `README.md`, `README.zh.md`, `docs-dev/history.md`, and `docs-dev/history.zh.md`.
+
 ## 0.0.42 (2026-12-20)
 
 - Harden auth pty handling: tighten `providerRE` to reject leading punctuation and `..`, lock `writeMu` around `pty.Setsize` in `Resize()` and `ptmx.Close()` in `Shutdown()`, replace `time.After` with stopped `time.NewTimer` in `wait()` and `Cancel()`, and wait briefly for `<-s.done` on shutdown.
