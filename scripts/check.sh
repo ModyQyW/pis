@@ -27,6 +27,9 @@ echo "== i18n coverage"
 bun run check:i18n
 echo "== vite+ format, lint, and typecheck"
 bun run check:web
+echo "== bridge typecheck"
+bun run check:bridge
+
 echo "== bridge tests"
 bun run test:bridge
 echo "== frontend tests"

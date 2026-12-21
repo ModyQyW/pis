@@ -725,7 +725,7 @@ describe("bridge plan and path rules", () => {
     expect(details?.plan).toContain("# Plan");
     const empty = await tool.execute({ plan: "   " });
     expect(empty.terminate).toBeUndefined();
-    expect(empty.content[0].text).toContain("Write the complete plan");
+    expect(empty.content[0]?.text).toContain("Write the complete plan");
   });
 
   it("blocks git push in plan mode", async () => {

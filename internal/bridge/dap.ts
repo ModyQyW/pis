@@ -163,7 +163,7 @@ function normalizeConfig(raw: Record<string, unknown>, root: string): ResolvedCo
   if (raw.command !== undefined && command.length === 0) {
     throw new Error("command must not be empty.");
   }
-  if (command.length > 0 && command[0].trim() === "") {
+  if (command.length > 0 && (command[0]?.trim() ?? "") === "") {
     throw new Error("command[0] must not be empty.");
   }
   const transport =
@@ -610,8 +610,10 @@ class DapChannel {
     const index = this.eventWaiters.findIndex((waiter) => waiter.event === event);
     if (index >= 0) {
       const waiter = this.eventWaiters.splice(index, 1)[0];
-      clearTimeout(waiter.timer);
-      waiter.resolve(body);
+      if (waiter) {
+        clearTimeout(waiter.timer);
+        waiter.resolve(body);
+      }
       return;
     }
     const queue = this.eventQueue.get(event) ?? [];
@@ -649,8 +651,9 @@ class DapSession {
 
   private async connect(): Promise<void> {
     const config = this.config;
-    if (config.command.length > 0) {
-      const child = spawn(config.command[0], config.command.slice(1), {
+    const [command, ...args] = config.command;
+    if (command) {
+      const child = spawn(command, args, {
         cwd: config.cwd ?? this.root,
         env: process.env,
         stdio: config.transport === "stdio" ? "pipe" : ["ignore", "pipe", "pipe"],

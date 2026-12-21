@@ -342,6 +342,9 @@ class LspClient {
 
   private async initialize(): Promise<void> {
     const [command, ...args] = this.config.command;
+    if (!command) {
+      throw new Error("The language server command must not be empty.");
+    }
     const child = spawn(command, args, {
       cwd: this.cwd,
       stdio: ["pipe", "pipe", "ignore"],
@@ -1117,7 +1120,7 @@ function sourceLine(
     cache.set(absolutePath, lines);
   }
   if (!lines || line < 0 || line >= lines.length) return null;
-  return lines[line].trim().slice(0, MAX_SOURCE_LINE);
+  return lines[line]?.trim().slice(0, MAX_SOURCE_LINE) ?? null;
 }
 
 function collectWorkspaceEdits(value: unknown): Map<string, TextEdit[]> {
@@ -1189,7 +1192,9 @@ function offsetAt(starts: number[], length: number, position: Position): number 
     throw new Error("line is outside the file");
   }
   const start = starts[position.line];
-  const next = position.line + 1 < starts.length ? starts[position.line + 1] : length + 1;
+  if (start === undefined) throw new Error("line is outside the file");
+  const nextLineStart = position.line + 1 < starts.length ? starts[position.line + 1] : undefined;
+  const next = nextLineStart ?? length + 1;
   const end = Math.min(next - 1, length);
   const offset = start + position.character;
   if (offset > end) throw new Error("column is outside the line");

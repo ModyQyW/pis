@@ -1490,6 +1490,27 @@ const zh: Record<string, string> = {
     "关闭后，PiS 会在新对话中阻止所有浏览器工具调用。包仍保持安装。",
   "When off, PiS blocks every desktop tool call in new chats. The package stays installed.":
     "关闭后，PiS 会在新对话中阻止所有桌面工具调用。包仍保持安装。",
+  "Checkpoint label (optional)": "检查点标签（可选）",
+  "Checkpoint restored": "检查点已恢复",
+  "Checkpoint saved": "检查点已保存",
+  Checkpoints: "检查点",
+  "Checkpoints…": "检查点…",
+  Diff: "差异",
+  "Loading checkpoints…": "正在加载检查点…",
+  "Loading diff…": "正在加载差异…",
+  "Manual checkpoint": "手动检查点",
+  "No changes since this checkpoint.": "自此检查点以来没有变更。",
+  "No checkpoints saved for this session yet.": "此会话尚未保存任何检查点。",
+  "Open a project to manage checkpoints.": "打开项目以管理检查点。",
+  Restore: "恢复",
+  "Restore checkpoint": "恢复检查点",
+  "Restore checkpoint?": "确定恢复检查点？",
+  "Save checkpoint": "保存检查点",
+  "Save Git snapshots of tracked files at any turn and restore them later.":
+    "在任意轮次保存已跟踪文件的 Git 快照，以便稍后恢复。",
+  "Saved checkpoints": "已保存的检查点",
+  "This restores tracked files to commit {commit}. Uncommitted changes to tracked files will be overwritten.":
+    "这将把已跟踪文件恢复到提交 {commit}。对已跟踪文件的未提交变更将被覆盖。",
 };
 
 /** The Chinese translation map; the coverage check imports it. */

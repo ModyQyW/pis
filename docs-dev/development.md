@@ -50,6 +50,7 @@ The browser preview writes to no real file, so a `code-inspector` jump needs the
 | `bun run format` | `go fmt` and Vite+ formatting |
 | `bun run check` | Full check gate |
 | `bun run check:web` | Vite+ formatting, lint, and type checks |
+| `bun run check:bridge` | Strict TypeScript check for `internal/bridge` |
 | `bun run check:i18n` | Chinese translation key coverage check |
 | `bun run check:docs` | Local Markdown link and anchor check |
 | `bun run test` | Frontend Vitest |
@@ -72,11 +73,12 @@ The full gate `scripts/check.sh` runs:
 2. Go build, vet, and test, excluding Go packages in `node_modules`.
 3. Translation key coverage check (`bun run check:i18n`).
 4. Vite+ format, lint, and type checks.
-5. bridge Bun tests.
-6. Frontend Vitest.
-7. Production frontend build.
-8. Local documentation link and anchor check (`bun run check:docs`).
-9. User documentation build in English and Chinese.
+5. Bridge strict TypeScript check (`bun run check:bridge`).
+6. Bridge Bun tests.
+7. Frontend Vitest.
+8. Production frontend build.
+9. Local documentation link and anchor check (`bun run check:docs`).
+10. User documentation build in English and Chinese.
 
 Before a commit:
 

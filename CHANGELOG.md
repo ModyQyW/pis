@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.44 (2026-12-21)
+
+- Upgrade Go modules (`[github.com/egoist/mygo](https://github.com/egoist/mygo)` v0.11.1 and indirect deps) and Bun/NPM dependencies (`mygo-runtime` 0.11.1, `mygo-cli` 0.11.1, `typescript` 7.1.2, `vite` 8.4.4, `vite-plus` 1.11.1, `vitest` 5.1.2, `@rspress/core` 2.2.0, `@base-ui/react` 1.10.0, `lucide-react` 1.94.0, `streamdown` 2.8.3, and related packages). Regenerate `frontend/src/mygo.ts`.
+- Add `internal/bridge/tsconfig.json` and wire `bun run check:bridge` into `scripts/check.sh` and `.github/workflows/ci.yml`. Fix 31 strict TypeScript diagnostics in `internal/bridge/bridge.test.ts`, `internal/bridge/dap.ts`, and `internal/bridge/lsp.ts`.
+- Extract usage ledger types and functions from `internal/agent/manager.go` into `internal/agent/usage.go`.
+- Extract file lock and JSON/JSONC IO helpers from `internal/piconf/piconf.go` into `internal/piconf/io.go`.
+- Add Git workspace checkpoints (`internal/gitx/checkpoint.go`, `CheckpointsDialog`, session menu item, and command palette entry) to save, diff, and restore tracked file snapshots.
+
 ## 0.0.43 (2026-12-21)
 
 - Check session resume files with `os.Lstat` in `AgentAPI.Start` to reject symlinks. Return workspace trust lookup errors instead of ignoring them.

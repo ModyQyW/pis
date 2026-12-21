@@ -65,6 +65,7 @@ import { TrustDialog } from "../components/TrustDialog";
 import { VibeDialog } from "../components/VibeDialog";
 import { WebPreviewDialog } from "../components/WebPreviewDialog";
 import { WorkspaceRootsDialog } from "../components/WorkspaceRootsDialog";
+import { CheckpointsDialog } from "../components/CheckpointsDialog";
 import { WorktreeDialog } from "../components/WorktreeDialog";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
@@ -119,6 +120,7 @@ export function App() {
   const [updateReady, setUpdateReady] = useState(false);
   const piConfigChecked = useRef(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
+  const [checkpointsOpen, setCheckpointsOpen] = useState(false);
   const [treeOpen, setTreeOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
@@ -1314,6 +1316,13 @@ export function App() {
         run: () => setWorktreeOpen(true),
       },
       {
+        id: "checkpoints",
+        label: "Checkpoints…",
+        group: "Session",
+        icon: FolderGit2,
+        run: () => setCheckpointsOpen(true),
+      },
+      {
         id: "tree",
         label: "Session tree…",
         group: "Session",
@@ -1726,6 +1735,7 @@ export function App() {
                 onCompactFocus={() => setCompactDialog({ mode: "compact" })}
                 onClearContext={() => void handleClearContext()}
                 onMoveWorktree={() => setWorktreeOpen(true)}
+                onCheckpoints={() => setCheckpointsOpen(true)}
                 onHandoff={() => setCompactDialog({ mode: "handoff" })}
                 onShake={() => setCompactDialog({ mode: "shake" })}
                 onSchedule={() => setScheduleOpen(true)}
@@ -2081,6 +2091,12 @@ export function App() {
           setCollectConfirm(false);
           await handleCollectSessions();
         }}
+      />
+      <CheckpointsDialog
+        open={checkpointsOpen}
+        onOpenChange={setCheckpointsOpen}
+        workspace={displayWorkspace?.path}
+        sessionId={active?.appId}
       />
       <WorktreeDialog
         open={worktreeOpen}

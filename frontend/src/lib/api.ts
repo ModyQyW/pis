@@ -57,6 +57,7 @@ import {
   type UpdatePreferences,
   type UpdateStatus,
   type Workspace,
+  type Checkpoint,
   type Worktree,
   type CatalogItem,
   type Schedule,
@@ -643,6 +644,31 @@ export const api = {
   async removeWorktree(workspace: string, path: string, force: boolean): Promise<void> {
     if (!insideShell) return;
     await Git.removeWorktree(workspace, path, force);
+  },
+  async createCheckpoint(workspace: string, sessionID: string, label: string): Promise<Checkpoint> {
+    if (!insideShell) {
+      return {
+        id: String(Date.now()),
+        sessionId: sessionID,
+        workspace,
+        commit: "0000000000000000000000000000000000000000",
+        label,
+        createdAt: new Date().toISOString(),
+      };
+    }
+    return Git.createCheckpoint(workspace, sessionID, label);
+  },
+  async listCheckpoints(workspace: string, sessionID: string): Promise<Checkpoint[]> {
+    if (!insideShell) return [];
+    return Git.listCheckpoints(workspace, sessionID);
+  },
+  async diffCheckpoint(workspace: string, commit: string): Promise<string> {
+    if (!insideShell) return "";
+    return Git.diffCheckpoint(workspace, commit);
+  },
+  async restoreCheckpoint(workspace: string, commit: string): Promise<void> {
+    if (!insideShell) return;
+    await Git.restoreCheckpoint(workspace, commit);
   },
   async listFiles(workspace: string, limit = 300): Promise<Hit[]> {
     if (!insideShell) {

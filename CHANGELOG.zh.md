@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.44（2026-12-21）
+
+- 升级 Go 模块（`[github.com/egoist/mygo](https://github.com/egoist/mygo)` v0.11.1 及间接依赖）与 Bun/NPM 依赖（`mygo-runtime` 0.11.1、`mygo-cli` 0.11.1、`typescript` 7.1.2、`vite` 8.4.4、`vite-plus` 1.11.1、`vitest` 5.1.2、`@rspress/core` 2.2.0、`@base-ui/react` 1.10.0、`lucide-react` 1.94.0、`streamdown` 2.8.3 等），并重新生成 `frontend/src/mygo.ts`。
+- 新增 `internal/bridge/tsconfig.json`，将 `bun run check:bridge` 接入 `scripts/check.sh` 与 `.github/workflows/ci.yml`，修复 `internal/bridge/bridge.test.ts`、`internal/bridge/dap.ts` 与 `internal/bridge/lsp.ts` 中的 31 项严格 TypeScript 诊断。
+- 将 `internal/agent/manager.go` 中的用量账本类型与函数提取至 `internal/agent/usage.go`。
+- 将 `internal/piconf/piconf.go` 中的文件锁与 JSON/JSONC IO 辅助函数提取至 `internal/piconf/io.go`。
+- 新增 Git 工作区检查点功能（`internal/gitx/checkpoint.go`、`CheckpointsDialog`、会话菜单项及命令面板入口），支持保存、查看差异和恢复已跟踪文件快照。
+
 ## 0.0.43（2026-12-21）
 
 - 在 `AgentAPI.Start` 中使用 `os.Lstat` 检查会话恢复文件以拒绝符号链接，并返回工作区信任查询错误而非忽略。

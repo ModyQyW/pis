@@ -116,6 +116,16 @@ export interface Check {
   description?: string;
 }
 
+/** Checkpoint is a saved Git snapshot of a workspace at a turn boundary. */
+export interface Checkpoint {
+  id: string;
+  sessionId?: string;
+  workspace: string;
+  commit: string;
+  label?: string;
+  createdAt: string;
+}
+
 /**
  * CommitRequest describes one commit. Paths select what to commit; when it
  * is empty, the real index is committed as it stands.
@@ -202,10 +212,8 @@ export interface Entry {
   fromId?: string;
 }
 
-/** Event is the app-wide stream for one session. */
 export interface Event {
   sessionId: string;
-  /** status | event | text | thinking | error */
   kind: string;
   status?: string;
   error?: string;
@@ -311,11 +319,8 @@ export interface Hit {
   name: string;
 }
 
-/** Image is an image attached to a prompt. */
 export interface Image {
-  /** "image" */
   type: string;
-  /** base64 */
   data: string;
   mimeType: string;
 }
@@ -390,7 +395,6 @@ export interface MenuCommand {
   command: string;
 }
 
-/** Model is the subset of pi's model object the UI needs. */
 export interface Model {
   id: string;
   name: string;
@@ -552,16 +556,13 @@ export interface PrewalkSettings {
   source?: string;
 }
 
-/** PromptRequest sends a message. */
 export interface PromptRequest {
   sessionId: string;
   message: string;
   images?: Image[];
-  /** Behavior is "" for a new run, "steer" or "followUp" while streaming. */
   behavior?: string;
 }
 
-/** PromptResult reports what happened to a submitted prompt. */
 export interface PromptResult {
   disposition: string;
 }
@@ -759,7 +760,6 @@ export interface Server {
   enabled: boolean;
 }
 
-/** SessionInfo is the app's view of one live pi process. */
 export interface SessionInfo {
   id: string;
   piSessionId: string;
@@ -773,21 +773,10 @@ export interface SessionInfo {
   autoCompaction: boolean;
   messageCount: number;
   startedAt: string;
-  /**
-   * Internal marks a session that PiS started for a subagent. The chat
-   * list never opens one directly; the Agents view owns it.
-   */
   internal?: boolean;
-  /** Parent is the app session that started this one. */
   parent?: string;
-  /** Agent is the definition id of the subagent that owns this session. */
   agent?: string;
-  /** Roots are the additional workspace roots this session may read and write. */
   roots?: string[];
-  /**
-   * Sandboxed reports that the process runs inside PiS's sandbox. Its root
-   * set is fixed at start, because an OS sandbox cannot widen live.
-   */
   sandboxed?: boolean;
 }
 
@@ -861,53 +850,21 @@ export interface Snapshot {
   warnings?: string[];
 }
 
-/** StartRequest opens a new session or resumes an existing one. */
 export interface StartRequest {
-  /**
-   * ID is an optional app id for a new session (letters, numbers, . _ -).
-   * Ignored when Path is set.
-   */
   id?: string;
-  /**
-   * Cwd is the project directory. Required for a new session; for a resume
-   * it defaults to the session header's cwd when empty.
-   */
   cwd?: string;
-  /** Path resumes a session JSONL file. */
   path?: string;
-  /** Name sets the display name of a new session. */
   name?: string;
-  /** Trusted passes --approve, allowing project-local pi resources. */
   trusted: boolean;
-  /** BridgePath is the bundled extension loaded with -e. */
   bridgePath?: string;
-  /** Role applies a configured model role after the session starts. */
   role?: string;
-  /**
-   * Model overrides both the role and pi's default. An empty value keeps
-   * pi's model.
-   */
   model?: ModelChoice;
-  /** SystemPrompt appends instructions for a PiS-owned subagent. */
   systemPrompt?: string;
-  /** Tools is an allowlist of pi tool names. Empty keeps pi's defaults. */
   tools?: string[];
-  /**
-   * GuardPolicy overrides the manager's approval policy for this session.
-   * Subagents use "off" because no person watches every child call.
-   */
   guardPolicy?: string;
-  /**
-   * EnforceRules makes the bridge apply permission deny rules and
-   * protected-path checks while approvals are off. Child agents and Vibe
-   * workers set it because they have no approval surface.
-   */
   enforceRules?: boolean;
-  /** Parent is the app session that started this one. */
   parent?: string;
-  /** Internal marks a subagent session. */
   internal?: boolean;
-  /** Agent is the definition id of a subagent session. */
   agent?: string;
 }
 
@@ -972,7 +929,6 @@ export interface Transcript {
 
 export type TrustDecision = string;
 
-/** UIResponse answers an extension dialog request. */
 export interface UIResponse {
   id: string;
   value?: string;
@@ -1007,7 +963,6 @@ export interface UpdateStatusChanged {
   status: UpdateStatus;
 }
 
-/** UsageDay is the sum of settled runs on one local date. */
 export interface UsageDay {
   date: string;
   cost: number;
@@ -1015,7 +970,6 @@ export interface UsageDay {
   runs: number;
 }
 
-/** UsageToday is the local spend summary for the current day. */
 export interface UsageToday {
   date: string;
   cost: number;
@@ -1138,11 +1092,6 @@ export const Desktop = {
    */
   importAgentConfig: bind<[string], AgentImport>("Desktop.ImportAgentConfig", (workspace: string) => [workspace]),
   /**
-   * MarkUpdateInstalled records an update the plugin installed in the
-   * background, so the top-bar button appears.
-   */
-  markUpdateInstalled: bind<[], void>("Desktop.MarkUpdateInstalled", () => []),
-  /**
    * Notify shows a native completion notification when the user enabled them.
    * id groups notifications by session; title and body are truncated by the
    * platform, but are bounded here so a long session name cannot bloat state.
@@ -1227,29 +1176,24 @@ export const Desktop = {
   workspaceTrust: bind<[string], Info>("Desktop.WorkspaceTrust", (workspace: string) => [workspace]),
 } as const;
 
-/** Manager owns one pi RPC process per open session. */
+/**
+ * AgentAPI is the page-facing facade over agent.Manager. Internal mutators
+ * (SetGuardPolicy, SetSandbox, SetExecutable, SetBridgePath, etc.) stay off
+ * the renderer IPC surface.
+ */
 export const Agent = {
-  /** Abort stops the current operation. */
+  /** Abort stops the current operation in a session. */
   abort: bind<[string], void>("Agent.Abort", (id: string) => [id]),
-  /**
-   * ApplyRole switches the session to a role's model and thinking level. It
-   * tries the role's fallbacks when set_model fails and returns the last error.
-   */
+  /** ApplyRole switches the session to a configured role. */
   applyRole: bind<[string, string], Model>("Agent.ApplyRole", (id: string, role: string) => [id, role]),
   /** Clone duplicates the active branch into a new session. */
   clone: bind<[string], SessionInfo>("Agent.Clone", (id: string) => [id]),
   /** Close stops one session. */
   close: bind<[string], void>("Agent.Close", (id: string) => [id]),
-  /** CloseByFile stops every live process for a session file. */
-  closeByFile: bind<[string], void>("Agent.CloseByFile", (path: string) => [path]),
   /** Compact compacts the context manually. */
   compact: bind<[string], unknown>("Agent.Compact", (id: string) => [id]),
-  /** CompactWithFocus compacts the session and directs the summary with focus text. */
+  /** CompactWithFocus compacts the context with focus instructions. */
   compactWithFocus: bind<[string, string], unknown>("Agent.CompactWithFocus", (id: string, focus: string) => [id, focus]),
-  /** Executable returns the configured binary, or resolves pi from PATH. */
-  executable: bind<[], string>("Agent.Executable", () => []),
-  /** ExportHtml asks a live session's pi to export HTML next to the session. */
-  exportHtml: bind<[string], string>("Agent.ExportHtml", (path: string) => [path]),
   /** Fork creates a new independent session from an earlier user message. */
   fork: bind<[string, string], SessionInfo>("Agent.Fork", (id: string, entryID: string) => [id, entryID]),
   /** GetCommands returns pi's extension commands, prompt templates, and skills. */
@@ -1260,71 +1204,31 @@ export const Agent = {
   getModels: bind<[string], Model[]>("Agent.GetModels", (id: string) => [id]),
   /** GetStats returns token, cost, and context usage. */
   getStats: bind<[string], unknown>("Agent.GetStats", (id: string) => [id]),
-  /** GetThinkingLevels returns the levels the current model supports. */
+  /** GetThinkingLevels returns the thinking levels the current model supports. */
   getThinkingLevels: bind<[string], string[]>("Agent.GetThinkingLevels", (id: string) => [id]),
   /** GetTree returns the session tree. */
   getTree: bind<[string], unknown>("Agent.GetTree", (id: string) => [id]),
-  /** Info returns one session. */
-  info: bind<[string], SessionInfo>("Agent.Info", (id: string) => [id]),
   /** NavigateTree moves the active leaf through the bridge extension. */
   navigateTree: bind<[string, string, boolean], void>("Agent.NavigateTree", (id: string, entryID: string, summarize: boolean) => [id, entryID, summarize]),
-  /**
-   * NewSession clears the conversation context by starting a fresh pi session
-   * in the same process and workspace.
-   */
+  /** NewSession clears the conversation context in the same process. */
   newSession: bind<[string], SessionInfo>("Agent.NewSession", (id: string) => [id]),
-  /** Prompt sends a message and returns pi's disposition. */
+  /** Prompt sends a message to a session. */
   prompt: bind<[PromptRequest], PromptResult>("Agent.Prompt", (req: PromptRequest) => [req]),
-  /**
-   * RespondUI answers an extension dialog. Fire-and-forget requests should not
-   * be answered.
-   */
+  /** RespondUI answers an extension dialog. */
   respondUI: bind<[string, UIResponse], void>("Agent.RespondUI", (sessionID: string, resp: UIResponse) => [sessionID, resp]),
-  /** RunningCount reports sessions with active model or tool work. */
-  runningCount: bind<[], number>("Agent.RunningCount", () => []),
-  /** SetAgentsBridge gives the bridge the loopback endpoint for subagents. */
-  setAgentsBridge: bind<[string, string], void>("Agent.SetAgentsBridge", (url: string, token: string) => [url, token]),
   /** SetAutoCompaction turns automatic context compaction on or off. */
   setAutoCompaction: bind<[string, boolean], void>("Agent.SetAutoCompaction", (id: string, enabled: boolean) => [id, enabled]),
-  /** SetBridgePath sets the bundled extension loaded into every new session. */
-  setBridgePath: bind<[string], void>("Agent.SetBridgePath", (path: string) => [path]),
-  /** SetExecutable sets the pi binary used for new sessions. */
-  setExecutable: bind<[string], void>("Agent.SetExecutable", (path: string) => [path]),
-  /**
-   * SetGrantsPath sets the file the bridge appends to when the user chooses
-   * "Always allow".
-   */
-  setGrantsPath: bind<[string], void>("Agent.SetGrantsPath", (path: string) => [path]),
-  /** SetGuardPolicy sets the bridge approval policy for new sessions. */
-  setGuardPolicy: bind<[string], void>("Agent.SetGuardPolicy", (policy: string) => [policy]),
-  /** SetMemory configures the bridge's local memory store for new sessions. */
-  setMemory: bind<[string, boolean], void>("Agent.SetMemory", (path: string, enabled: boolean) => [path, enabled]),
   /** SetModel switches the session model. */
   setModel: bind<[string, string, string], Model>("Agent.SetModel", (id: string, provider: string, model: string) => [id, provider, model]),
   /** SetName renames the current pi session. */
   setName: bind<[string, string], void>("Agent.SetName", (id: string, name: string) => [id, name]),
-  /**
-   * SetPermissionRules sets the one-rule-per-line text for new sessions.
-   * Existing sessions keep the rules they started with.
-   */
-  setPermissionRules: bind<[string], void>("Agent.SetPermissionRules", (rules: string) => [rules]),
-  /**
-   * SetPlanDir sets where plan mode keeps its draft, one file per session.
-   * It stays outside the project so a plan never becomes a project file.
-   */
-  setPlanDir: bind<[string], void>("Agent.SetPlanDir", (dir: string) => [dir]),
-  /** SetRoles replaces the model roles used for new sessions and ApplyRole. */
-  setRoles: bind<[Record<string, Role>], void>("Agent.SetRoles", (roles: Record<string, Role>) => [roles]),
-  /** SetSandbox confines new pi processes to their project folder. */
-  setSandbox: bind<[boolean], void>("Agent.SetSandbox", (on: boolean) => [on]),
-  /** SetSpendCap sets the per-run cost limit in USD. Zero disables it. */
-  setSpendCap: bind<[number], void>("Agent.SetSpendCap", (cap: number) => [cap]),
   /** SetThinking switches the reasoning level. */
   setThinking: bind<[string, string], void>("Agent.SetThinking", (id: string, level: string) => [id, level]),
-  /** SetUsagePath sets the JSONL ledger that records settled run costs. */
-  setUsagePath: bind<[string], void>("Agent.SetUsagePath", (path: string) => [path]),
-  /** Shutdown closes every session. */
-  shutdown: bind<[], void>("Agent.Shutdown", () => []),
+  /**
+   * Start opens a new session or resumes an existing session file. Trust is
+   * derived server-side from the app's trust store, and resume paths are
+   * validated against allowed session directories.
+   */
   start: bind<[StartRequest], SessionInfo>("Agent.Start", (req: StartRequest) => [req]),
   /** TodayUsage sums the ledger entries recorded since local midnight. */
   todayUsage: bind<[], UsageToday>("Agent.TodayUsage", () => []),
@@ -1444,8 +1348,19 @@ export const Git = {
    * into a linked worktree. The source working tree stays unchanged.
    */
   copyWorkingChanges: bind<[string, string], void>("Git.CopyWorkingChanges", (workspace: string, target: string) => [workspace, target]),
+  /**
+   * CreateCheckpoint saves the current tracked working tree state as a ref under
+   * refs/pis/checkpoints/<sessionID>/<id> without modifying the working tree or index.
+   * If the working tree is clean, it records HEAD.
+   */
+  createCheckpoint: bind<[string, string, string], Checkpoint>("Git.CreateCheckpoint", (workspace: string, sessionID: string, label: string) => [workspace, sessionID, label]),
   /** Diff returns a unified diff for one path. */
   diff: bind<[string, string], string>("Git.Diff", (workspace: string, path: string) => [workspace, path]),
+  /**
+   * DiffCheckpoint returns the unified diff between a saved checkpoint commit and
+   * the current working tree.
+   */
+  diffCheckpoint: bind<[string, string], string>("Git.DiffCheckpoint", (workspace: string, commit: string) => [workspace, commit]),
   /**
    * DiscardPatch reverses a patch in the index and then in the worktree. A staged
    * hunk is removed from the index; a worktree hunk is reverted on disk. Either
@@ -1454,10 +1369,20 @@ export const Git = {
    */
   discardPatch: bind<[string, string], void>("Git.DiscardPatch", (workspace: string, patch: string) => [workspace, patch]),
   /**
+   * ListCheckpoints returns saved checkpoints for workspace and optional sessionID,
+   * sorted newest first.
+   */
+  listCheckpoints: bind<[string, string], Checkpoint[]>("Git.ListCheckpoints", (workspace: string, sessionID: string) => [workspace, sessionID]),
+  /**
    * RemoveWorktree removes a linked worktree. The main worktree cannot be
    * removed by git and is reported as an error.
    */
   removeWorktree: bind<[string, string, boolean], void>("Git.RemoveWorktree", (workspace: string, path: string, force: boolean) => [workspace, path, force]),
+  /**
+   * RestoreCheckpoint restores tracked files in the working tree to the state
+   * recorded in commit.
+   */
+  restoreCheckpoint: bind<[string, string], void>("Git.RestoreCheckpoint", (workspace: string, commit: string) => [workspace, commit]),
   /**
    * Revert restores one tracked path to HEAD in both the index and worktree.
    * Untracked paths have no HEAD version and are rejected.

@@ -30,6 +30,7 @@ export function SessionActions({
   onCompactFocus,
   onClearContext,
   onMoveWorktree,
+  onCheckpoints,
   onHandoff,
   onShake,
   onSchedule,
@@ -50,6 +51,7 @@ export function SessionActions({
   onCompactFocus: () => void;
   onClearContext: () => void;
   onMoveWorktree: () => void;
+  onCheckpoints: () => void;
   onHandoff: () => void;
   onShake: () => void;
   onSchedule: () => void;
@@ -101,6 +103,9 @@ export function SessionActions({
           </Item>
           <Item icon={FolderGit2} onSelect={onMoveWorktree}>
             {t("Move to worktree…")}
+          </Item>
+          <Item icon={RotateCcw} onSelect={onCheckpoints}>
+            {t("Checkpoints…")}
           </Item>
           <Item icon={Eraser} onSelect={onHandoff}>
             {t("Handoff checkpoint…")}
