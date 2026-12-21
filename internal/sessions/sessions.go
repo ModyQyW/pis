@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -317,7 +318,7 @@ func scanFile(path, cwd string, info os.FileInfo) (Summary, error) {
 	}
 	sum.Title = latestName
 	if sum.Title == "" {
-		sum.Title = firstUser
+		sum.Title = skillTitle(firstUser)
 	}
 	if sum.Title == "" {
 		sum.Title = "Untitled session"
@@ -683,7 +684,7 @@ func readAt(path, leafID string, maxBytes int64) (Transcript, error) {
 	if out.Name == "" {
 		for _, entry := range out.Entries {
 			if entry.Role == "user" {
-				out.Name = oneLine(textFromMessage(entry.Message), 90)
+				out.Name = oneLine(skillTitle(textFromMessage(entry.Message)), 90)
 				break
 			}
 		}
@@ -768,6 +769,41 @@ func displayEntry(re rawEntry) (Entry, bool) {
 	default:
 		return Entry{}, false
 	}
+}
+
+var (
+	skillBlockRe = regexp.MustCompile(`(?is)<skill\b[^>]*>.*?</skill>`)
+	skillNameRe  = regexp.MustCompile(`(?is)<skill\b[^>]*\bname\s*=\s*"([^"]*)"`)
+)
+
+// skillTitle removes <skill> blocks from user message text so derived session
+// titles show the user's request instead of skill instructions. It returns
+// /skill:<name> when the message holds only skill blocks.
+func skillTitle(text string) string {
+	if !strings.Contains(strings.ToLower(text), "<skill") {
+		return text
+	}
+	locs := skillBlockRe.FindAllStringIndex(text, -1)
+	if len(locs) == 0 {
+		return text
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range locs {
+		b.WriteString(text[last:loc[0]])
+		b.WriteString(" ")
+		last = loc[1]
+	}
+	b.WriteString(text[last:])
+	if rest := strings.TrimSpace(b.String()); rest != "" {
+		return rest
+	}
+	if m := skillNameRe.FindStringSubmatch(text); len(m) > 1 {
+		if name := strings.TrimSpace(m[1]); name != "" {
+			return "/skill:" + name
+		}
+	}
+	return "/skill"
 }
 
 func textFromMessage(raw jsonx.RawJSON) string {

@@ -313,6 +313,42 @@ func TestSearchFindsActiveBranchText(t *testing.T) {
 	}
 }
 
+func TestTitleSkipsSkillBlocks(t *testing.T) {
+	cwd := t.TempDir()
+	skill := `<skill name="open-artifact" location="/skills/SKILL.md">` +
+		"\nInstructions line 1\nInstructions line 2\n</skill>"
+	dir := t.TempDir()
+	only := writeSession(t, dir, "skill-only.jsonl", []map[string]any{
+		{"type": "session", "version": 3, "id": "skill-1", "timestamp": "2026-01-01T00:00:00Z", "cwd": cwd},
+		msg("a", "", "user", skill),
+	}, cwd)
+	sum, err := ReadSummary(only)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Title != "/skill:open-artifact" {
+		t.Fatalf("title = %q", sum.Title)
+	}
+	tr, err := Read(only)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.Name != "/skill:open-artifact" {
+		t.Fatalf("name = %q", tr.Name)
+	}
+	withText := writeSession(t, dir, "skill-text.jsonl", []map[string]any{
+		{"type": "session", "version": 3, "id": "skill-2", "timestamp": "2026-01-01T00:00:00Z", "cwd": cwd},
+		msg("a", "", "user", skill+"\n\nBuild the deck"),
+	}, cwd)
+	sum, err = ReadSummary(withText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Title != "Build the deck" {
+		t.Fatalf("title = %q", sum.Title)
+	}
+}
+
 // A session larger than the search window must still match its newest
 // messages, not only its oldest bytes.
 func TestSearchReadsTailOfLargeSession(t *testing.T) {
