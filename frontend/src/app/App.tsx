@@ -2170,6 +2170,7 @@ export function App() {
           setDeleting(true);
           const targets = [...deleteTargets];
           let deleted = 0;
+          let closedUnsaved = 0;
           let failed = 0;
           let firstError = "";
           try {
@@ -2190,8 +2191,14 @@ export function App() {
                 await api.deleteSession(path);
                 deleted++;
               } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                if (msg.includes("not a pi session file")) {
+                  // Unsaved new chats have no JSONL file on disk yet; treat as closed.
+                  closedUnsaved++;
+                  continue;
+                }
                 failed++;
-                if (!firstError) firstError = err instanceof Error ? err.message : String(err);
+                if (!firstError) firstError = msg;
               }
             }
             if (failed > 0) {
@@ -2209,6 +2216,8 @@ export function App() {
                   count: deleted,
                 }),
               );
+            } else if (closedUnsaved > 0) {
+              toast.success(t("New chat closed."));
             }
           } finally {
             setDeleting(false);

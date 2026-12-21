@@ -639,6 +639,8 @@ const zh: Record<string, string> = {
   "{count} sessions were not deleted.": "{count} 个对话未删除。",
   "Session was not deleted.": "对话未删除。",
   "{count} sessions moved to Trash": "{count} 个对话已移到废纸篓",
+  "New chat closed.": "新对话已关闭。",
+  "Skill: {name}": "技能：{name}",
   "Show all": "展开全部",
   "Show less": "收起",
   "Search settings…": "搜索设置…",

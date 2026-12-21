@@ -360,7 +360,7 @@ export function Composer({
         <div
           className={cn(
             "rounded-2xl border bg-surface shadow-float transition-colors",
-            focused ? "border-control" : "border-border",
+            focused ? "border-brand ring-1 ring-[var(--focus-ring)]/25" : "border-border",
           )}
         >
           <input
@@ -529,7 +529,7 @@ export function Composer({
             rows={1}
             placeholder={t("Ask pi to inspect, change, or explain…")}
             disabled={disabled}
-            className="max-h-[260px] min-h-[64px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-body leading-6 placeholder:text-faint focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] disabled:opacity-60"
+            className="max-h-[260px] min-h-[64px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-body leading-6 placeholder:text-faint outline-none disabled:opacity-60"
           />
 
           {suggestions.length > 0 && !disabled ? (

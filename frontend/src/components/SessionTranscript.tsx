@@ -1,15 +1,26 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, Check, CircleAlert, Copy, GitFork, Loader2 } from "lucide-react";
+import {
+  ArrowDown,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  Copy,
+  GitFork,
+  Loader2,
+  Sparkles,
+} from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ChatSession } from "../store/chat";
 import { messageTime } from "../lib/format";
 import { t } from "../lib/i18n";
+import { splitSkillBlocks, type SkillBlock } from "../lib/skill-blocks";
 import { TRUNCATED_NOTE_ID, type ChatItem } from "../lib/transcript";
 import { AssistantMessage } from "./AssistantMessage";
 import { StandaloneTool } from "./ToolCard";
@@ -256,6 +267,31 @@ function statusLabel(status: string): string {
   }
 }
 
+function SkillBadge({ skill }: { skill: SkillBlock }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="my-1">
+      <CollapsibleTrigger className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-0.5 text-micro font-medium text-subtle transition-colors hover:border-border-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]">
+        <Sparkles size={11} className="shrink-0 text-brand-ink" />
+        <span className="truncate">{t("Skill: {name}", { name: skill.name })}</span>
+        {open ? (
+          <ChevronDown size={11} className="shrink-0 text-faint" />
+        ) : (
+          <ChevronRight size={11} className="shrink-0 text-faint" />
+        )}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5 rounded-lg border border-border bg-canvas/70 px-3 py-2 text-left text-micro leading-5 text-subtle">
+        {skill.location ? (
+          <div className="mb-1.5 truncate font-mono text-micro text-faint">{skill.location}</div>
+        ) : null}
+        <pre className="max-h-64 overflow-y-auto scroll-thin whitespace-pre-wrap break-words font-mono text-micro leading-5 text-fg">
+          {skill.body}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 function UserMessage({
   item,
   onFork,
@@ -264,12 +300,26 @@ function UserMessage({
   onFork?: (entryId: string) => void;
 }) {
   const time = messageTime(item.timestamp);
+  const segments = splitSkillBlocks(item.text);
+  const hasSkill = segments.some((seg) => seg.kind === "skill");
   return (
     <Message align="end" className="pb-2 pt-5">
       <MessageContent className="items-end gap-1">
         <Bubble variant="muted" align="end" className="max-w-[88%]">
           <BubbleContent className="whitespace-pre-wrap text-body leading-6">
-            {item.text}
+            {hasSkill ? (
+              <div className="flex flex-col gap-1">
+                {segments.map((seg, idx) =>
+                  seg.kind === "skill" ? (
+                    <SkillBadge key={idx} skill={seg.skill} />
+                  ) : (
+                    <span key={idx}>{seg.text}</span>
+                  ),
+                )}
+              </div>
+            ) : (
+              item.text
+            )}
             {item.images.length ? (
               <span className="mt-2 grid grid-cols-2 gap-2">
                 {item.images.map((img, i) => (
