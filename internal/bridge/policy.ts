@@ -253,11 +253,14 @@ const READ_ONLY_POWERSHELL: Record<string, true> = {
 
 const POWERSHELL_SEPARATORS = /[;&|\n]/;
 
-/** True when a git global option sets config for the command. */
+/** Reports whether a git global option sets config for the command. */
 function gitConfigOverride(argv: string[]): boolean {
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
-    if (arg === "-c" || arg.startsWith("--config-env")) return true;
+    if (arg === "--") return false;
+    if (arg.startsWith("-c") || arg === "--config-env" || arg.startsWith("--config-env=")) {
+      return true;
+    }
     if (arg === "-C" || arg === "--git-dir" || arg === "--work-tree" || arg === "--namespace") {
       i += 1;
       continue;
@@ -345,12 +348,12 @@ const SHELL_SEPARATORS = /[;&|\n]/;
 const SHELL_OPERATORS = /[<>(){}]/;
 
 /**
- * Splits a shell command into segments. Returns null when the command
- * contains syntax that can write files, substitute commands, or that this
- * scanner cannot read. Quoted text is data and is left alone, so
- * `grep "a > b"` stays readable while `cmd > out` does not.
+ * Splits a shell command into segments. Returns a rejection reason when the
+ * command contains shell substitution, redirects, subshells, or unbalanced
+ * quotes. Quoted text stays data, so `grep "a > b"` stays allowed while
+ * `cmd > out` does not.
  */
-function shellSegments(command: string): string[] | null {
+function shellSegments(command: string): { segments: string[] } | { reason: string } {
   const out: string[] = [];
   let current = "";
   let quote: '"' | "'" | null = null;
@@ -364,7 +367,9 @@ function shellSegments(command: string): string[] | null {
     if (quote === '"') {
       current += ch;
       if (ch === '"') quote = null;
-      else if (ch === "$" || ch === "`") return null;
+      else if (ch === "$" || ch === "`") {
+        return { reason: "shell substitution is not allowed in plan mode" };
+      }
       continue;
     }
     if (ch === "'" || ch === '"') {
@@ -372,8 +377,12 @@ function shellSegments(command: string): string[] | null {
       current += ch;
       continue;
     }
-    if (ch === "`" || ch === "$") return null;
-    if (SHELL_OPERATORS.test(ch)) return null;
+    if (ch === "`" || ch === "$") {
+      return { reason: "shell substitution is not allowed in plan mode" };
+    }
+    if (SHELL_OPERATORS.test(ch)) {
+      return { reason: "shell redirects and subshells are not allowed in plan mode" };
+    }
     if (ch === "\\" && i + 1 < command.length) {
       current += ch + command[i + 1]!;
       i += 1;
@@ -386,16 +395,23 @@ function shellSegments(command: string): string[] | null {
     }
     current += ch;
   }
-  if (quote) return null;
+  if (quote) return { reason: "unbalanced quotes" };
   out.push(current);
-  return out.map((part) => part.trim()).filter(Boolean);
+  return { segments: out.map((part) => part.trim()).filter(Boolean) };
 }
 
-/** The git subcommand, skipping global options and their values. */
+/** Returns the git subcommand and skips global options and their values. */
 function gitSubcommand(argv: string[]): string {
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
-    if (arg === "-C" || arg === "-c" || arg === "--git-dir" || arg === "--work-tree") {
+    if (
+      arg === "-C" ||
+      arg === "-c" ||
+      arg === "--git-dir" ||
+      arg === "--work-tree" ||
+      arg === "--namespace" ||
+      arg === "--config-env"
+    ) {
       i += 1;
       continue;
     }
@@ -540,8 +556,9 @@ export function shellFlagRisk(command: string): string | null {
 export function planShellRisk(command: string): string | null {
   const trimmed = command.trim();
   if (!trimmed) return null;
-  const segments = shellSegments(trimmed);
-  if (!segments) return "unbalanced quotes";
+  const parsed = shellSegments(trimmed);
+  if ("reason" in parsed) return parsed.reason;
+  const { segments } = parsed;
   if (segments.length === 0) return null;
   for (const segment of segments) {
     const words = segmentWords(segment);

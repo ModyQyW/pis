@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.46（2026-12-22）
+
+- 将录制写入失败和 64 MB 上限错误持久化到 `Recording.Error`，由 `StopRecording` 返回并在实时协作对话框中显示。
+- 在 Smart 审批和计划模式中检测紧贴写法的 `git -c<key>=<value>` 和 `--config-env=...` 选项，并在 `--` 处停止全局选项扫描。
+- 让 `planShellRisk` 对命令替换、重定向/子 shell 和引号未闭合返回具体的拒绝原因。
+- 删除 `RestoreCheckpoint` 中必失败的第一次 `git restore` 调用，并严格校验检查点提交哈希。
+- 将检查点标签持久化到 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，同时保持 `ListCheckpoints` 兼容旧版直接提交引用。
+- 移除废弃的 `Manager.toolsToken` 字段和 `SetToolsBridge` 的冗余 `token` 参数，并更新注释与文档以说明按会话令牌鉴权。
+- 按 ASD-STE100 方式更新注释和文档。
+
 ## 0.0.45（2026-12-21）
 
 - 删除尚未落盘的“新对话”时，显示友好的 `新对话已关闭。` 提示，不再误报为 `not a pi session file` 错误。

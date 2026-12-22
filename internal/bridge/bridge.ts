@@ -320,7 +320,7 @@ export default function (pi: ExtensionAPI) {
     if (/[<>]\(/.test(command)) return "shell process substitution can run hidden commands";
     if (FIND_ACTION.test(command)) return "find can delete or execute";
     if (FD_ACTION.test(command)) return "fd can execute a command";
-    if (/\bgit\s+(-c|--config-env)\b/.test(command)) {
+    if (/\bgit\s+(?:-c|--config-env(?:\b|=))/.test(command)) {
       return "git config override can run a program";
     }
     const flagRisk = shellFlagRisk(command);

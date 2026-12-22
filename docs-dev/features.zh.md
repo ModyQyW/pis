@@ -139,6 +139,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 - `Commit` 提交真实索引，或用 `HEAD` 加选中路径构建临时索引，不移动未选中的已暂存和未暂存改动。PiS 不记录哪些行由代理写入。
 - 工作树列出、添加和删除封装 `git worktree`。`CopyWorkingChanges` 从仓库根目录查找工作区子目录的未跟踪文件，把未跟踪的符号链接作为链接复制，不跟随链接。
 - `ReviewDiff` 对工作区运行 `git diff HEAD`，对单个提交运行 `git show`，对分支范围运行 `git diff base...HEAD`。没有提交的仓库没有已跟踪差异，但仍包含未跟踪文件。审查命令关闭外部 diff 和 textconv 工具。PR/MR 差异来自 `internal/forge`。
+- `CreateCheckpoint` 把已跟踪工作区快照保存为 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，在不新增数据库的前提下保留规范化标签。`ListCheckpoints` 同时读取带注释标签和旧版直接提交引用。`RestoreCheckpoint` 校验提交哈希后直接运行 `git restore --source=<commit> --worktree -- .`。
 
 `internal/files` 列出 Git 文件或遍历工作区，缓存列表 20 秒，并带大小限制预览文件。预览和未跟踪差异解析符号链接并检查工作区边界。`gitFiles` 最多读取 50,000 个条目或 16 MB，并在 5 秒后超时。文档预览限制每个 ZIP 条目，最多处理 2,000 个 EPUB HTML 成员，并报告截断。SQLite 预览使用一个 10 秒期限。网页搜索按字符边界把标题裁剪到 200 个字符，把摘要裁剪到 400 个字符，并把摘要与下一个锚点配对。
 
@@ -337,7 +338,7 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 ## 实时协作
 
-`internal/collab` 把会话事件录为 JSONL，把元数据录为 JSON，保存在 `<data>/recordings/`。可以从会话菜单开始和停止录制。事件写入和停止录制在录制锁下更新元数据，因此迟到的事件不能替换最终元数据。`Replay` 把录制事件转换为可读的用户、助手、工具和状态步骤。文件权限仅所有者可读写。
+`internal/collab` 把会话事件录为 JSONL，把元数据录为 JSON，保存在 `<data>/recordings/`。可以从会话菜单开始和停止录制。事件写入和停止录制在录制锁下更新元数据，因此迟到的事件不能替换最终元数据。如果写入失败或达到 64 MB 上限，PiS 会把错误保存到 `Recording.Error`（并写入磁盘），从 `StopRecording` 返回该错误，并在协作对话框中显示。`Replay` 把录制事件转换为可读的用户、助手、工具和状态步骤。文件权限仅所有者可读写。
 
 `StartShare` 启动本地 HTTP 监听器。默认只监听回环地址；`network: true` 监听所有接口，并显示局域网地址。URL 包含随机令牌路径前缀。页面只读，通过服务器发送事件接收实时流，并为新页面保留最近 500 条事件。慢页面会丢弃一行，不阻塞 pi 事件。用户停止或会话关闭时，分享停止。这是本地分享，不是托管协作服务。
 

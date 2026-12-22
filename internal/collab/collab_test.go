@@ -166,3 +166,49 @@ func TestShareServesViewerAndStreamsEvents(t *testing.T) {
 		t.Fatal("viewer remained reachable after stop")
 	}
 }
+
+func TestRecordingSizeLimitSurfacesError(t *testing.T) {
+	dir := t.TempDir()
+	svc := New(dir)
+	svc.maxRecordingBytes = 256
+	defer svc.Shutdown()
+
+	rec, err := svc.StartRecording("session-limit", "Large session", "/tmp/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(agent.Event{
+		SessionID: "session-limit",
+		Kind:      "status",
+		Status:    "running",
+	})
+	svc.Observe(agent.Event{
+		SessionID: "session-limit",
+		Kind:      "error",
+		Error:     strings.Repeat("x", 400),
+	})
+
+	// Metadata records the error as soon as the limit is hit.
+	list := svc.Recordings()
+	if len(list) != 1 || list[0].ID != rec.ID {
+		t.Fatalf("recordings = %+v", list)
+	}
+	if !strings.Contains(list[0].Error, "size limit") {
+		t.Fatalf("recording error = %q, want size limit message", list[0].Error)
+	}
+
+	stopped, err := svc.StopRecording("session-limit")
+	if err == nil || !strings.Contains(err.Error(), "size limit") {
+		t.Fatalf("StopRecording err = %v, want size limit error", err)
+	}
+	if stopped.EndedAt == nil || !strings.Contains(stopped.Error, "size limit") {
+		t.Fatalf("stopped = %+v", stopped)
+	}
+
+	// Reload from disk to confirm the error persisted in metadata.
+	reloaded := New(dir)
+	reloadedList := reloaded.Recordings()
+	if len(reloadedList) != 1 || !strings.Contains(reloadedList[0].Error, "size limit") {
+		t.Fatalf("reloaded recordings = %+v", reloadedList)
+	}
+}

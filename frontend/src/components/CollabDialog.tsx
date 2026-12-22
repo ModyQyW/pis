@@ -77,11 +77,11 @@ export function CollabDialog({
     setBusy(true);
     try {
       await api.collabStopRecording(sessionId);
-      await load();
       toast.success(t("Recording saved"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
+      await load();
       setBusy(false);
     }
   };
@@ -215,6 +215,9 @@ export function CollabDialog({
                           {new Date(rec.startedAt).toLocaleString()}
                           {rec.endedAt ? "" : ` · ${t("recording")}`}
                         </p>
+                        {rec.error ? (
+                          <p className="mt-0.5 truncate text-micro text-danger">{rec.error}</p>
+                        ) : null}
                       </div>
                       <Button size="xs" onClick={() => void openReplay(rec)}>
                         {t("Replay")}

@@ -142,7 +142,7 @@ func main() {
 	)
 	toolsServer := &http.Server{Handler: localTools.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
-		agent.SetToolsBridge(mgr, "http://"+ln.Addr().String(), "")
+		agent.SetToolsBridge(mgr, "http://"+ln.Addr().String())
 		go func() {
 			if err := toolsServer.Serve(ln); err != nil && err != http.ErrServerClosed {
 				log.Printf("pis: local tools endpoint: %v", err)

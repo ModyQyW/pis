@@ -2,6 +2,16 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.46 (2026-12-22)
+
+- Persist recording write failures and the 64 MB size limit error in `Recording.Error`. Return the error from `StopRecording` and show it in the live collaboration dialog.
+- Detect attached `git -c<key>=<value>` and `--config-env=...` options in Smart approvals and plan mode. Stop option scanning at `--`.
+- Return specific rejection reasons from `planShellRisk` for shell substitution, redirects/subshells, and unbalanced quotes.
+- Remove the unused first `git restore` call in `RestoreCheckpoint` and validate checkpoint commit hashes strictly.
+- Persist checkpoint labels in annotated Git tags under `refs/pis/checkpoints/<sessionID>/<id>` while keeping `ListCheckpoints` compatible with older direct commit refs.
+- Remove the unused `Manager.toolsToken` field and the unused `token` parameter from `SetToolsBridge`. Update comments and docs to match per-session token auth.
+- Update comments and documentation in ASD-STE100 style.
+
 ## 0.0.45 (2026-12-21)
 
 - Show a friendly `New chat closed.` toast when you delete an unsaved new chat that has no session file on disk yet.

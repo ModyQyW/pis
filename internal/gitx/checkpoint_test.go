@@ -52,7 +52,7 @@ func TestCheckpointCreateListDiffRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListCheckpoints: %v", err)
 	}
-	if len(list) != 1 || list[0].Commit != cp.Commit {
+	if len(list) != 1 || list[0].Commit != cp.Commit || list[0].Label != "before turn" {
 		t.Fatalf("unexpected checkpoints: %+v", list)
 	}
 
@@ -95,5 +95,61 @@ func TestCheckpointRejectsInvalidInputs(t *testing.T) {
 	}
 	if err := svc.RestoreCheckpoint(ctx, dir, "--output=/tmp/pwned"); err == nil {
 		t.Fatal("expected error for invalid commit")
+	}
+	if _, err := svc.CreateCheckpoint(ctx, dir, "bad.lock", "label"); err == nil {
+		t.Fatal("expected error for .lock sessionID")
+	}
+	if err := svc.RestoreCheckpoint(ctx, dir, "not-a-hex-commit"); err == nil {
+		t.Fatal("expected error for non-hex commit")
+	}
+}
+
+func TestCheckpointLabelNormalizationAndLegacyCommitRef(t *testing.T) {
+	ctx := context.Background()
+	dir := initCheckpointRepo(t)
+	svc := New()
+
+	cp, err := svc.CreateCheckpoint(ctx, dir, "sess-2", "  before\nrefactor\tstep  ")
+	if err != nil {
+		t.Fatalf("CreateCheckpoint: %v", err)
+	}
+	if cp.Label != "before refactor step" {
+		t.Fatalf("label = %q, want %q", cp.Label, "before refactor step")
+	}
+
+	// Simulate an older direct commit ref written before annotated tags.
+	head, err := run(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatalf("rev-parse HEAD: %v", err)
+	}
+	head = strings.TrimSpace(head)
+	if _, err := run(ctx, dir, "update-ref", "refs/pis/checkpoints/sess-2/100", head); err != nil {
+		t.Fatalf("update-ref legacy: %v", err)
+	}
+
+	list, err := svc.ListCheckpoints(ctx, dir, "sess-2")
+	if err != nil {
+		t.Fatalf("ListCheckpoints: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 checkpoints, got %+v", list)
+	}
+	var foundTag, foundLegacy bool
+	for _, item := range list {
+		if item.ID == cp.ID {
+			foundTag = true
+			if item.Label != "before refactor step" || item.Commit != cp.Commit {
+				t.Fatalf("tag checkpoint = %+v", item)
+			}
+		}
+		if item.ID == "100" {
+			foundLegacy = true
+			if item.Commit != head || item.Label != "" {
+				t.Fatalf("legacy checkpoint = %+v", item)
+			}
+		}
+	}
+	if !foundTag || !foundLegacy {
+		t.Fatalf("missing expected checkpoints: %+v", list)
 	}
 }

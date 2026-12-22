@@ -14,10 +14,10 @@ import (
 	"pis/internal/files"
 )
 
-// LocalTools serves the bridge's web and document reads over loopback. The
-// endpoint uses the same random token scheme as the agent endpoint. It
-// validates every path through internal/files and every URL through the
-// public-address transport.
+// LocalTools serves web and document reads for the bridge over loopback. Each
+// session authenticates with a per-session random bearer token and matching
+// X-Pis-Session header. LocalTools validates every path through internal/files
+// and every URL through the public-address transport.
 type LocalTools struct {
 	files          *files.Service
 	sessionByToken func(string) (string, string, bool)

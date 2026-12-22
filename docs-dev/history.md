@@ -28,7 +28,7 @@ The V1 build moved from the Go/React shell to real pi sessions, streaming Markdo
 
 ## Current state
 
-- Version 0.0.43 is the current public release.
+- Version 0.0.46 is the current public release.
 - macOS arm64 is the main manually validated platform. CI runs a runtime self-check on macOS, Windows, and Linux; full manual desktop QA on Windows and Linux is still limited.
 - Without Apple signing secrets, macOS uses an ad-hoc signature and is not notarized. With the secrets, the release workflow can sign and notarize the app. The Windows installer is unsigned.
 - Updates use GitHub Releases with an Ed25519 key and full archives (no deltas). `scripts/test-installed-update.sh` checks a local signed update.

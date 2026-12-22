@@ -60,7 +60,6 @@ type Manager struct {
 	agentsURL       string
 	agentsToken     string
 	toolsURL        string
-	toolsToken      string
 	webSearch       bool
 	features        RuntimeFeatures
 	sessionResolver func(cwd string, trusted bool, detected []guard.GuardPackage) SessionSettings
@@ -235,13 +234,13 @@ func (m *Manager) SetMemory(path string, enabled bool) {
 	m.mu.Unlock()
 }
 
-// SetToolsBridge sets the loopback endpoint the bridge uses for web reads and
-// document text. It is a package function so the bound Manager does not expose
-// the endpoint to the page. The endpoint uses a random token per app process.
-func SetToolsBridge(m *Manager, url, token string) {
+// SetToolsBridge sets the loopback endpoint that the bridge uses for web reads
+// and document text. It is a package function so the bound Manager does not
+// expose the endpoint to the page. Each session authenticates with its own
+// random bearer token.
+func SetToolsBridge(m *Manager, url string) {
 	m.mu.Lock()
 	m.toolsURL = url
-	m.toolsToken = token
 	m.mu.Unlock()
 }
 

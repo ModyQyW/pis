@@ -116,7 +116,7 @@ export interface Check {
   description?: string;
 }
 
-/** Checkpoint is a saved Git snapshot of a workspace at a turn boundary. */
+/** Checkpoint is a saved Git snapshot of tracked workspace files. */
 export interface Checkpoint {
   id: string;
   sessionId?: string;
@@ -620,6 +620,7 @@ export interface Recording {
   startedAt: string;
   endedAt?: string;
   events: number;
+  error?: string;
 }
 
 export interface ReplayEntry {
@@ -1349,17 +1350,14 @@ export const Git = {
    */
   copyWorkingChanges: bind<[string, string], void>("Git.CopyWorkingChanges", (workspace: string, target: string) => [workspace, target]),
   /**
-   * CreateCheckpoint saves the current tracked working tree state as a ref under
-   * refs/pis/checkpoints/<sessionID>/<id> without modifying the working tree or index.
-   * If the working tree is clean, it records HEAD.
+   * CreateCheckpoint saves the tracked working tree state as an annotated Git tag
+   * under refs/pis/checkpoints/<sessionID>/<id>. It does not change HEAD, the
+   * working tree, or the index. When the working tree is clean, it records HEAD.
    */
   createCheckpoint: bind<[string, string, string], Checkpoint>("Git.CreateCheckpoint", (workspace: string, sessionID: string, label: string) => [workspace, sessionID, label]),
   /** Diff returns a unified diff for one path. */
   diff: bind<[string, string], string>("Git.Diff", (workspace: string, path: string) => [workspace, path]),
-  /**
-   * DiffCheckpoint returns the unified diff between a saved checkpoint commit and
-   * the current working tree.
-   */
+  /** DiffCheckpoint returns the unified diff between commit and the working tree. */
   diffCheckpoint: bind<[string, string], string>("Git.DiffCheckpoint", (workspace: string, commit: string) => [workspace, commit]),
   /**
    * DiscardPatch reverses a patch in the index and then in the worktree. A staged
@@ -1370,7 +1368,7 @@ export const Git = {
   discardPatch: bind<[string, string], void>("Git.DiscardPatch", (workspace: string, patch: string) => [workspace, patch]),
   /**
    * ListCheckpoints returns saved checkpoints for workspace and optional sessionID,
-   * sorted newest first.
+   * sorted newest first. It reads annotated checkpoint tags and older commit refs.
    */
   listCheckpoints: bind<[string, string], Checkpoint[]>("Git.ListCheckpoints", (workspace: string, sessionID: string) => [workspace, sessionID]),
   /**
@@ -1378,10 +1376,7 @@ export const Git = {
    * removed by git and is reported as an error.
    */
   removeWorktree: bind<[string, string, boolean], void>("Git.RemoveWorktree", (workspace: string, path: string, force: boolean) => [workspace, path, force]),
-  /**
-   * RestoreCheckpoint restores tracked files in the working tree to the state
-   * recorded in commit.
-   */
+  /** RestoreCheckpoint restores tracked working tree files to the state in commit. */
   restoreCheckpoint: bind<[string, string], void>("Git.RestoreCheckpoint", (workspace: string, commit: string) => [workspace, commit]),
   /**
    * Revert restores one tracked path to HEAD in both the index and worktree.

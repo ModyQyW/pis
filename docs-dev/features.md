@@ -139,6 +139,7 @@ Tests: `internal/sandbox/sandbox_test.go`.
 - `Commit` commits the real index or builds a temporary index from `HEAD` plus selected paths, so unselected staged and unstaged work stays put. PiS does not record which lines the agent wrote.
 - Worktree list, add, and remove wrap `git worktree`. `CopyWorkingChanges` lists untracked files from the repository top for the workspace subdirectory, copies untracked symbolic links as links, and does not follow them.
 - `ReviewDiff` runs `git diff HEAD` for the working tree, `git show` for one commit, or `git diff base...HEAD` for a branch range. A repository with no commit has no tracked diff and still includes untracked files. Review commands disable external diff and textconv helpers. PR/MR diffs come from `internal/forge`.
+- `CreateCheckpoint` stores tracked working tree snapshots as annotated Git tags under `refs/pis/checkpoints/<sessionID>/<id>`. The tag keeps the normalized checkpoint label without a separate database. `ListCheckpoints` reads both annotated tags and older direct commit refs. `RestoreCheckpoint` runs `git restore --source=<commit> --worktree -- .` directly after validating the commit hash.
 
 `internal/files` lists Git files or walks the workspace, caches the list for 20 seconds, and previews files with a size limit. Preview and untracked diff resolve symlinks and check the workspace boundary. `gitFiles` stops at 50,000 entries or 16 MB and times out after 5 seconds. Document previews cap each ZIP entry, stop after 2,000 EPUB HTML members, and report truncation. SQLite preview uses one 10-second deadline. Web search clips titles to 200 characters and snippets to 400 characters at rune boundaries and pairs each snippet with the next anchor.
 
@@ -337,7 +338,7 @@ Tests: `internal/app/diagnostics_test.go`.
 
 ## Live collaboration
 
-`internal/collab` records session events as JSONL and metadata as JSON under `<data>/recordings/`. A recording can start and stop from the session menu. Event writes and recording stop update metadata under the recording lock, so a late event cannot replace the final metadata. `Replay` turns recorded events into readable user, assistant, tool, and status steps. File permissions are owner-only.
+`internal/collab` records session events as JSONL and metadata as JSON under `<data>/recordings/`. A recording can start and stop from the session menu. Event writes and recording stop update metadata under the recording lock, so a late event cannot replace the final metadata. If a write fails or hits the 64 MB limit, PiS saves the error in `Recording.Error` (and on disk), returns it from `StopRecording`, and shows it in the collaboration dialog. `Replay` turns recorded events into readable user, assistant, tool, and status steps. File permissions are owner-only.
 
 `StartShare` starts a local HTTP listener. The default listener is loopback; `network: true` listens on all interfaces and shows a LAN address. The URL includes a random token path prefix. The viewer is read-only, receives the live event stream through server-sent events, and keeps the last 500 events for a new viewer. A slow viewer drops a line instead of blocking pi events. A share stops when the user stops it or the session closes. This is a local share, not a hosted collaboration service.
 

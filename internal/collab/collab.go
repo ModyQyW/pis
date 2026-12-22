@@ -32,6 +32,7 @@ type Recording struct {
 	StartedAt time.Time  `json:"startedAt"`
 	EndedAt   *time.Time `json:"endedAt,omitempty"`
 	Events    int        `json:"events"`
+	Error     string     `json:"error,omitempty"`
 }
 
 // RecordedEvent is one line in a recording file.
@@ -90,13 +91,21 @@ const maxHistory = 500
 
 // Service owns active recordings, saved recordings, and active shares.
 type Service struct {
-	dir string
+	dir               string
+	maxRecordingBytes int64
 
 	mu         sync.Mutex
 	recordings map[string]*activeRecording // session id -> active
 	meta       map[string]Recording        // recording id -> saved
 	shares     map[string]*shareState      // session id -> share
 	loaded     bool
+}
+
+func (s *Service) recordingLimit() int64 {
+	if s.maxRecordingBytes > 0 {
+		return s.maxRecordingBytes
+	}
+	return maxRecordingBytes
 }
 
 // New creates a collaboration service. dir stores recordings.
@@ -237,6 +246,7 @@ func (s *Service) StartRecording(sessionID, title, workspace string) (Recording,
 }
 
 // StopRecording stops the session recording and returns its final metadata.
+// It returns an error when recording stopped early due to a write failure or size limit.
 func (s *Service) StopRecording(sessionID string) (Recording, error) {
 	s.mu.Lock()
 	active := s.recordings[sessionID]
@@ -253,18 +263,29 @@ func (s *Service) StopRecording(sessionID string) (Recording, error) {
 		now := time.Now().UTC()
 		rec.EndedAt = &now
 	}
-	active.meta = rec
+	writeErr := active.writeErr
 	if active.file != nil {
-		_ = active.file.Sync()
-		_ = active.file.Close()
+		if err := active.file.Sync(); err != nil && writeErr == nil {
+			writeErr = err
+		}
+		if err := active.file.Close(); err != nil && writeErr == nil {
+			writeErr = err
+		}
 		active.file = nil
 	}
+	if writeErr != nil && rec.Error == "" {
+		rec.Error = writeErr.Error()
+	}
+	active.meta = rec
 	s.mu.Lock()
 	s.meta[rec.ID] = rec
 	s.mu.Unlock()
 	active.mu.Unlock()
 	if err := s.writeMeta(rec); err != nil {
 		return rec, err
+	}
+	if writeErr != nil {
+		return rec, fmt.Errorf("recording stopped early: %w", writeErr)
 	}
 	return rec, nil
 }
@@ -303,23 +324,32 @@ func (s *Service) Observe(ev agent.Event) {
 	if active != nil {
 		line, err := json.Marshal(RecordedEvent{At: time.Now().UTC(), Event: ev})
 		if err == nil {
+			var failedMeta *Recording
 			active.mu.Lock()
 			if active.file != nil && active.writeErr == nil {
 				payload := append(line, '\n')
-				if active.written+int64(len(payload)) > maxRecordingBytes {
+				if active.written+int64(len(payload)) > s.recordingLimit() {
 					active.writeErr = errors.New("recording size limit reached")
 				} else if n, err := active.file.Write(payload); err != nil {
 					active.writeErr = err
 				} else {
 					active.written += int64(n)
 					active.meta.Events++
-					rec := active.meta
-					s.mu.Lock()
-					s.meta[rec.ID] = rec
-					s.mu.Unlock()
 				}
+				if active.writeErr != nil {
+					active.meta.Error = active.writeErr.Error()
+					metaCopy := active.meta
+					failedMeta = &metaCopy
+				}
+				rec := active.meta
+				s.mu.Lock()
+				s.meta[rec.ID] = rec
+				s.mu.Unlock()
 			}
 			active.mu.Unlock()
+			if failedMeta != nil {
+				_ = s.writeMeta(*failedMeta)
+			}
 		}
 	}
 	if share != nil {

@@ -184,7 +184,7 @@ Select a profile to make it active. New sessions use the active profile. An open
 
 Open Live collaboration… from the command palette while a session is active.
 
-- Record session saves the session event stream. Stop recording, then select Replay to read the saved entries.
+- Record session saves the session event stream. Stop recording, then select Replay to read the saved entries. If a recording hits the 64 MB limit or fails to write, PiS saves the error with the recording and shows it in the dialog.
 - Share live session opens a token-protected read-only viewer on loopback. Turn on Share on local network to let other devices on the same network open it. Stop sharing closes the viewer.
 
 The link contains the access token. Give it only to people who may read the session.
