@@ -10,6 +10,7 @@ English | [简体中文](CHANGELOG.zh.md)
 - Remove the unused first `git restore` call in `RestoreCheckpoint` and validate checkpoint commit hashes strictly.
 - Persist checkpoint labels in annotated Git tags under `refs/pis/checkpoints/<sessionID>/<id>` while keeping `ListCheckpoints` compatible with older direct commit refs.
 - Remove the unused `Manager.toolsToken` field and the unused `token` parameter from `SetToolsBridge`. Update comments and docs to match per-session token auth.
+- Update the pinned bundled pi to 1.11.0.
 - Update comments and documentation in ASD-STE100 style.
 
 ## 0.0.45 (2026-12-21)

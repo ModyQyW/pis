@@ -10,6 +10,7 @@
 - 删除 `RestoreCheckpoint` 中必失败的第一次 `git restore` 调用，并严格校验检查点提交哈希。
 - 将检查点标签持久化到 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，同时保持 `ListCheckpoints` 兼容旧版直接提交引用。
 - 移除废弃的 `Manager.toolsToken` 字段和 `SetToolsBridge` 的冗余 `token` 参数，并更新注释与文档以说明按会话令牌鉴权。
+- 把固定的内置 pi 更新到 1.11.0。
 - 按 ASD-STE100 方式更新注释和文档。
 
 ## 0.0.45（2026-12-21）
