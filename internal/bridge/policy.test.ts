@@ -1,9 +1,22 @@
 /// <reference types="bun" />
 import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { applyTextEdits } from "./lsp-helpers";
+import { createRules } from "./rules";
+import { createWorkspaceScope } from "./workspace";
 import type { TextEdit } from "./lsp-types";
-import { dangerousShellRisk, planShellRisk, shellFlagRisk } from "./policy";
+import {
+  INTERPRETER_INLINE,
+  SCRIPT_INTERPRETER,
+  SCRIPT_RUNTIME,
+  dangerousShellRisk,
+  hasAnsiCQuoting,
+  planShellRisk,
+  shellFlagRisk,
+} from "./policy";
 
 describe("shell policy", () => {
   it("resolves shell escapes before checking plan-mode commands", () => {

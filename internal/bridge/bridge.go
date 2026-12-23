@@ -25,6 +25,10 @@ const (
 var (
 	//go:embed bridge.ts
 	bridgeSource string
+	//go:embed bridge-tools.ts
+	bridgeToolsSource string
+	//go:embed risk.ts
+	riskSource string
 	//go:embed lsp.ts
 	lspSource string
 	//go:embed lsp-client.ts
@@ -65,6 +69,8 @@ var (
 
 var files = map[string]string{
 	entryFile:              bridgeSource,
+	"bridge-tools.ts":      bridgeToolsSource,
+	"risk.ts":              riskSource,
 	"lsp.ts":               lspSource,
 	"lsp-client.ts":        lspClientSource,
 	"lsp-helpers.ts":       lspHelpersSource,
@@ -132,8 +138,8 @@ func Ensure(dir string) (string, error) {
 	return filepath.Join(root, entryFile), nil
 }
 
-// writeFile replaces one extension file when its content changed. A matching
-// file is left alone so a quiet launch does not touch app data.
+// writeFile replaces an extension file when its content changes. It keeps an
+// unchanged file intact so a quiet launch does not rewrite app data.
 func writeFile(path, source string) error {
 	if data, err := os.ReadFile(path); err == nil && string(data) == source {
 		return os.Chmod(path, 0o600)
@@ -157,8 +163,8 @@ func writeFile(path, source string) error {
 	return os.Rename(name, path)
 }
 
-// cleanupOld removes earlier bridge versions. Only files and directories that
-// carry one of the bridge prefixes are touched.
+// cleanupOld removes earlier bridge versions. It removes only files and
+// directories that start with a bridge prefix.
 func cleanupOld(dir, keep string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {

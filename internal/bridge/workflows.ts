@@ -744,22 +744,29 @@ export class Workflows {
       let watch = this.advisor.watch || "";
       const watcher = readCappedText(join(this.opts.workspace, "WATCHDOG.md"), 4000);
       if (watcher) watch = `${watch}\n${watcher}`.trim();
-      const result = await registry.complete(model, {
-        systemPrompt: [
-          "You are an advisor reviewing a coding session as it runs.",
-          "Find missed requirements, wrong assumptions, and unverified claims.",
-          "Return at most 2 lines. Start each line with nit:, concern:, or blocker:.",
-          "If nothing matters, return ok.",
-          watch ? `Review priorities:\n${watch}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n"),
-        messages: [
-          {
-            role: "user",
-            content: [{ type: "text", text: `Recent session:\n${lines.join("\n")}` }],
-          },
-        ],
+      const timeout = Promise.withResolvers<never>();
+      const timer = setTimeout(() => timeout.reject(new Error("advisor timed out")), 30_000);
+      const result = await Promise.race([
+        registry.complete(model, {
+          systemPrompt: [
+            "You are an advisor reviewing a coding session as it runs.",
+            "Find missed requirements, wrong assumptions, and unverified claims.",
+            "Return at most 2 lines. Start each line with nit:, concern:, or blocker:.",
+            "If nothing matters, return ok.",
+            watch ? `Review priorities:\n${watch}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          messages: [
+            {
+              role: "user",
+              content: [{ type: "text", text: `Recent session:\n${lines.join("\n")}` }],
+            },
+          ],
+        }),
+        timeout.promise,
+      ]).finally(() => {
+        clearTimeout(timer);
       });
       const content = isObj(result) && Array.isArray(result.content) ? result.content : [];
       const text = content

@@ -204,6 +204,9 @@ export class LspClient {
       this.child = null;
       this.fail(new Error(`The language server exited with ${detail}.`));
     });
+    child.stdin?.on("error", (error) => {
+      this.fail(toError(error));
+    });
     child.stdout?.on("data", (chunk: Buffer) => this.onData(chunk));
     child.stdout?.on("error", (error) => {
       this.fail(toError(error));

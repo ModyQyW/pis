@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 
+import { splitShellSegments } from "./policy";
 import type { WorkspaceScope } from "./workspace";
 
 export type RuleAction = "allow" | "ask" | "deny";
@@ -11,7 +12,7 @@ export type Rule = {
   tool: string;
   match: string;
   commandRe?: RegExp;
-  pathFullRe?: RegExp;
+  pathFullRes?: RegExp[];
   pathBaseRe?: RegExp;
 };
 
@@ -70,23 +71,22 @@ function globToRegExp(glob: string, pathMode: boolean): RegExp {
 }
 
 /** A path rule without a slash matches a basename; other rules match a path. */
-function pathRegexes(
-  match: string,
-  expandPath: (p: string) => string,
-  resolvePath: (p: string) => string,
-): { full?: RegExp; base?: RegExp } {
+function pathRegexes(match: string, scope: WorkspaceScope): { full?: RegExp[]; base?: RegExp } {
   const pattern = match.replace(/\\/g, "/");
   if (!pattern.includes("/")) {
     const base = globToRegExp(pattern, true);
     return { base };
   }
-  let full = pattern;
-  if (full.startsWith("~")) {
-    full = homedir().replace(/\\/g, "/") + full.slice(1);
-  } else if (!full.startsWith("/")) {
-    full = resolvePath(expandPath(full));
+  let lexical = pattern;
+  if (lexical.startsWith("~")) {
+    lexical = homedir().replace(/\\/g, "/") + lexical.slice(1);
+  } else if (!lexical.startsWith("/")) {
+    lexical = scope.resolvePath(scope.expandPath(lexical));
   }
-  return { full: globToRegExp(full, true) };
+  const patterns = [lexical];
+  const real = scope.realPath(pattern).replace(/\\/g, "/");
+  if (real && real !== lexical) patterns.push(real);
+  return { full: patterns.map((item) => globToRegExp(item, true)) };
 }
 
 function parseRules(text: string, scope: WorkspaceScope): Rule[] {
@@ -107,8 +107,8 @@ function parseRules(text: string, scope: WorkspaceScope): Rule[] {
       if (tool === "bash" || tool === "powershell") {
         rule.commandRe = globToRegExp(match.replace(/\\/g, "/"), false);
       } else {
-        const { full, base } = pathRegexes(match, scope.expandPath, scope.resolvePath);
-        rule.pathFullRe = full;
+        const { full, base } = pathRegexes(match, scope);
+        rule.pathFullRes = full;
         rule.pathBaseRe = base;
       }
     }
@@ -119,12 +119,31 @@ function parseRules(text: string, scope: WorkspaceScope): Rule[] {
 }
 
 function pathMatchesRule(rule: Rule, path: string, scope: WorkspaceScope): boolean {
-  const full = scope.resolvePath(path);
+  const candidates = [scope.resolvePath(path)];
+  const real = scope.realPath(path).replace(/\\/g, "/");
+  if (real && real !== candidates[0]) candidates.push(real);
+  const matchCandidate = (predicate: (candidate: string) => boolean) =>
+    rule.action === "allow" ? candidates.every(predicate) : candidates.some(predicate);
   if (rule.pathBaseRe) {
-    const base = full.slice(full.lastIndexOf("/") + 1);
-    return rule.pathBaseRe.test(base);
+    return matchCandidate((candidate) => {
+      const base = candidate.slice(candidate.lastIndexOf("/") + 1);
+      return rule.pathBaseRe!.test(base);
+    });
   }
-  return rule.pathFullRe?.test(full) ?? false;
+  const fullRes = rule.pathFullRes;
+  if (!fullRes) return false;
+  return matchCandidate((candidate) => fullRes.some((re) => re.test(candidate)));
+}
+
+function commandMatchesRule(rule: Rule, command: string): boolean {
+  if (!rule.commandRe) return false;
+  const segments = splitShellSegments(command);
+  if (rule.action === "allow") {
+    if (!rule.commandRe.test(command)) return false;
+    return segments.length <= 1 || segments.every((segment) => rule.commandRe!.test(segment));
+  }
+  if (rule.commandRe.test(command)) return true;
+  return segments.some((segment) => rule.commandRe!.test(segment));
 }
 
 /**
@@ -207,7 +226,7 @@ export function createRules({
         if (rule.tool !== "*" && rule.tool !== name) continue;
         if (rule.match) {
           if (rule.commandRe) {
-            if (!command || !rule.commandRe.test(command)) continue;
+            if (!command || !commandMatchesRule(rule, command)) continue;
           } else if (!path || !pathMatchesRule(rule, path, scope)) {
             continue;
           }

@@ -215,7 +215,8 @@ const WRITING_FLAGS: Record<string, true> = {
 
 /** A short flag whose meaning depends on the binary. */
 const SHORT_WRITING_FLAGS: Record<string, Record<string, true>> = {
-  // grep -o prints only the match; sort -o and tree -o write a file.
+  // grep -o prints only the match; go -o, sort -o, and tree -o write a file.
+  go: { "-o": true },
   sort: { "-o": true },
   tree: { "-o": true },
 };
@@ -275,14 +276,19 @@ function planGitRisk(argv: string[]): string | null {
   if (gitConfigOverride(argv)) {
     return "git -c can run a configured program";
   }
-  const sub = gitSubcommand(argv);
+  const { index: subIndex, name: sub } = gitSubcommandAt(argv);
   if (!READ_ONLY_GIT[sub]) return `git ${sub || "(none)"} is not read-only`;
   if (sub === "branch") {
     const rest = argv.slice(argv.indexOf(sub) + 1);
     if (rest.some((arg) => /^-[a-zA-Z]*(dDmMcCf)/.test(arg) || arg === "--delete")) {
       return "git branch can delete, rename, or create branches";
     }
-    if (rest.some((arg) => /^--(set|unset)-upstream|^--edit-description/.test(arg))) {
+    if (
+      rest.some(
+        (arg) =>
+          /^-[a-zA-Z]*u/.test(arg) || /^--(set|unset)-upstream|^--edit-description/.test(arg),
+      )
+    ) {
       return "git branch can change the repository configuration";
     }
     const listQuery = rest.includes("--list");
@@ -309,7 +315,7 @@ function planGitRisk(argv: string[]): string | null {
     return "git grep -O runs a program";
   }
   if (sub === "remote") {
-    const rest = argv.slice(argv.indexOf(sub) + 1);
+    const rest = argv.slice(subIndex + 1);
     const action = rest.find((arg) => !arg.startsWith("-")) ?? "";
     if (action && action !== "show" && action !== "get-url") {
       return `git remote ${action} changes the repository config`;
@@ -400,8 +406,85 @@ function shellSegments(command: string): { segments: string[] } | { reason: stri
   return { segments: out.map((part) => part.trim()).filter(Boolean) };
 }
 
-/** Returns the git subcommand and skips global options and their values. */
-function gitSubcommand(argv: string[]): string {
+/** Splits a shell command into top-level segments separated by ;, &, |, or newlines. */
+export function splitShellSegments(command: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      current += ch;
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      current += ch;
+      if (ch === "\\" && i + 1 < command.length) {
+        current += command[i + 1]!;
+        i += 1;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      current += ch + command[i + 1]!;
+      i += 1;
+      continue;
+    }
+    if (SHELL_SEPARATORS.test(ch)) {
+      const prev = command[i - 1] ?? "";
+      const next = command[i + 1] ?? "";
+      // Keep file-descriptor and combined redirections (2>&1, <&0, &>file) in one segment.
+      if (ch === "&" && (prev === ">" || prev === "<" || next === ">")) {
+        current += ch;
+        continue;
+      }
+      if (current.trim()) out.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) out.push(current.trim());
+  return out;
+}
+
+/** Reports whether the command uses unquoted ANSI-C quoting ($'...'). */
+export function hasAnsiCQuoting(command: string): boolean {
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\" && i + 1 < command.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      i += 1;
+      continue;
+    }
+    if (ch === "$" && command[i + 1] === "'") return true;
+    if (ch === "'" || ch === '"') quote = ch;
+  }
+  return false;
+}
+
+/** Returns the index and name of the git subcommand, skipping global options. */
+function gitSubcommandAt(argv: string[]): { index: number; name: string } {
   for (let i = 1; i < argv.length; i += 1) {
     const arg = argv[i] ?? "";
     if (
@@ -416,9 +499,86 @@ function gitSubcommand(argv: string[]): string {
       continue;
     }
     if (arg.startsWith("-")) continue;
-    return arg;
+    return { index: i, name: arg };
   }
-  return "";
+  return { index: -1, name: "" };
+}
+
+/** Removes shell redirection tokens from a segment's word list before command parsing. */
+function stripRedirectionWords(words: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i]!;
+    if (/^(?:\d*(?:>>?|<>|<|>&|<&)|&>>?)$/.test(word)) {
+      i += 1;
+      continue;
+    }
+    if (/^(?:\d*(?:>>?|<>|<|>&|<&)|&>>?)/.test(word)) {
+      continue;
+    }
+    out.push(word);
+  }
+  return out;
+}
+
+/** Checks parsed git invocations so global options like -C or --no-pager cannot bypass destructive rules. */
+function gitDangerousRisk(command: string): string | null {
+  for (const segment of splitShellSegments(command)) {
+    const rawWords = segmentWords(segment);
+    if (!rawWords || rawWords.length === 0) continue;
+    const words = stripRedirectionWords(rawWords);
+    if (words.length === 0) continue;
+    let start = 0;
+    while (start < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[start]!)) start += 1;
+    if (words[start] === "env") start += 1;
+    while (start < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[start]!)) start += 1;
+    const argv = words.slice(start);
+    const bin = (argv[0] ?? "").replace(/^.*\//, "");
+    if (bin !== "git") continue;
+    const { index, name: sub } = gitSubcommandAt(argv);
+    if (index < 0) continue;
+    const rest = argv.slice(index + 1);
+    if (sub === "clean") {
+      if (rest.some((arg) => arg === "--force" || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg))) {
+        return "forced git clean";
+      }
+    }
+    if (sub === "reset" && rest.includes("--hard")) {
+      return "destructive git command";
+    }
+    if (sub === "restore") {
+      return "destructive git command";
+    }
+    if (sub === "checkout") {
+      if (rest.includes("--")) return "destructive git command";
+      if (rest.some((arg) => arg === "--force" || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg))) {
+        return "discarding uncommitted changes";
+      }
+      if (rest.includes(".")) return "discarding uncommitted changes";
+    }
+    if (sub === "push") {
+      if (
+        rest.some(
+          (arg) =>
+            /^--(force|force-with-lease|mirror|delete)(=|$)/.test(arg) ||
+            /^-[a-zA-Z]*f[a-zA-Z]*$/.test(arg) ||
+            arg.startsWith("+") ||
+            (arg.startsWith(":") && arg.length > 1),
+        )
+      ) {
+        return "forced or deleting git push";
+      }
+    }
+    if (sub === "branch") {
+      if (rest.some((arg) => arg === "--delete" || /^-[a-zA-Z]*[dD][a-zA-Z]*$/.test(arg))) {
+        return "deleting a git branch";
+      }
+    }
+    if (sub === "stash" && (rest[0] === "drop" || rest[0] === "clear")) {
+      return "deleting stashed changes";
+    }
+  }
+  return null;
 }
 
 /** Words of one unquoted segment; null means the quoting is malformed. */
@@ -683,7 +843,7 @@ export const DANGEROUS_BASH = [
   {
     // `--mirror` and `--delete` remove remote refs, a `+refspec` forces an
     // update, and a `:refspec` deletes a remote branch.
-    re: /\bgit\s+push\b[^\n]*(--(force|force-with-lease|mirror|delete)\b|\s-[a-zA-Z]*f\b|\s\+[^\s]*|\s:[^\s]+)/,
+    re: /\bgit\s+push\b[^\n]*(--(force|force-with-lease|mirror|delete)\b|\s-[a-zA-Z]*f[a-zA-Z]*\b|\s\+[^\s]*|\s:[^\s]+)/,
     label: "forced or deleting git push",
   },
   // `git restore .` and `git checkout .` discard every uncommitted change.
@@ -708,7 +868,7 @@ export const DANGEROUS_BASH = [
   // A bare `yarn` installs the project dependencies.
   { re: /(^|[;&|]\s*)yarn(\s|$)/, label: "package installation" },
   // A package runner downloads and runs a package that is not installed.
-  { re: /\b(npx|pnpx|bunx)\s/, label: "package execution" },
+  { re: /\b(?:npx|pnpx|bunx|bun\s+x)\s/, label: "package execution" },
   {
     re: /\b(pip|pip3)\s+install|\bbrew\s+(install|upgrade)|\bcargo\s+(install|add)/,
     label: "package installation",
@@ -718,6 +878,8 @@ export const DANGEROUS_BASH = [
 
 /** Returns the label of the first destructive shell rule matched by command. */
 export function dangerousShellRisk(command: string): string | null {
+  const gitRisk = gitDangerousRisk(command);
+  if (gitRisk) return gitRisk;
   const pattern = shellPatternText(command);
   for (const rule of DANGEROUS_BASH) {
     if (rule.re.test(pattern)) return rule.label;
@@ -742,11 +904,11 @@ export const PROTECTED_READ = /(^|\/)(\.ssh|\.aws|\.pi)(\/|$)|(^|\/)\.config\/pi
 
 // Inline code and script files can do anything. PiS asks before it runs them.
 export const INTERPRETER_INLINE =
-  /\b(python[0-9.]*|node|deno|bun|ruby|perl|php|sh|bash|zsh|fish|pwsh|powershell)\b[^\n]*(?:\s-[a-zA-Z]*[cepr]\b|\s--eval\b|-Command\b|-EncodedCommand\b)/i;
+  /\b(python[0-9.]*|node|deno|bun|ruby|perl|php|sh|bash|zsh|fish|dash|ksh|pwsh|powershell)\b[^\n]*(?:\s-[a-zA-Z]*[cepr]\b|\s--(?:eval|print)(?:=|\b)|-Command\b|-EncodedCommand\b)/i;
 export const PYTHON_MODULE = /\bpython[0-9.]*\b[^\n]*\s-[a-zA-Z]*m\b/;
-export const SCRIPT_INTERPRETER = /\b(sh|bash|zsh|fish)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*/;
+export const SCRIPT_INTERPRETER = /\b(sh|bash|zsh|fish|dash|ksh)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*/;
 export const SCRIPT_RUNTIME =
-  /\b(python[0-9.]*|node|deno|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*/;
+  /\b(?:(?:python[0-9.]*|node|deno|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*|bun\s+(?:-[a-zA-Z]+\s+)*(?!(?:test|run|build|pm|info|outdated|why|help|completions|i|ci|install|add|remove|rm|uninstall|un|link|dlx|create|publish|x)\b)[^\s-][^\n]*)/;
 export const EVAL_COMMAND = /(^|[;&|]\s*)eval\s/;
 export const FIND_ACTION =
   /\bfind\b[^\n]*\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)\b/;

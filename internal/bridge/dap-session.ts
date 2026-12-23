@@ -66,7 +66,14 @@ export class DapSession {
         const channel = new DapChannel();
         this.channel = channel;
         channel.setSink((data) => {
-          child.stdin?.write(data);
+          if (child.stdin && !child.stdin.destroyed) {
+            child.stdin.write(data);
+          }
+        });
+        child.stdin.on("error", (error) => channel.close(error));
+        child.stdout.on("error", (error) => channel.close(error));
+        child.stderr?.on("error", () => {
+          // Adapter stderr errors are ignored once the channel tracks exit.
         });
         child.stdout.on("data", (chunk: Buffer) => channel.feed(chunk));
         child.stderr?.on("data", () => {
@@ -74,6 +81,11 @@ export class DapSession {
         });
       } else {
         const port = config.port > 0 ? config.port : await waitForAddress(child, ADDRESS_WAIT);
+        // Drain stdout/stderr after startup so adapter logs cannot fill the pipe buffer.
+        child.stdout?.on("error", () => {});
+        child.stderr?.on("error", () => {});
+        child.stdout?.resume();
+        child.stderr?.resume();
         const socket = await connectTcp(port, CONNECT_WAIT);
         this.attachSocket(socket);
       }
