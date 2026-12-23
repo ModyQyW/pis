@@ -374,31 +374,20 @@ export default function (pi: ExtensionAPI) {
     };
   });
 
-  pi.on("agent_start", () => {
-    workflows.onAgentStart();
-  });
-
-  pi.on("message_update", (event: any, ctx: any) => {
-    workflows.onMessageUpdate(event, ctx);
-  });
-
-  pi.on("message_end", (event: any, ctx: any) => {
-    workflows.onMessageEnd(event, ctx);
-  });
-
-  pi.on("turn_end", async (_event: any, ctx: any) => {
-    await workflows.onTurnEnd(ctx);
-  });
-
-  pi.on("tool_execution_end", async (event: any, ctx: any) => {
-    await workflows.onToolExecutionEnd(event, ctx);
-  });
-
-  pi.on("agent_settled", async (event: any, ctx: any) => {
-    await workflows.onAgentSettled(event, ctx);
-  });
-
-  pi.on("context", (event: any) => workflows.onContext(event));
+  pi.on("agent_start", () => workflows.onAgentStart());
+  pi.on("message_update", (event: unknown, ctx: UiContext) =>
+    workflows.onMessageUpdate(event, ctx),
+  );
+  pi.on("message_end", (event: unknown, ctx: UiContext) => workflows.onMessageEnd(event, ctx));
+  pi.on("turn_end", (_event: unknown, ctx: UiContext) => workflows.onTurnEnd(ctx));
+  pi.on("tool_execution_end", (event: unknown, ctx: UiContext) =>
+    workflows.onToolExecutionEnd(event, ctx),
+  );
+  pi.on("agent_settled", (event: unknown, ctx: UiContext) => workflows.onAgentSettled(event, ctx));
+  pi.on("context", (event: unknown) => workflows.onContext(event));
+  pi.on("session_compact", (event: unknown, ctx: UiContext) =>
+    workflows.onSessionCompact(event, ctx),
+  );
 
   pi.on("tool_call", async (event: ToolCallEvent, ctx: ToolCallContext) => {
     const name = asText(event.toolName);

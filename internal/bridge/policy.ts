@@ -279,8 +279,12 @@ function planGitRisk(argv: string[]): string | null {
   const { index: subIndex, name: sub } = gitSubcommandAt(argv);
   if (!READ_ONLY_GIT[sub]) return `git ${sub || "(none)"} is not read-only`;
   if (sub === "branch") {
-    const rest = argv.slice(argv.indexOf(sub) + 1);
-    if (rest.some((arg) => /^-[a-zA-Z]*(dDmMcCf)/.test(arg) || arg === "--delete")) {
+    const rest = argv.slice(subIndex + 1);
+    if (
+      rest.some(
+        (arg) => /^-[a-zA-Z]*[dDmMcCf]/.test(arg) || /^--(delete|move|copy|force)$/.test(arg),
+      )
+    ) {
       return "git branch can delete, rename, or create branches";
     }
     if (
