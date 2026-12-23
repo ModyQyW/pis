@@ -145,17 +145,17 @@ release_notes_header() {
 
 changelog_section() {
   notes=$1
-  release_notes_header >"$notes"
-  printf '\n' >>"$notes"
-  awk -v v="$PIS_VERSION" '
+  body=$(awk -v v="$PIS_VERSION" '
     $0 ~ "^## " v "([ (]|$)" { inside = 1; next }
     inside && /^## / { exit }
     inside { print }
   ' CHANGELOG.md | awk '
     NF { started = 1; while (blanks > 0) { print ""; blanks-- } print; next }
     started { blanks++ }
-  ' >>"$notes"
-  [ -s "$notes" ] || fail "CHANGELOG.md has no $PIS_VERSION section"
+  ')
+  [ -n "$body" ] || fail "CHANGELOG.md has no $PIS_VERSION section"
+  release_notes_header >"$notes"
+  printf '\n%s\n' "$body" >>"$notes"
   previous=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$PIS_VERSION" | sed -n '1p')
   if [ -n "$previous" ]; then
     printf '\nFull Changelog: https://github.com/%s/compare/%s...v%s\n' "$repo" "$previous" "$PIS_VERSION" >>"$notes"

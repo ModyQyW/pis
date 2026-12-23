@@ -29,7 +29,7 @@ jobs:
           packages=$(go list ./... | grep -v /node_modules/)
           go build $packages
           go vet $packages
-          go test $packages
+          go test -race $packages
 
   runtime:
     runs-on: ${{ matrix.os }}
