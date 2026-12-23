@@ -32,6 +32,7 @@ export function TopBar({
   sidebarOpen,
   preview,
   updateReady,
+  updateBlocked,
   paletteShortcut,
   onRestartUpdate,
   sessionActions,
@@ -46,6 +47,7 @@ export function TopBar({
   sidebarOpen: boolean;
   preview?: boolean;
   updateReady?: boolean;
+  updateBlocked?: boolean;
   paletteShortcut?: string;
   onRestartUpdate?: () => void;
   sessionActions?: ReactNode;
@@ -92,14 +94,24 @@ export function TopBar({
         {updateReady ? (
           <Tooltip>
             <TooltipTrigger
-              onClick={onRestartUpdate}
+              onClick={updateBlocked ? undefined : onRestartUpdate}
+              disabled={updateBlocked}
               aria-label={t("Restart to update")}
-              className="flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-brand/40 bg-brand-soft px-2 text-label text-brand-ink transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]"
+              className={cn(
+                "flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-label transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus-ring)]",
+                updateBlocked
+                  ? "cursor-not-allowed border-border bg-surface-2 text-faint"
+                  : "border-brand/40 bg-brand-soft text-brand-ink hover:border-brand",
+              )}
             >
-              <RefreshCw size={12} />
+              <RefreshCw size={12} className={updateBlocked ? "" : ""} />
               <span className="hidden whitespace-nowrap sm:inline">{t("Restart to update")}</span>
             </TooltipTrigger>
-            <TooltipContent>{t("Restart and apply the downloaded update")}</TooltipContent>
+            <TooltipContent>
+              {updateBlocked
+                ? t("A chat is running. Stop it before you update.")
+                : t("Restart and apply the downloaded update")}
+            </TooltipContent>
           </Tooltip>
         ) : null}
 

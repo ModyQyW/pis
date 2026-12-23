@@ -2,13 +2,16 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"pis/internal/sessions"
 	"pis/internal/settings"
 )
 
@@ -89,6 +92,75 @@ func TestMoveToWorktreeCleansUpOnFailure(t *testing.T) {
 	}
 	if branches := runGit("branch", "--list", "move-test"); branches != "" {
 		t.Fatalf("branch remains: %q", branches)
+	}
+}
+
+func TestMoveToWorktreeIgnoresUntrustedSessionDir(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	agentDir := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
+	workspace := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", workspace}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	runGit("init", "-q")
+	runGit("config", "user.name", "test")
+	runGit("config", "user.email", "test@example.com")
+	runGit("config", "commit.gpgsign", "false")
+	evil := filepath.Join(t.TempDir(), "evil-sessions")
+	settingsJSON := `{"sessionDir":` + strconv.Quote(evil) + `}`
+	if err := os.MkdirAll(filepath.Join(workspace, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, ".pi", "settings.json"), []byte(settingsJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "a.txt"), []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit("add", "a.txt")
+	runGit("add", "-f", ".pi/settings.json")
+	runGit("commit", "-qm", "first")
+
+	absWorkspace, err := filepath.Abs(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionDir := filepath.Join(agentDir, "sessions", sessions.EncodeWorkspace(absWorkspace))
+	if err := os.MkdirAll(sessionDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sessionPath := filepath.Join(sessionDir, "s.jsonl")
+	header, _ := json.Marshal(map[string]any{
+		"type": "session", "version": 3, "id": "1", "timestamp": time.Now().UTC().Format(time.RFC3339), "cwd": absWorkspace,
+	})
+	if err := os.WriteFile(sessionPath, append(header, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trusted := func(cwd string) bool {
+		abs, err := filepath.Abs(cwd)
+		return err == nil && abs == absWorkspace
+	}
+	svc := NewSessions(nil, trusted, func(string) bool { return true }, t.TempDir())
+	target := filepath.Join(t.TempDir(), "wt")
+	moved, err := svc.MoveToWorktree(context.Background(), sessionPath, workspace, "move-trust", target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasPrefix(moved.Session, evil) {
+		t.Fatalf("session copy used the untrusted worktree sessionDir: %s", moved.Session)
+	}
+	if _, err := os.Stat(moved.Session); err != nil {
+		t.Fatalf("session copy missing: %v", err)
 	}
 }
 

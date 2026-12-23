@@ -213,6 +213,10 @@ export function RepositorySettings({
         ["graphite", t("Graphite")],
         ["teal", t("Teal")],
         ["ink", t("Ink")],
+        ["rose", t("Rose")],
+        ["olive", t("Olive")],
+        ["plum", t("Plum")],
+        ["forest", t("Forest")],
       ],
     },
     {

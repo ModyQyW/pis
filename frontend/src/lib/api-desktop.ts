@@ -15,6 +15,7 @@ import {
   type Workspace,
 } from "../mygo";
 import { MOCK, insideShell, loadMock } from "./api-env";
+import type { Theme } from "./types";
 
 export const desktopApi = {
   async bootstrap(): Promise<Bootstrap> {
@@ -27,6 +28,7 @@ export const desktopApi = {
     return ws.path ? ws : null;
   },
   async openProject(path: string): Promise<Workspace> {
+    if (!insideShell && MOCK) return (await loadMock()).mockOpenProject(path);
     return Desktop.openProject(path);
   },
   async removeRecent(path: string): Promise<void> {
@@ -60,7 +62,10 @@ export const desktopApi = {
     return Desktop.setTrust(workspace, decision);
   },
   async setTheme(theme: string): Promise<void> {
-    if (!insideShell) return;
+    if (!insideShell) {
+      if (MOCK) (await loadMock()).setMockTheme(theme as Theme);
+      return;
+    }
     await Desktop.setTheme(theme);
   },
   async setPreferences(p: Preferences): Promise<void> {
@@ -82,11 +87,11 @@ export const desktopApi = {
     await Desktop.notify(id, title, body);
   },
   async setPiPath(path: string): Promise<PiStatus> {
-    if (!insideShell && MOCK) return (await loadMock()).mockBootstrap().pi;
+    if (!insideShell && MOCK) return (await loadMock()).setMockPiPath(path);
     return Desktop.setPiPath(path);
   },
   async setPiBundled(): Promise<PiStatus> {
-    if (!insideShell && MOCK) return (await loadMock()).mockBootstrap().pi;
+    if (!insideShell && MOCK) return (await loadMock()).setMockPiBundled();
     return Desktop.setPiBundled();
   },
   async checkPi(): Promise<PiStatus> {

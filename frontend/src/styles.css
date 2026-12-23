@@ -14,7 +14,7 @@
 
 /* ---------------------------------------------------------------------------
    Design tokens
-   One palette system, four built-in palettes, each tuned for light and dark.
+   One palette system, eight built-in palettes, each tuned for light and dark.
    Components read the semantic layer only; palettes set the raw layer.
    --------------------------------------------------------------------------- */
 
@@ -109,6 +109,86 @@
   --danger: light-dark(#b33a32, #e07a70);
 }
 
+[data-palette="rose"] {
+  --canvas: light-dark(#faf5f7, #151012);
+  --surface: light-dark(#fdfbfc, #1c1517);
+  --surface-2: light-dark(#f4eaee, #261b1f);
+  --surface-3: light-dark(#ecdfe4, #312328);
+  --fg: light-dark(#20171a, #f2e8ec);
+  --subtle: light-dark(#5e4a51, #c4b2b8);
+  --faint: light-dark(#6c5860, #a8959b);
+  --border: light-dark(#e9dbe0, #392c31);
+  --border-strong: light-dark(#d0b9c1, #514046);
+  --control: light-dark(#8f7a82, #827177);
+  --brand: light-dark(#b43a68, #ef8fb4);
+  --brand-ink: light-dark(#8a2550, #f5b2cc);
+  --brand-soft: light-dark(#f9e1ea, #3a1e2b);
+  --brand-fg: light-dark(#fff7fa, #1d0b13);
+  --success: light-dark(#2b7247, #6fbe8c);
+  --warning: light-dark(#8a5a0c, #d4a24c);
+  --danger: light-dark(#b33a32, #e07a70);
+}
+
+[data-palette="olive"] {
+  --canvas: light-dark(#f8f8f2, #12140e);
+  --surface: light-dark(#fcfcf7, #191b13);
+  --surface-2: light-dark(#f0f0e4, #23261b);
+  --surface-3: light-dark(#e6e6d5, #2d3122);
+  --fg: light-dark(#1c1d15, #eceee0);
+  --subtle: light-dark(#565843, #b7bda4);
+  --faint: light-dark(#63664f, #99a088);
+  --border: light-dark(#e2e2d1, #313526);
+  --border-strong: light-dark(#c8c8b0, #464c37);
+  --control: light-dark(#898a72, #727963);
+  --brand: light-dark(#5e701d, #b3c865);
+  --brand-ink: light-dark(#465712, #cddc92);
+  --brand-soft: light-dark(#eaf0d1, #2b3418);
+  --brand-fg: light-dark(#fbfdf1, #141804);
+  --success: light-dark(#2b7247, #6fbe8c);
+  --warning: light-dark(#8a5a0c, #d4a24c);
+  --danger: light-dark(#b33a32, #e07a70);
+}
+
+[data-palette="plum"] {
+  --canvas: light-dark(#f8f6fa, #131016);
+  --surface: light-dark(#fcfbfd, #1a151e);
+  --surface-2: light-dark(#f1ecf5, #241c2a);
+  --surface-3: light-dark(#e8e0ee, #2f2437);
+  --fg: light-dark(#1c1621, #eee6f2);
+  --subtle: light-dark(#574c61, #bdb0c8);
+  --faint: light-dark(#655a70, #a092ad);
+  --border: light-dark(#e4dbe9, #352b3d);
+  --border-strong: light-dark(#cabcd4, #4c3f57);
+  --control: light-dark(#8c7f97, #7a6d88);
+  --brand: light-dark(#7a3aa8, #c18bea);
+  --brand-ink: light-dark(#5d2788, #dab3f5);
+  --brand-soft: light-dark(#f0e2f9, #311f41);
+  --brand-fg: light-dark(#fdf9ff, #140b1d);
+  --success: light-dark(#2b7247, #6fbe8c);
+  --warning: light-dark(#8a5a0c, #d4a24c);
+  --danger: light-dark(#b33a32, #e07a70);
+}
+
+[data-palette="forest"] {
+  --canvas: light-dark(#f5f8f5, #0e140f);
+  --surface: light-dark(#fafcfa, #141b15);
+  --surface-2: light-dark(#ecf1ec, #1c271e);
+  --surface-3: light-dark(#e0e8df, #253328);
+  --fg: light-dark(#131a14, #e6f0e8);
+  --subtle: light-dark(#4c5a4f, #aabcb0);
+  --faint: light-dark(#596a5e, #91a396);
+  --border: light-dark(#dbe4da, #29372c);
+  --border-strong: light-dark(#bfcbbd, #3f5041);
+  --control: light-dark(#7d8c80, #6e8071);
+  --brand: light-dark(#286a3c, #65b87d);
+  --brand-ink: light-dark(#1b5230, #99d8aa);
+  --brand-soft: light-dark(#ddefe1, #153020);
+  --brand-fg: light-dark(#f5fff7, #06130a);
+  --success: light-dark(#2b7247, #6fbe8c);
+  --warning: light-dark(#8a5a0c, #d4a24c);
+  --danger: light-dark(#b33a32, #e07a70);
+}
+
 :root {
   --scrim: light-dark(rgb(27 24 18 / 0.32), rgb(0 0 0 / 0.56));
   --focus-ring: var(--brand);
@@ -147,10 +227,6 @@
 }
 
 @theme inline {
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
-  --font-heading: var(--font-sans);
-
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
@@ -190,6 +266,12 @@
 }
 
 @theme {
+  /* Font families stay as variables so the appearance settings can replace them
+     at runtime without rebuilding utilities. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --font-heading: var(--font-sans);
+
   /* Motion: the utilities use these instead of Tailwind's 150ms default. */
   --default-transition-duration: var(--duration-base);
   --default-transition-timing-function: var(--ease-out);
@@ -310,6 +392,16 @@
 
   .sidebar-head {
     padding-top: calc(var(--mygo-titlebar-controls-bottom, 36px) + 8px);
+  }
+
+  /* Appearance previews render one palette in a fixed mode regardless of the
+     active window mode. */
+  .preview-light {
+    color-scheme: light;
+  }
+
+  .preview-dark {
+    color-scheme: dark;
   }
 
   .sidebar-shell,

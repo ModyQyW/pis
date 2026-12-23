@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -78,6 +79,7 @@ func main() {
 	var agentRuns *agents.Service
 	var collabSvc *collab.Service
 	var vibeSvc *vibe.Service
+	var svc *app.Service
 	mgr := agent.NewManager(func(ev agent.Event) {
 		if agentRuns != nil {
 			agentRuns.Observe(ev)
@@ -87,6 +89,9 @@ func main() {
 		}
 		if vibeSvc != nil {
 			vibeSvc.Observe(ev)
+		}
+		if svc != nil && changesUpdateGate(ev) {
+			app.BroadcastUpdateStatus(svc)
 		}
 		AgentEvent.Broadcast(ev)
 	})
@@ -108,7 +113,7 @@ func main() {
 	mgr.SetGuardPolicy(guardPolicy)
 	mgr.SetSandbox(store.Snapshot().Sandbox)
 	sandbox.Sweep()
-	svc := app.New(store, dataDir, mgr)
+	svc = app.New(store, dataDir, mgr)
 	mgr.SetUsagePath(filepath.Join(dataDir, "usage.jsonl"))
 	svc.SyncAgentSettings()
 	workspaceTrusted := func(path string) bool {
@@ -157,6 +162,7 @@ func main() {
 	}
 	// A background download reports through the same top-bar button.
 	updater.OnInstalled(func() { app.MarkUpdateInstalled(svc) })
+	updater.OnChange(func() { app.BroadcastUpdateStatus(svc) })
 	if mygo.IsDev() {
 		if open := os.Getenv("PIS_OPEN"); open != "" {
 			if _, err := svc.OpenProject(open); err != nil {
@@ -300,6 +306,26 @@ func openWindow() {
 		Page:                 mygo.PageOptions{DevTools: mygo.DevToolsAuto},
 	})
 	win.OnReadyToShow(win.Show)
+}
+
+func changesUpdateGate(ev agent.Event) bool {
+	if ev.Kind == "status" {
+		return ev.Status == "exited"
+	}
+	if ev.Kind != "event" {
+		return false
+	}
+	var head struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(ev.Raw, &head) != nil {
+		return false
+	}
+	switch head.Type {
+	case "agent_start", "agent_settled", "compaction_start", "compaction_end":
+		return true
+	}
+	return false
 }
 
 func plural(n int) string {

@@ -57,6 +57,9 @@ func TestPreviewArchiveAndMember(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ws, "bundle.zip"), zipBuf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(ws, "notes!final.txt"), []byte("exact file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	svc := New()
 	view, err := svc.Preview(ws, "bundle.zip", 0)
 	if err != nil {

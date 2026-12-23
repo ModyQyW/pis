@@ -33,10 +33,11 @@ func (f *fakeRunner) Start(_ context.Context, req agent.StartRequest) (agent.Ses
 
 func (f *fakeRunner) Prompt(_ context.Context, req agent.PromptRequest) (agent.PromptResult, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.prompts = append(f.prompts, req)
-	if f.promptErr != nil {
-		if err := f.promptErr(req); err != nil {
+	hook := f.promptErr
+	f.mu.Unlock()
+	if hook != nil {
+		if err := hook(req); err != nil {
 			return agent.PromptResult{}, err
 		}
 	}
@@ -177,6 +178,55 @@ func TestStartDispatchesParallelWorkersAndReviews(t *testing.T) {
 	}
 	if len(runner.closed) < 3 {
 		t.Fatalf("closed sessions = %v", runner.closed)
+	}
+}
+
+func TestStaleReviewFailureDoesNotFailFollowUp(t *testing.T) {
+	runner := &fakeRunner{}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	runner.promptErr = func(req agent.PromptRequest) error {
+		if req.SessionID != "s-3" {
+			return nil
+		}
+		blocked := false
+		once.Do(func() { blocked = true })
+		if blocked {
+			close(started)
+			<-release
+			return errors.New("review failed")
+		}
+		return nil
+	}
+	svc := newWithRunner(runner)
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), t.TempDir(), "task", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(settledEvent("s-1"))
+	svc.Observe(settledEvent("s-2"))
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("review prompt did not start")
+	}
+	waitFor(t, func() bool {
+		got, err := svc.Get(run.ID)
+		return err == nil && got.ReviewerSession == "s-3"
+	})
+	if _, err := svc.FollowUp(context.Background(), run.ID, "worker-1", "again"); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	time.Sleep(50 * time.Millisecond)
+	got, err := svc.Get(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusRunning || got.ReviewerSession != "" {
+		t.Fatalf("stale review failure changed the follow-up run: %+v", got)
 	}
 }
 

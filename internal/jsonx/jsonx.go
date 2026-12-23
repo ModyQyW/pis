@@ -33,20 +33,28 @@ func (r *RawJSON) UnmarshalJSON(b []byte) error {
 // false and no error. The limit bounds project-controlled files before JSON
 // decoding, so a symlink to a huge file cannot exhaust memory.
 func ReadFile(path string, limit int64) (data []byte, exists bool, err error) {
-	file, err := os.Open(path)
+	// Check the type before open so a FIFO cannot block the caller.
+	info, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, true, err
 	}
-	defer file.Close()
-	info, err := file.Stat()
+	if !info.Mode().IsRegular() {
+		return nil, true, fmt.Errorf("%s is not a regular file", path)
+	}
+	file, err := openReadNoBlock(path)
 	if err != nil {
 		return nil, true, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, true, fmt.Errorf("%s is not a regular file", path)
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil {
+		return nil, true, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return nil, true, fmt.Errorf("%s changed while opening", path)
 	}
 	data, err = io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {

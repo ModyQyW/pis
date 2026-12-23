@@ -97,6 +97,11 @@ func workspaceDir(workspace string) (string, error) {
 	if err != nil || !info.IsDir() {
 		return "", errors.New("workspace is not a directory")
 	}
+	// Git compares the working directory with the resolved repository path.
+	// Resolve symlinked ancestors, such as /var on macOS, before running git.
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		return resolved, nil
+	}
 	return abs, nil
 }
 

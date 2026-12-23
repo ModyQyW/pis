@@ -1,6 +1,17 @@
 # Changelog
 
-English | [简体中文](CHANGELOG.zh.md)
+ English | [简体中文](CHANGELOG.zh.md)
+
+## 0.0.48 (2026-12-23)
+
+- Redesign the Updates, Appearance, and Text and input sections with one card per setting.
+- Add theme cards, live palette previews, and four new palettes: Rose, Olive, Plum, and Forest. PiS now offers eight palettes.
+- Add text and code font family selectors and a body text size setting. Keep the code size and interface scale controls. Settings schema version 12 stores and validates the new font options.
+- Show a Restart to update button in Settings when a downloaded update is ready. Broadcast update state when preferences, updater state, or a chat run changes so the top-bar affordance stays current.
+- Ask for confirmation when you leave the pi executable section or close Settings with an unconfirmed path change.
+- Harden backend operations: check workspace trust for worktree runs, restrict working-change copy to linked worktrees, reject symlinks in project config paths, serialize MCP config edits, and reject non-regular config files. Preserve large integers in session redaction, and show a notice when a slow live viewer misses events.
+- Resolve symlinked workspace paths before Git commands. Let exact file names win over archive-member names in file previews.
+- Add tests for font validation, worktree trust, config locks, session redaction, and slow viewer notices.
 
 ## 0.0.47 (2026-12-23)
 

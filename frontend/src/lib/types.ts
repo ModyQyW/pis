@@ -10,7 +10,16 @@ export type {
   Workspace,
 } from "../mygo";
 
-export const PALETTES = ["amber", "graphite", "teal", "ink"] as const;
+export const PALETTES = [
+  "amber",
+  "graphite",
+  "teal",
+  "ink",
+  "rose",
+  "olive",
+  "plum",
+  "forest",
+] as const;
 
 export type Palette = (typeof PALETTES)[number];
 

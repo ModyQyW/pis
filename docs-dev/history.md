@@ -26,11 +26,13 @@ V1 delivered real pi sessions, streaming Markdown, tool cards, approvals, plan m
 
 0.0.47 adds the active-session status inbox in the sidebar, checkpoint source selection with pi-rewind, first-run limit notes, CI formatting hardening, internal package coverage checks, dependency updates, and module splits in `internal/app`, `internal/bridge`, and the frontend API and locale modules.
 
+0.0.48 adds settings cards for updates, appearance, and text options; eight color palettes with live previews; code and text font families and body text size; unsaved pi executable path confirmation; and a restart-and-update action in Settings.
+
 [Feature implementation](features.md) maps the features to the current code. [Testing](testing.md) lists the check layers and release evidence.
 
 ## Current state
 
-- Version 0.0.47 is the current public release.
+- Version 0.0.48 is the current public release.
 - macOS arm64 is the main manually validated platform. CI runs a runtime self-check on macOS, Windows, and Linux; full manual desktop QA on Windows and Linux is still limited.
 - Without Apple signing secrets, macOS uses an ad-hoc signature and is not notarized. With the secrets, the release workflow can sign and notarize the app. The Windows installer is unsigned.
 - Updates use GitHub Releases with an Ed25519 key and full archives (no deltas). `scripts/test-installed-update.sh` checks a local signed update.

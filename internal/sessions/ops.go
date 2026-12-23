@@ -389,7 +389,16 @@ func Redact(path, dest string) (string, error) {
 			continue
 		}
 		var value any
-		if err := json.Unmarshal([]byte(line), &value); err != nil {
+		decoder := json.NewDecoder(strings.NewReader(line))
+		decoder.UseNumber()
+		err := decoder.Decode(&value)
+		if err == nil {
+			var extra any
+			if decoder.Decode(&extra) != io.EOF {
+				err = errors.New("extra JSON value")
+			}
+		}
+		if err != nil {
 			out.WriteString(redactString(line))
 			out.WriteByte('\n')
 			continue

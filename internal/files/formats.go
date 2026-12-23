@@ -54,8 +54,16 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 	if i := strings.Index(rel, "!"); i > 0 {
 		archiveRel, member, hasMember = rel[:i], rel[i+1:], true
 	}
-	clean, full, info, err := resolveFile(workspace, archiveRel)
-	if err != nil {
+	clean, full, info, err := resolveFile(workspace, rel)
+	if err == nil {
+		// An exact file name wins over the archive-member syntax.
+		hasMember = false
+	} else if hasMember {
+		clean, full, info, err = resolveFile(workspace, archiveRel)
+		if err != nil {
+			return FileView{}, err
+		}
+	} else {
 		return FileView{}, err
 	}
 	lower := strings.ToLower(clean)

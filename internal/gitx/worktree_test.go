@@ -68,8 +68,11 @@ func TestWorktreeAddListCopyAndRemove(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("hello\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.CopyWorkingChanges(ctx, dir, wtPath); err != nil {
+	if err := CopyWorkingChanges(ctx, dir, wtPath); err != nil {
 		t.Fatalf("CopyWorkingChanges: %v", err)
+	}
+	if err := CopyWorkingChanges(ctx, dir, t.TempDir()); err == nil {
+		t.Fatal("CopyWorkingChanges accepted a directory that is not a linked worktree")
 	}
 
 	gotTracked, err := os.ReadFile(filepath.Join(wtPath, "README.md"))

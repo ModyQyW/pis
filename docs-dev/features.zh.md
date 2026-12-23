@@ -57,9 +57,9 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 设置和输入框
 
-`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 30 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，分类标签使用带 `group` 的 `SectionLabel`。
+`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 30 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果；如果 pi 可执行文件路径有未保存的修改，则不会切换。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，数值设置使用 `SettingCard`，分类标签使用带 `group` 的 `SectionLabel`。未保存的 pi 可执行文件路径在切换分区或关闭对话框前打开确认。
 
-`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（11）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入预走（Prewalk）、顾问（Advisor）、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关、可选 `memory.source`、`prewalk.source`、`advisor.source` 选择项，以及 `computerDisabled` 和 `browserDisabled`；版本 11 加入 `checkpointMode`。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、来源名称、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
+`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（12）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入预走（Prewalk）、顾问（Advisor）、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关、可选 `memory.source`、`prewalk.source`、`advisor.source` 选择项，以及 `computerDisabled` 和 `browserDisabled`；版本 11 加入 `checkpointMode`；版本 12 加入 `codeFontFamily`、`textFontFamily` 和 `textFontSize`。`SetPreferences` 校验范围、字体 id、规则文本、流规则模式、快捷键覆盖、来源名称、沙箱支持和语言值。`App.tsx` 在绘制前和重新加载后应用 `--code-font-size`、`--ui-scale`、`--font-sans`、`--font-mono`、`--text-body` 和 `--text-body-lg`。
 
 设置 → pi 可执行文件显示版本和来源。自动查找依次尝试设置、`PIS_PI`、`PATH` 中兼容的 `pi`、常见位置和内置副本。`Use built-in` 保存 `piBundled`，把内置副本放到 `PATH` 之前。`Use path` 固定一个绝对路径；之后 PiS 显示该路径的错误，不自动切换。
 
@@ -137,9 +137,9 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 - `Stage` 运行 `git add -- <path>`。`Unstage` 从 `HEAD` 恢复索引项。`StagePatch` 用 `git apply --cached --unidiff-zero` 应用选中的未暂存 hunk；`DiscardPatch` 在索引和工作区反向应用补丁。`DiffDialog` 拆分差异并调用这些方法。
 - `DiffView` 解析 hunk 标题，并显示对齐的新旧行号。`frontend/src/store/diff-comments.ts` 在内存中保存评论草稿，按会话、文件、侧和行号索引。`DiffDialog` 可以把格式化评论加入当前会话草稿。已发送评论只在发送成功后清除。评论不进入 pi 会话文件。
 - `Commit` 提交真实索引，或用 `HEAD` 加选中路径构建临时索引，不移动未选中的已暂存和未暂存改动。PiS 不记录哪些行由代理写入。
-- 工作树列出、添加和删除封装 `git worktree`。`CopyWorkingChanges` 从仓库根目录查找工作区子目录的未跟踪文件，把未跟踪的符号链接作为链接复制，不跟随链接。打开多个会话时，`Sidebar` 显示活动会话列表。每行显示需要输入、处理中、启动中、已停止或打开状态，并可切换到该会话。
+- 工作树列出、添加和删除封装 `git worktree`。`CopyWorkingChanges` 是包函数，不是 IPC 方法。它只接受源仓库的链接工作树，从仓库根目录查找工作区子目录的未跟踪文件，把未跟踪的符号链接作为链接复制而不跟随，并拒绝覆盖已有路径。打开多个会话时，`Sidebar` 显示活动会话列表。每行显示需要输入、处理中、启动中、已停止或打开状态，并可切换到该会话。
 - `ReviewDiff` 对工作区运行 `git diff HEAD`，对单个提交运行 `git show`，对分支范围运行 `git diff base...HEAD`。没有提交的仓库没有已跟踪差异，但仍包含未跟踪文件。审查命令关闭外部 diff 和 textconv 工具。PR/MR 差异来自 `internal/forge`。
-- `CreateCheckpoint` 把已跟踪工作区快照保存为 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，在不新增数据库的前提下保留规范化标签。`ListCheckpoints` 同时读取带注释标签和旧版直接提交引用。`RestoreCheckpoint` 校验提交哈希后直接运行 `git restore --source=<commit> --worktree -- .`。检查点方法把工作区解析到仓库根目录，因此从子目录调用时也会查看并恢复整个仓库。设置 → 检查点选择内置 Git 标签、已安装或声明 `pi-rewind` 包，或关闭。`internal/guard/checkpoint.go` 从 pi 设置、受信任项目设置和 `node_modules` 检测检查点包。关闭时，`App.tsx` 隐藏检查点操作；选择 `pi-rewind` 时插入 `/rewind `。
+- `CreateCheckpoint` 把已跟踪工作区快照保存为 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，在不新增数据库的前提下保留规范化标签。`ListCheckpoints` 同时读取带注释标签和旧版直接提交引用。`RestoreCheckpoint` 校验提交哈希后直接运行 `git restore --source=<commit> --worktree -- .`。检查点方法把工作区解析到仓库根目录，因此从子目录调用时也会查看并恢复整个仓库。设置 → 检查点选择内置 Git 标签、已安装或声明的检查点包，或关闭。`internal/guard/checkpoint.go` 从 pi 设置、受信任项目设置和 `node_modules` 检测检查点包。关闭时，`App.tsx` 隐藏检查点操作；选择外部包时插入 `/rewind `。
 
 `internal/files` 列出 Git 文件或遍历工作区，缓存列表 20 秒，并带大小限制预览文件。预览和未跟踪差异解析符号链接并检查工作区边界。`gitFiles` 最多读取 50,000 个条目或 16 MB，并在 5 秒后超时。文档预览限制每个 ZIP 条目，最多处理 2,000 个 EPUB HTML 成员，并报告截断。SQLite 预览使用一个 10 秒期限。网页搜索按字符边界把标题裁剪到 200 个字符，把摘要裁剪到 400 个字符，并把摘要与下一个锚点配对。
 
@@ -164,7 +164,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 角色、预设和费用
 
-`settings.Version` 11 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记、版本 10 的网页搜索开关 `webSearch`、可选来源选择项 `memory.source`、`prewalk.source`、`advisor.source`，版本 11 的 `checkpointMode`，以及 `computerDisabled` 和 `browserDisabled`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
+`settings.Version` 12 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记、版本 10 的网页搜索开关 `webSearch`、可选来源选择项 `memory.source`、`prewalk.source`、`advisor.source`，版本 11 的 `checkpointMode`，版本 12 的 `codeFontFamily`、`textFontFamily` 和 `textFontSize`，以及 `computerDisabled` 和 `browserDisabled`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
 
 `Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。Prewalk 默认使用 `smol`，顾问使用 `advisor`，没有时回退到 `slow`。提交对话框使用 `commit`，模型安全扫描使用 `review`。bridge 通过 `PIS_ROLE_MODELS` 接收所有已配置的角色模型，因此 `/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置角色。`vision` 和 `judge` 只保存，不路由。
 
@@ -356,7 +356,7 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 mygo 更新插件使用 GitHub Releases。`main.go` 用保存的检查间隔启动它；修改间隔在下次启动生效。`internal/app/updates.go` 读取插件状态供设置和顶栏使用。
 
-- 设置 → 更新显示当前版本、上次状态，以及打开更新窗口、下载版本和打开发布页面的操作。
+- 设置 → 更新显示当前版本、上次状态，以及重启并应用已下载更新、打开更新窗口、下载版本和打开发布页面的操作。更新就绪后，「重启并更新」和「下载更新」互换位置。
 - `DownloadUpdate` 调用 `mygo.Updater.Check` 和 `Install`；服务保存已下载版本供页面显示。
 - 更新就绪且设置开启时，顶栏显示 Restart to update，调用 `mygo.App.Relaunch`。
 - 自动检查和自动下载保存在插件的 `updater.json`；间隔、按钮、恢复和运行保护是 PiS 设置。

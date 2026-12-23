@@ -2,6 +2,7 @@ import { Clipboard, Download, ExternalLink, FolderOpen, RefreshCw } from "lucide
 import { useEffect, useState } from "react";
 
 import { api } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { platformName } from "../../lib/format";
 import { t as tr } from "../../lib/i18n";
 import { toast } from "../../lib/toast";
@@ -11,6 +12,7 @@ import { Button } from "../ui/button";
 import { FormSection } from "../ui/form-section";
 import { InfoTip } from "../ui/info-tip";
 import { Select } from "../ui/select";
+import { SettingCard, settingCardSurface } from "../ui/setting-card";
 import { SwitchField } from "../ui/switch";
 import { useSettingsSave } from "./useSettingsSave";
 
@@ -28,6 +30,7 @@ const CHECK_INTERVALS: [number, string][] = [
 export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: () => void }) {
   const { busy, setBusy, savePref } = useSettingsSave(onReload);
   const [updating, setUpdating] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
   const [downloading, setDownloading] = useState(false);
 
@@ -48,6 +51,30 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
     };
   }, []);
 
+  const automaticChecks = update?.automaticChecks ?? true;
+  const ready = update?.ready ?? false;
+  const available = update?.available ?? "";
+  const statusText = ready
+    ? available
+      ? tr("Version {version} is ready. Restart to apply it.", { version: available })
+      : tr("An update is ready. Restart to apply it.")
+    : available
+      ? tr("Version {version} is available.", { version: available })
+      : tr("PiS {version} is installed.", {
+          version: update?.current ?? boot.appVersion,
+        });
+
+  const restart = async () => {
+    setRestarting(true);
+    try {
+      await api.restartToUpdate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRestarting(false);
+    }
+  };
+
   return (
     <FormSection
       title={tr("Updates")}
@@ -60,80 +87,104 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
         "Updates come from GitHub Releases. A downloaded update waits for a restart.",
       )}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy || updating || update?.blocked}
-          onClick={async () => {
-            setBusy(true);
-            setUpdating(true);
-            try {
-              await api.checkUpdates();
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err));
-            } finally {
-              setUpdating(false);
-              setBusy(false);
-            }
-          }}
-        >
-          <RefreshCw size={12} className={updating ? "animate-spin" : ""} />
-          {tr("Check for updates…")}
-        </Button>
-        <Button
-          variant="primary"
-          size="sm"
-          disabled={busy || downloading || update?.ready || update?.blocked}
-          onClick={async () => {
-            setDownloading(true);
-            try {
-              const status = await api.downloadUpdate();
-              if (status) setUpdate(status);
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : String(err));
-            } finally {
-              setDownloading(false);
-            }
-          }}
-        >
-          <Download size={12} className={downloading ? "animate-pulse" : ""} />
-          {tr("Download update")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => void api.openExternal("https://github.com/ModyQyW/pis/releases/latest")}
-        >
-          <ExternalLink size={12} />
-          {tr("Release page")}
-        </Button>
+      <div className={settingCardSurface}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <div className="flex items-start gap-2">
+              <span
+                className={cn(
+                  "mt-1.5 size-1.5 shrink-0 rounded-full",
+                  ready ? "bg-brand" : available ? "bg-warning" : "bg-success",
+                )}
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-label font-medium text-fg">{statusText}</p>
+                {update?.blocked ? (
+                  <p className="mt-1 text-micro leading-5 text-warning">
+                    {tr("A chat is running. Stop it before you update.")}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {ready ? (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy || restarting || update?.blocked}
+                onClick={() => void restart()}
+              >
+                <RefreshCw size={12} className={restarting ? "animate-spin" : ""} />
+                {tr("Restart to update")}
+              </Button>
+            ) : null}
+            <Button
+              variant={available || ready ? "outline" : "primary"}
+              size="sm"
+              disabled={busy || updating || update?.blocked}
+              onClick={async () => {
+                setBusy(true);
+                setUpdating(true);
+                try {
+                  await api.checkUpdates();
+                  const status = await api.updateStatus();
+                  if (status) setUpdate(status);
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : String(err));
+                } finally {
+                  setUpdating(false);
+                  setBusy(false);
+                }
+              }}
+            >
+              <RefreshCw size={12} className={updating ? "animate-spin" : ""} />
+              {tr("Check for updates…")}
+            </Button>
+            {!ready && available ? (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={busy || downloading || update?.blocked}
+                onClick={async () => {
+                  setDownloading(true);
+                  try {
+                    const status = await api.downloadUpdate();
+                    if (status) setUpdate(status);
+                  } catch (err) {
+                    toast.error(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setDownloading(false);
+                  }
+                }}
+              >
+                <Download size={12} className={downloading ? "animate-pulse" : ""} />
+                {tr("Download update")}
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                void api.openExternal("https://github.com/ModyQyW/pis/releases/latest")
+              }
+            >
+              <ExternalLink size={12} />
+              {tr("Release page")}
+            </Button>
+          </div>
+        </div>
       </div>
       <p className="mt-2 text-micro leading-5 text-faint">
-        {update?.ready
-          ? tr("Version {version} is ready. Restart to apply it.", {
-              version: update.available || "",
-            })
-          : update?.available
-            ? tr("Version {version} is available.", { version: update.available })
-            : tr("PiS {version} is installed.", {
-                version: update?.current ?? boot.appVersion,
-              })}
-      </p>
-      <p className="mt-1.5 text-micro leading-5 text-faint">
         {tr(
           "macOS builds are ad-hoc signed and not notarized unless repository signing secrets are set. Windows installers are not code-signed.",
         )}
       </p>
-      {update?.blocked ? (
-        <p className="mt-1.5 text-micro leading-5 text-warning">
-          {tr("A chat is running. Stop it before you update.")}
-        </p>
-      ) : null}
 
       <div className="mt-4 flex flex-col gap-2.5">
         <SwitchField
-          checked={update?.automaticChecks ?? true}
+          checked={automaticChecks}
           disabled={busy}
           onCheckedChange={async (checked) => {
             setBusy(true);
@@ -150,8 +201,11 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
           description={tr("PiS checks in the background and shows the update window.")}
           ariaLabel={tr("Check for updates automatically")}
         />
-        <label className="flex flex-wrap items-center gap-2 text-label text-subtle">
-          <span>{tr("Check every")}</span>
+        <SettingCard
+          label={tr("Check every")}
+          description={tr("Applies after a restart.")}
+          disabled={busy || !automaticChecks}
+        >
           <Select
             value={String(boot.settings.checkInterval)}
             options={CHECK_INTERVALS.map(([minutes, label]) => ({
@@ -160,11 +214,10 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
             }))}
             onValueChange={(value) => void savePref({ checkInterval: Number(value) })}
             ariaLabel={tr("Check every")}
-            disabled={busy || !(update?.automaticChecks ?? true)}
-            className="w-28"
+            disabled={busy || !automaticChecks}
+            className="w-40"
           />
-          <span className="text-micro leading-5 text-faint">{tr("Applies after a restart.")}</span>
-        </label>
+        </SettingCard>
         <SwitchField
           checked={update?.automaticDownloads ?? false}
           disabled={busy}

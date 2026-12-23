@@ -402,7 +402,6 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 			tools = append(tools, "pis_web_search")
 		}
 	}
-	trusted := s.trusted != nil && s.trusted(abs)
 	runID := newID()
 	runWorkspace := abs
 	worktreePath := ""
@@ -415,6 +414,9 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 		}
 		runWorkspace = worktreePath
 	}
+	// A worktree is a new path with its own HEAD resources. Check trust for
+	// the run workspace, not the source workspace.
+	trusted := s.trusted != nil && s.trusted(runWorkspace)
 	cleanupWorktree := func() {
 		if worktreePath != "" {
 			_ = gitx.New().RemoveWorktree(context.Background(), abs, worktreePath, true)

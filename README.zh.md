@@ -17,7 +17,7 @@ PiS 是围绕 pi 的小型原生外壳，并提供完整的 Web UI。它通过 R
 
 V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS、Windows 和 Linux 构建 amd64 与 arm64 产物。CI 在 macOS、Windows 和 Linux 上运行运行时自检。核心会话、流式 Markdown、扩展、审批、计划模式、审查、源代码管理、更改、模型角色、用量、代理、记忆、代码智能、MCP 配置、工作树、会话搜索、工作流功能、会话操作、多根目录工作区、安全扫描、诊断、协作和桌面外壳均可用。
 
-当前公开版本是 **[0.0.47](https://github.com/ModyQyW/pis/releases/tag/v0.0.47)**。更新 feed 指向 `0.0.47`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
+当前公开版本是 **[0.0.48](https://github.com/ModyQyW/pis/releases/tag/v0.0.48)**。更新 feed 指向 `0.0.48`。Release 和更新 feed 公开。默认 macOS 构建使用 ad-hoc 签名，Gatekeeper 需要一次手动放行；配置签名 secret 后可以发布签名并公证的构建。默认语言是英文，设置中可切换中文。
 
 验证证据见 [`docs-dev/testing.zh.md`](docs-dev/testing.zh.md)。项目历史见 [`docs-dev/history.zh.md`](docs-dev/history.zh.md)。
 
@@ -26,7 +26,7 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 - **真实 pi 会话**：新建、恢复、重命名、分叉、克隆、会话树导航、导出 HTML、删除到废纸篓，以及多个并发会话。
 - **流式聊天**：Streamdown Markdown、GFM 表格、Shiki 代码、KaTeX 数学、Mermaid 图、CJK 换行、思考块（近似时长）、图片、工具卡片、实时 shell 输出、diff、压缩、重试、用量和费用。
 - **工具卡片**：`bash`、`read`、`edit`、`write`、`grep`、`find`、`ls`、`todo`、`ask_user_question`、子代理，以及任意扩展工具（通用卡片）。长输出默认限制高度，并提供「展开全部」和「收起」。
-- **输入框**：`@file` 搜索、pi 斜杠命令、图片粘贴和拖放、文本附件、按会话保存草稿、模型和思考级别选择器，以及设置中的代码字号、界面大小和发送键。
+- **输入框**：`@file` 搜索、pi 斜杠命令、图片粘贴和拖放、文本附件、按会话保存草稿、模型和思考级别选择器，以及设置中的文字和代码字体族、文字和代码字号、界面大小和发送键。
 - **扩展**：现有 pi 扩展原样加载。RPC 对话框显示在内联坞中，状态和 widget 安静显示，扩展错误可见。内置 bridge 只以 `pis-*` 名称提供会话树、计划模式、目标、审查、具名代理、记忆、LSP 和 DAP 工具，以及可选 Smart 审批。
 - **项目信任**：加载项目级 pi 资源前显示明确对话框。pi 自己的信任存储只读，不写入。
 - **审批**：可选 Smart / Ask all / Allow all 策略，支持一次、会话内和已保存的授权，以及按工具的 allow/ask/deny 规则，不自动拒绝。检测到 `cc-safety-net`、`@gotgenes/pi-permission-system` 等审批 guard 时，PiS 的内置 guard 默认关闭，除非在设置中启用。`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox` 这类沙箱单独识别：它们限制访问范围，但不做审批，因此内置审批保持开启。`pi-web-access` 等包不是审批 guard。
@@ -49,11 +49,12 @@ V1 已完成，并针对 macOS arm64 打包验证。Release workflow 为 macOS�
 - **代码智能**：安装对应服务器或适配器后，提供 LSP 定义、引用、重命名、诊断，以及一个 DAP 调试工具。
 - **电脑和浏览器控制**：检测 `@amaster.ai/pi-computer-use`、`@nredd/pi-computer-use`、`@amaster.ai/pi-browser-use`、`pi-browser-use` 和 `pi-browser-use-lite`。设置列出每个包并提供文档链接，还提供「允许电脑控制」和「允许浏览器控制」开关。Smart 审批在改变屏幕或浏览器的调用前询问；计划模式阻止这类调用，保持只读调用可用。
 - **扩展目录**：在 npm registry 搜索 pi 包和技能，通过 pi 安装或移除包，并更新所有包。
-- **pi 配置**：查看 pi 加载的默认值、自定义提供商和模型、技能、扩展、包和 MCP 服务器，并在配置变化时确认。可以修改启动默认值、兼容提供商及其模型、技能和扩展路径、包来源。可以启用或停用已发现的技能和扩展，并从 Claude、Codex 或 OpenCode 导入项目配置。设置包含六个分类，带分类强调条、分区信息提示、开关、数值示例和跨分类搜索；提供商和模型字段可搜索，模型弹窗按提供商过滤。只有你保存时，写入才进入 pi 自己的文件；已保存的 API 密钥不会读回。
+- **pi 配置**：查看 pi 加载的默认值、自定义提供商和模型、技能、扩展、包和 MCP 服务器，并在配置变化时确认。可以修改启动默认值、兼容提供商及其模型、技能和扩展路径、包来源。可以启用或停用已发现的技能和扩展，并从 Claude、Codex 或 OpenCode 导入项目配置。设置包含六个分类，带分类强调条、分区信息提示、开关、预览卡片和跨分类搜索；提供商和模型字段可搜索，模型弹窗按提供商过滤。只有你保存时，写入才进入 pi 自己的文件；已保存的 API 密钥不会读回。
 - **MCP 与工作树**：管理用户级和项目级 MCP 条目（添加、启用、删除、登录、测试、重载；高级字段留在 `mcp.json`），以及列出、创建、打开、移除和移入 Git 工作树。移除有未提交文件的工作树会被拒绝；强制移除需要第二次确认。
 - **会话搜索和计划**：命令面板全文搜索会话分支；Plan 标签读取 pi 的 todo 状态，具名代理运行显示在 Agents 对话框中；`ask_user_question` 显示为内联卡片，并标出已选答案。
 - **通知和语言**：后台运行结束时发送原生通知，设置中有测试按钮，界面支持英文和中文。
-- **发布流程**：GitHub CI 覆盖 Go、前端、交叉构建和打包；版本化 Release workflow；可选签名和 notarization；mygo 更新窗口。设置可检查、下载并打开发布页面，还可设置检查间隔、自动下载和顶部重启按钮。更新来自公开 GitHub Releases。
+- **外观和文字**：八套色板带实时预览、主题卡片、语言选择、文字和代码字体族、文字和代码字号，以及界面缩放。未保存的 pi 可执行文件路径在离开分区或关闭设置前请求确认。
+- **发布流程**：GitHub CI 覆盖 Go、前端、交叉构建和打包；版本化 Release workflow；可选签名和 notarization；mygo 更新窗口。设置可检查、下载、重启并应用更新，也可打开发布页面，还可设置检查间隔、自动下载和顶部重启按钮。更新来自公开 GitHub Releases。
 - **提供商**：应用内 pty 终端运行 `pi auth login`。应用不保存或记录凭据。自定义提供商密钥通过「pi 配置」对话框写入 pi 的 `models.json`，不会返回界面。
 - **原生外壳**：隐藏式 inset 标题栏、原生菜单、macOS 外观、运行中会话退出保护、单个小二进制。
 

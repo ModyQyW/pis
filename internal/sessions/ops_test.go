@@ -250,3 +250,23 @@ func TestCollectArchivesOldAndSkipsOpen(t *testing.T) {
 		t.Fatalf("archive path = %s", moved[0])
 	}
 }
+
+func TestRedactPreservesLargeNumbers(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "session.jsonl")
+	line := `{"type":"session","version":3,"id":"1","timestamp":"2026-01-01T00:00:00Z","cwd":"/tmp","meta":{"big":90071992547409931}}`
+	if err := os.WriteFile(src, []byte(line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dest, err := Redact(src, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "90071992547409931") {
+		t.Fatalf("redacted session changed a large number: %s", data)
+	}
+}

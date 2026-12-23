@@ -113,6 +113,41 @@ func TestCheckpointModePreferencesAndStatus(t *testing.T) {
 	}
 }
 
+func TestSetPreferencesValidatesFontFamiliesAndSize(t *testing.T) {
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	codeFamily := "jetbrains-mono"
+	textFamily := "serif"
+	textSize := 16.5
+	if err := svc.SetPreferences(Preferences{
+		CodeFontFamily: &codeFamily,
+		TextFontFamily: &textFamily,
+		TextFontSize:   &textSize,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.CodeFontFamily != codeFamily || cfg.TextFontFamily != textFamily || cfg.TextFontSize != textSize {
+		t.Fatalf("stored font settings = %q, %q, %v", cfg.CodeFontFamily, cfg.TextFontFamily, cfg.TextFontSize)
+	}
+	badCode := "comic"
+	if err := svc.SetPreferences(Preferences{CodeFontFamily: &badCode}); err == nil {
+		t.Fatal("unknown code font family was accepted")
+	}
+	badText := "papyrus"
+	if err := svc.SetPreferences(Preferences{TextFontFamily: &badText}); err == nil {
+		t.Fatal("unknown text font family was accepted")
+	}
+	for _, badSize := range []float64{11, 18.5, 30} {
+		if err := svc.SetPreferences(Preferences{TextFontSize: &badSize}); err == nil {
+			t.Fatalf("out-of-range text font size %v was accepted", badSize)
+		}
+	}
+}
+
 // An unknown interval must not reach the updater, which would never check.
 func TestSetPreferencesRejectsUnknownCheckInterval(t *testing.T) {
 	store, err := settings.Open(t.TempDir())

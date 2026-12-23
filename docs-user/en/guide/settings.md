@@ -29,20 +29,26 @@ The theme mode has three choices:
 - Light.
 - Dark.
 
+Each theme card shows a preview of the current palette. A selection applies at once.
+
 ### Palette
 
-Four palettes are available:
+Eight palettes are available:
 
 - Amber (default): warm neutral surfaces with an amber accent.
 - Graphite: cool neutral surfaces with a steel blue accent.
 - Teal: cool neutral surfaces with a deep teal accent.
 - Ink: neutral gray surfaces with a near-black accent.
+- Rose: warm neutral surfaces with a rose accent.
+- Olive: soft neutral surfaces with an olive accent.
+- Plum: cool neutral surfaces with a plum accent.
+- Forest: green-tinted neutral surfaces with a forest accent.
 
 A palette applies to both light and dark mode. It changes surfaces, the brand accent, and focus rings; layout and text sizes stay the same. Primary actions stay near-black in every palette.
 
 ![Palette picker](/images/palettes.png)
 
-Existing settings keep Amber after an upgrade. If an older settings file has no palette, PiS also uses Amber. The palette is saved in `settings.json` as `palette` with the values `amber`, `graphite`, `teal`, or `ink`.
+Existing settings keep Amber after an upgrade. If an older settings file has no palette, PiS also uses Amber. The palette is saved in `settings.json` as `palette` with the values `amber`, `graphite`, `teal`, `ink`, `rose`, `olive`, `plum`, or `forest`.
 
 ### Language
 
@@ -75,17 +81,13 @@ Notifications controls system notifications when a background run finishes.
 
 ## Text and input
 
-Code font size affects:
+The section shows a preview above the font cards. Font and size changes show in the preview and apply at once.
 
-- Markdown code blocks.
-- The diff dialog.
-- Tool output.
-- File previews.
-- The sign-in terminal.
-
-The default is 13 px. The selectable range is 10 px to 20 px.
-
-Interface size scales the whole window, including dialogs. The default is 100%.
+- Text font family sets the font for the interface, messages, and Markdown text. The choices are System default, SF Pro Text, Segoe UI, Inter, Noto Sans, IBM Plex Sans, and Serif. A font that is not installed falls back to the system font.
+- Text size sets the body text size from 12 px to 18 px. The default is 13.5 px.
+- Code font family sets the font for code blocks, the diff dialog, tool output, file previews, and the sign-in terminal. The choices are System default, SF Mono, JetBrains Mono, Fira Code, Cascadia Code, IBM Plex Mono, Menlo, and Consolas. A font that is not installed falls back to the system font.
+- Code font size sets the code text size. The default is 13 px. The selectable range is 10 px to 20 px.
+- Interface size scales the whole window, including dialogs. The default is 100%.
 
 Send on Enter controls the send key.
 
@@ -169,6 +171,8 @@ Actions:
 - Enter an absolute path, then click Use path. The path becomes the only source.
 - Click Check to run detection again.
 - Click Use built-in to force the bundled pi. To return to automatic detection, clear the path and click Use path.
+
+Some actions use the saved path. The field shows a note when its text differs from the saved path. If you switch sections or close Settings, PiS asks you to confirm. Select Keep editing to return to the field, or Discard to lose the change.
 
 The status line shows the version and the source. A copy outside `pi >= 1.6 < 2` shows a warning and starts no session.
 
@@ -450,18 +454,18 @@ The section shows the installed version and the update state.
 
 Buttons:
 
+- Restart to update: appears after a download finishes. Select it to restart PiS into the new version.
 - Check for updates…: open the update window and check now.
-- Download update: download a new version without a restart.
+- Download update: download a new version without a restart. This button is hidden when an update is ready.
 - Release page: open the GitHub Releases page in your browser.
 
-The top bar shows a Restart to update button when an update is ready. Select it
-to restart PiS into the new version.
+The top bar also shows a Restart to update button when an update is ready. Select it to restart PiS into the new version.
 
 Options:
 
 - Check for updates automatically: run a background check.
 - Check every: the interval, from 30 minutes to 24 hours. The new interval
-  applies after a restart.
+  applies after a restart. The select is disabled when automatic checks are off.
 - Download updates automatically: install a new version in the background. It
   starts at the next launch.
 - Show a restart button in the top bar: show or hide the button.

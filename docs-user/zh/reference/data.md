@@ -69,10 +69,13 @@ PiS 不修改已有 pi 会话内容或凭据。它只在应用中明确操作后
 | 字段 | 作用 |
 |---|---|
 | `theme` | 模式：`system`、`light` 或 `dark` |
-| `palette` | 色板：`amber`、`graphite`、`teal` 或 `ink` |
+| `palette` | 色板：`amber`、`graphite`、`teal`、`ink`、`rose`、`olive`、`plum` 或 `forest` |
 | `language` | `en` 或 `zh` |
 | `codeFontSize` | 代码字号 |
+| `codeFontFamily` | 代码字体族 id |
 | `uiFontSize` | 界面缩放 |
+| `textFontFamily` | 文字字体族 id |
+| `textFontSize` | 正文文字大小（px） |
 | `sendOnEnter` | Enter 是否发送 |
 | `notifications` | 桌面通知 |
 | `showWidgets` | 是否显示扩展 widget |
@@ -87,7 +90,7 @@ PiS 不修改已有 pi 会话内容或凭据。它只在应用中明确操作后
 | `memoryEnabled` | 本地记忆是否进入新会话 |
 | `webSearch` | 新对话是否提供 `pis_web_search` |
 
-PiS 设置了 schema 版本。旧版本设置会在加载时迁移。旧文件没有 `sendOnEnter` 时，PiS 保持 Enter 发送。
+PiS 设置了 schema 版本。旧版本设置会在加载时迁移。旧文件没有 `sendOnEnter` 时，PiS 保持 Enter 发送。版本 12 加入 `codeFontFamily`、`textFontFamily` 和 `textFontSize`；旧文件使用系统字体和 13.5 px。
 
 设置损坏时，参照[设置](/guide/settings)中的重置步骤。
 

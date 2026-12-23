@@ -291,6 +291,65 @@ func TestUpdateDefaultsForOldFile(t *testing.T) {
 	}
 }
 
+func TestFontSettingsMigratePersistAndValidate(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":11,"theme":"dark"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.CodeFontFamily != "system" || cfg.TextFontFamily != "system" || cfg.TextFontSize != DefaultTextFontSize {
+		t.Fatalf("font defaults = %q, %q, %v", cfg.CodeFontFamily, cfg.TextFontFamily, cfg.TextFontSize)
+	}
+	if cfg.Version != Version {
+		t.Fatalf("version = %d, want %d", cfg.Version, Version)
+	}
+	if err := store.Update(func(c *Settings) error {
+		c.CodeFontFamily = "jetbrains-mono"
+		c.TextFontFamily = "serif"
+		c.TextFontSize = 15.5
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := again.Snapshot()
+	if got.CodeFontFamily != "jetbrains-mono" || got.TextFontFamily != "serif" || got.TextFontSize != 15.5 {
+		t.Fatalf("font settings = %q, %q, %v", got.CodeFontFamily, got.TextFontFamily, got.TextFontSize)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":12,"codeFontFamily":"comic","textFontFamily":"papyrus","textFontSize":99}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	invalid, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = invalid.Snapshot()
+	if got.CodeFontFamily != "system" || got.TextFontFamily != "system" || got.TextFontSize != DefaultTextFontSize {
+		t.Fatalf("invalid font settings = %q, %q, %v", got.CodeFontFamily, got.TextFontFamily, got.TextFontSize)
+	}
+}
+
+func TestAllPalettesValid(t *testing.T) {
+	for _, id := range []Palette{
+		PaletteAmber, PaletteGraphite, PaletteTeal, PaletteInk,
+		PaletteRose, PaletteOlive, PalettePlum, PaletteForest,
+	} {
+		if !id.Valid() {
+			t.Errorf("palette %q is not valid", id)
+		}
+	}
+	if Palette("neon").Valid() {
+		t.Fatal("unknown palette is valid")
+	}
+}
+
 func TestCheckIntervalFallsBackWhenUnknown(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"version":5,"checkInterval":7}`), 0o600); err != nil {

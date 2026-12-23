@@ -288,17 +288,30 @@ export const zh: Record<string, string> = {
   Graphite: "石墨",
   Teal: "潮青",
   Ink: "纸墨",
+  Rose: "蔷薇",
+  Olive: "橄榄",
+  Plum: "梅紫",
+  Forest: "森林",
   "Warm neutrals with an amber accent.": "暖中性色，琥珀强调。",
   "Cool neutrals with a steel blue accent.": "冷中性色，钢蓝强调。",
   "Cool neutrals with a deep teal accent.": "冷中性色，深青强调。",
   "Neutral grays with a quiet ink accent.": "中性灰，近黑强调。",
+  "Warm neutrals with a rose accent.": "暖中性色，蔷薇强调。",
+  "Soft neutrals with an olive accent.": "柔和中性色，橄榄强调。",
+  "Cool neutrals with a plum accent.": "冷中性色，梅紫强调。",
+  "Green-tinted neutrals with a forest accent.": "偏绿中性色，森林绿强调。",
   "The palette applies in both light and dark mode.": "色板同时适用于浅色与深色模式。",
+  "A repository setting overrides this choice.": "仓库设置覆盖了此选项。",
   "1 widget": "1 个扩展组件",
   "{count} widgets": "{count} 个扩展组件",
   "Palette: Amber": "色板：暖砂",
   "Palette: Graphite": "色板：石墨",
   "Palette: Teal": "色板：潮青",
   "Palette: Ink": "色板：纸墨",
+  "Palette: Rose": "色板：蔷薇",
+  "Palette: Olive": "色板：橄榄",
+  "Palette: Plum": "色板：梅紫",
+  "Palette: Forest": "色板：森林",
   "Worktree created": "工作树已创建",
   "Remove {branch}?": "移除 {branch}？",
   "Remove {name}?": "移除 {name}？",
@@ -427,10 +440,11 @@ export const zh: Record<string, string> = {
   "Context breakdown is not available yet.": "暂时无法读取上下文明细。",
   "Waiting for usage data": "正在读取用量",
   "Text and input": "文字与输入",
-  "Code size covers Markdown code blocks, diffs, tool output, and previews. Interface size scales the whole window.":
-    "代码字号作用于 Markdown 代码块、差异、工具输出和预览。界面大小缩放整个窗口。",
   "Code font size": "代码字号",
+  "Code font family": "代码字体族",
   "Interface size": "界面大小",
+  "Text font family": "文字字体族",
+  "Text size": "文字字号",
   "Send on Enter": "按 Enter 发送",
   "Discard uncommitted changes?": "丢弃未提交的更改？",
   "Force remove": "强制移除",
@@ -655,6 +669,7 @@ export const zh: Record<string, string> = {
   "Download update": "下载更新",
   "Release page": "发布页面",
   "Version {version} is ready. Restart to apply it.": "版本 {version} 已就绪，重启后应用。",
+  "An update is ready. Restart to apply it.": "更新已就绪，重启后应用。",
   "Version {version} is available.": "版本 {version} 可用。",
   "PiS {version} is installed.": "已安装 PiS {version}。",
   "A chat is running. Stop it before you update.": "对话正在运行，请先停止再更新。",
@@ -1469,7 +1484,6 @@ export const zh: Record<string, string> = {
   "See the web access guide for search providers and package setup.":
     "查看网页访问指南，了解搜索提供方和包配置。",
   "Set desktop alerts for background runs and test them.": "为后台运行设置桌面提醒并进行测试。",
-  "Set font sizes and the key that sends a prompt.": "设置字体大小和发送提示词的按键。",
   "Smart asks only for risky calls. Ask all asks on every tool call. Rules and saved grants apply to new sessions.":
     "Smart 只在有风险的调用前询问。Ask all 在每次工具调用前询问。规则和已保存授权适用于新会话。",
   "Starts with planning on a strong model, then switches to a cheaper model after the first edit.":
@@ -1531,4 +1545,30 @@ export const zh: Record<string, string> = {
   "PiS never disables or edits an installed checkpoint package. Selecting one only changes what the Checkpoints action runs.":
     "PiS 不会禁用或修改已安装的检查点包。选择某项只会改变检查点操作运行的内容。",
   "Disable checkpoints": "关闭检查点",
+  "Choose the theme, palette, and language. Changes apply immediately.":
+    "选择主题、色板和语言。更改立即生效。",
+  "Set font families, font sizes, and the key that sends a prompt.":
+    "设置字体族、字号和发送提示词的按键。",
+  "Set font families and sizes for body text and code. Interface size scales the whole window.":
+    "设置正文和代码的字体族与字号。界面大小缩放整个窗口。",
+  "The quick brown fox jumps over the lazy dog.": "敏捷的棕色狐狸跳过了懒狗。",
+  "System default": "系统默认",
+  "Applies to the interface, messages, and Markdown text. Code keeps its own font.":
+    "作用于界面、消息和 Markdown 文本。代码使用单独的字体。",
+  "Sets the size of messages, the prompt editor, and body text.":
+    "设置消息、输入框编辑器和正文的字号。",
+  "Applies to code blocks, diffs, tool output, and previews.":
+    "作用于代码块、差异、工具输出和预览。",
+  "Sets the size of code blocks, diffs, tool output, and previews.":
+    "设置代码块、差异、工具输出和预览的字号。",
+  "Scales the whole window, including dialogs and controls.": "缩放整个窗口，包括对话框和控件。",
+  "pi executable path": "pi 可执行文件路径",
+  "Leave the field empty to detect an installed pi automatically.": "留空时自动检测已安装的 pi。",
+  "This path is not saved yet. Click Use path to apply it.":
+    "此路径尚未保存。点击「使用此路径」应用。",
+  "Discard pi path change?": "丢弃 pi 路径更改？",
+  "You changed the pi executable path but did not click Use path. The new path is not saved.":
+    "你更改了 pi 可执行文件路径，但没有点击「使用此路径」。新路径未保存。",
+  "Keep editing": "继续编辑",
+  Serif: "衬线字体",
 };

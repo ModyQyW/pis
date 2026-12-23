@@ -104,7 +104,7 @@ Coverage by package:
 - `sandbox`: macOS profile rules and a real `/bin/sh` write inside and outside the project, plus Linux bubblewrap argument construction.
 - `security`: local scan patterns, secret masking in all excerpts, scope boundaries, saved findings, dismiss metadata, and JSON, SARIF, and Markdown export.
 - `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, symlink-safe path checks, pack bounds and named-pipe rejection, unpack, redact, import, and collect.
-- `settings`: defaults, damaged file backup, migration, validation, failed write isolation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, version 10 web search, version 11 checkpoint mode, external source selectors, and surface switches, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
+- `settings`: defaults, damaged file backup, migration, validation, failed write isolation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, version 10 web search, version 11 checkpoint mode, version 12 font families and text size, external source selectors, and surface switches, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
 - `shellpath`: login shell PATH lookup.
 - `trust`: resource detection, repository config trust requirement, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.
 - `vibe`: worker range, parallel prompt start, review, steer behavior for active follow-ups, follow-up failure state, eviction cleanup, stop, and session cleanup.
@@ -174,17 +174,19 @@ Use real pi and a disposable project. Check:
 For frontend-only changes, use `bun run dev:web`:
 
 1. Text and inputs in Settings, including the fixed dialog height.
-2. Code font size affects Markdown code, diff, tool output, and previews.
+2. Text font family, text size, code font family, and code font size update the preview and apply at once.
 3. Dialogs stay inside the window after interface scaling.
 4. With Send on Enter off, Enter adds a line and `⌘Enter` sends.
-5. Dark and light modes for each palette; focus rings visible; 4.5:1 text contrast.
-6. At 900 px and below the sidebar overlays with a scrim; at 1100 px and below the right panel becomes a sheet.
-7. Chinese interface has no obvious English leftovers.
-8. Each checkbox aligns with the first line of its multiline label. Dialog footers stay visible while the body scrolls.
-9. Settings shows six categories. Search opens a matching section in any category and matches visible switch labels such as Allow computer control and Enable web search.
-10. Diff dialog shows old and new line numbers. A gutter click adds, edits, or removes a comment, and the comment list action adds comments to the composer draft.
-11. Project row actions appear on hover and keyboard focus. Stop selecting appears before Delete selected chats. Dangerous actions ask for confirmation.
-12. A role row toggle exposes its role name and expanded state. Closing a nested confirmation dialog with Escape keeps the parent dialog and its draft.
+5. Dark and light modes for each of the eight palettes; focus rings visible; 4.5:1 text contrast.
+6. An unsaved pi executable path asks before a section switch or dialog close. Keep editing keeps the draft; Discard drops it.
+7. In Settings → Updates, Download update turns into Restart to update when the download is ready.
+8. At 900 px and below the sidebar overlays with a scrim; at 1100 px and below the right panel becomes a sheet.
+9. Chinese interface has no obvious English leftovers.
+10. Each checkbox aligns with the first line of its multiline label. Dialog footers stay visible while the body scrolls.
+11. Settings shows six categories. Search opens a matching section in any category and matches visible switch labels such as Allow computer control and Enable web search.
+12. Diff dialog shows old and new line numbers. A gutter click adds, edits, or removes a comment, and the comment list action adds comments to the composer draft.
+13. Project row actions appear on hover and keyboard focus. Stop selecting appears before Delete selected chats. Dangerous actions ask for confirmation.
+14. A role row toggle exposes its role name and expanded state. Closing a nested confirmation dialog with Escape keeps the parent dialog and its draft.
 
 Browser mode uses mock data. It does not replace a real pi test.
 

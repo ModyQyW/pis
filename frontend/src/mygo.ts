@@ -510,7 +510,10 @@ export interface Preferences {
   notifications?: boolean;
   palette?: string;
   codeFontSize?: number;
+  codeFontFamily?: string;
   uiFontSize?: number;
+  textFontFamily?: string;
+  textFontSize?: number;
   sendOnEnter?: boolean;
   language?: string;
   policy?: string;
@@ -813,7 +816,10 @@ export interface Settings {
   showWidgets: boolean;
   notifications: boolean;
   codeFontSize: number;
+  codeFontFamily: string;
   uiFontSize: number;
+  textFontFamily: string;
+  textFontSize: number;
   sendOnEnter: boolean;
   language: string;
   sandbox: boolean;
@@ -1364,11 +1370,6 @@ export const Git = {
    * the real index and worktree stay untouched. Hooks run normally.
    */
   commit: bind<[string, CommitRequest], CommitResult>("Git.Commit", (workspace: string, req: CommitRequest) => [workspace, req]),
-  /**
-   * CopyWorkingChanges copies tracked diffs and untracked files from workspace
-   * into a linked worktree. The source working tree stays unchanged.
-   */
-  copyWorkingChanges: bind<[string, string], void>("Git.CopyWorkingChanges", (workspace: string, target: string) => [workspace, target]),
   /**
    * CreateCheckpoint saves the tracked working tree state as an annotated Git tag
    * under refs/pis/checkpoints/<sessionID>/<id>. It does not change HEAD, the

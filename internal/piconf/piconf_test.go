@@ -1019,3 +1019,36 @@ func TestSaveProviderKeepsDanglingSymlink(t *testing.T) {
 		t.Fatalf("the target must be created: %v", err)
 	}
 }
+
+func TestInspectRejectsProjectSettingsSymlink(t *testing.T) {
+	agent := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", agent)
+	ws := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ws, ".pi"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(outside, []byte(`{"defaultProvider":"secret","defaultModel":"hidden"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(ws, ".pi", "settings.json")); err != nil {
+		t.Skipf("symlink not available: %v", err)
+	}
+	snap, err := New(nil).Inspect(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.ProjectDefaults != nil {
+		t.Fatalf("project settings were read through a symlink: %+v", snap.ProjectDefaults)
+	}
+	found := false
+	for _, warning := range snap.Warnings {
+		if strings.Contains(warning, "symbolic link") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("missing symlink warning: %v", snap.Warnings)
+	}
+}

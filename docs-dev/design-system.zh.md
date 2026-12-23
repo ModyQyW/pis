@@ -24,6 +24,10 @@
 | 石墨 | `#f6f7f8` / `#101315` | `#fbfcfd` / `#171b1e` | `#2f6fbf` / `#6aa9ef` | `#1b5399` / `#9cc9f7` |
 | 潮青 | `#f5f7f6` / `#0f1413` | `#fafcfb` / `#161c1a` | `#0f6f6a` / `#4fb8b0` | `#0a514d` / `#8bd6cf` |
 | 纸墨 | `#f7f7f7` / `#111111` | `#fcfcfc` / `#181818` | `#2a2a2a` / `#f0f0f0` | `#1a1a1a` / `#ffffff` |
+| 蔷薇 | `#faf5f7` / `#151012` | `#fdfbfc` / `#1c1517` | `#b43a68` / `#ef8fb4` | `#8a2550` / `#f5b2cc` |
+| 橄榄 | `#f8f8f2` / `#12140e` | `#fcfcf7` / `#191b13` | `#5e701d` / `#b3c865` | `#465712` / `#cddc92` |
+| 梅紫 | `#f8f6fa` / `#131016` | `#fcfbfd` / `#1a151e` | `#7a3aa8` / `#c18bea` | `#5d2788` / `#dab3f5` |
+| 森林 | `#f5f8f5` / `#0e140f` | `#fafcfa` / `#141b15` | `#286a3c` / `#65b87d` | `#1b5230` / `#99d8aa` |
 
 规则：
 
@@ -37,7 +41,7 @@
 1. 在 `styles.css` 中新增 `[data-palette="id"]` 块，包含全部 token：canvas、surface 1–3、fg、subtle、faint、border、border-strong、control、brand、brand-ink、brand-soft、brand-fg、success、warning、danger。
 2. 校验对比度：正文和 11–12 px 标签 4.5:1；图标和控件边界 3:1。明暗两种模式都要检查。
 3. 把 id 加入 `internal/settings/settings.go` 的 `settings.Palette` 和 `Valid()`，以及 `frontend/src/lib/types.ts` 的 `PALETTES`/`Palette`。不要改 `frontend/src/mygo.ts`，它是生成文件，色板 id 保持 `string`。
-4. 在 `frontend/src/lib/i18n-zh.ts` 增加中文名，并更新 mock 设置。
+4. 在命令面板操作、`RepositorySettings` 和 `frontend/src/lib/i18n-zh.ts` 增加色板项与中文名，并更新 mock 设置。
 5. 在 `frontend/src/components/settings/AppearanceSection.tsx` 的 `PALETTES` 中增加预览项；卡片通过 `data-palette` 渲染该色板自己的 token。
 6. 运行 `bun run check:web`、`go test ./internal/settings/`；schema 变化时补迁移测试。
 
@@ -55,6 +59,8 @@
 | `text-display` | 30 px | 1.15 | 空状态主标题 |
 
 桌面端正文有意低于网页 16 px 基线。不要再缩小：10 px 是下限，且只用于紧凑的上下文百分比徽标；其他标签使用 11 px 或更大，并仍需 4.5:1 对比度。代码字号使用 `--code-font-size`，由设置中的代码字号控制。Markdown 表格使用 `text-label`。
+
+`App.tsx` 在启动加载和重新加载后，根据设置写入 `--font-sans`、`--font-mono`、`--text-body` 和 `--text-body-lg`。字体 id 通过 `frontend/src/lib/fonts.ts` 解析。未知 id 回退到系统字体。文字字号可选 12 到 18 px，默认 13.5 px。
 
 `cn` 从 `frontend/src/lib/cn-tables.ts` 识别这些自定义字号；修改 `--text-*` token 后运行 `bun run cn:build`，字号与文字颜色类才能继续正确合并。
 
@@ -81,6 +87,7 @@
 | `Popover` | `components/ui/popover.tsx` | Base UI 浮层，用于可交互面板；从触发器定位，共用弹窗表面。 |
 | `InfoTip` | `components/ui/info-tip.tsx` | 带共享工具提示的信息图标按钮。放在分区标题旁解释任务和场景。 |
 | `SwitchField` | `components/ui/switch.tsx` | 布尔设置使用的 Base UI 开关行。标签和说明在左侧，开关在右侧。 |
+| `SettingCard` | `components/ui/setting-card.tsx` | 单项设置卡片。标签和说明在左，一个控件在右。窄窗口下换行。 |
 | `FormSection` | `components/ui/form-section.tsx` | 分区标题，可带信息工具提示、说明、操作和分隔线。 |
 | `SectionLabel` | `components/ui/section-label.tsx` | 11 px 大写分组标签。设置 `group` 后增加分类强调条和更强对比度。 |
 | `Kbd` | `components/ui/kbd.tsx` | 统一边框和尺寸的键帽。 |
@@ -111,7 +118,7 @@
 - 900 px 以下：侧栏变为带遮罩的固定浮层。选择项目、会话或设置后自动关闭。
 - 1100 px 以下：右侧面板变为带遮罩的固定 sheet。
 - 对话框宽度是 `w-[calc(100%-48px)]`，高度是 `max-h-[calc(100%-64px)]`，高窗口下封顶 760 px。
-- 设置对话框设置自身高度 `h-[min(760px,calc(100dvh-64px))]`，因为固定高度可让分区列表不移动。`dvh` 跟随可见视口，浏览器栏不会裁掉底部。
+- 设置对话框设置自身高度 `h-[min(760px,calc(100dvh_-_64px))]`，因为固定高度可让分区列表不移动。`dvh` 跟随可见视口，浏览器栏不会裁掉底部。
 - 写成普通 `calc()` 类。`min()` 里再套 `calc()` 会在编译后的 CSS 里丢掉运算（`min(760px, 100% - 64px)`），这是非法值，整条声明会被丢弃。在任意值类里用下划线：`max-h-[min(760px,calc(100%_-_64px))]`。
 
 ## 验证

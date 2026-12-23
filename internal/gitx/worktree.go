@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -131,8 +132,9 @@ func (s *Service) AddWorktree(ctx context.Context, workspace, path, branch strin
 }
 
 // CopyWorkingChanges copies tracked diffs and untracked files from workspace
-// into a linked worktree. The source working tree stays unchanged.
-func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target string) error {
+// into a linked worktree. The source working tree stays unchanged. It is a
+// package function so the bound Git service does not expose it to the page.
+func CopyWorkingChanges(ctx context.Context, workspace, target string) error {
 	dir, err := workspaceDir(workspace)
 	if err != nil {
 		return err
@@ -140,6 +142,9 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 	targetAbs, err := workspaceDir(target)
 	if err != nil {
 		return err
+	}
+	if !isLinkedWorktree(ctx, workspace, targetAbs) {
+		return errors.New("copy working changes: target is not a linked worktree of the workspace")
 	}
 	diff, err := run(ctx, dir, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-color")
 	if err != nil {
@@ -195,11 +200,13 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 			if err != nil {
 				return err
 			}
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			if err := ensureWorktreeParent(targetAbs, dst); err != nil {
 				return err
 			}
 			if _, err := os.Lstat(dst); err == nil {
 				continue
+			} else if !errors.Is(err, os.ErrNotExist) {
+				return err
 			}
 			if err := os.Symlink(link, dst); err != nil {
 				return err
@@ -209,14 +216,14 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		if err := ensureWorktreeParent(targetAbs, dst); err != nil {
 			return err
 		}
 		in, err := os.Open(src)
 		if err != nil {
 			return err
 		}
-		out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
+		out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_EXCL, info.Mode().Perm())
 		if err != nil {
 			in.Close()
 			return err
@@ -229,6 +236,55 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 		}
 		if closeErr != nil {
 			return closeErr
+		}
+	}
+	return nil
+}
+
+// isLinkedWorktree reports whether target is a linked worktree of workspace.
+func isLinkedWorktree(ctx context.Context, workspace, target string) bool {
+	list, err := New().Worktrees(ctx, workspace)
+	if err != nil {
+		return false
+	}
+	resolved := target
+	if value, err := filepath.EvalSymlinks(target); err == nil {
+		resolved = value
+	}
+	for _, wt := range list {
+		if !wt.Main && wt.Path == resolved {
+			return true
+		}
+	}
+	return false
+}
+
+// ensureWorktreeParent creates parent directories inside a worktree and rejects
+// symbolic links or files along the path.
+func ensureWorktreeParent(root, dst string) error {
+	rel, err := filepath.Rel(root, dst)
+	if err != nil || filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return errors.New("copy working changes: destination is outside the worktree")
+	}
+	parent := filepath.Dir(rel)
+	if parent == "." {
+		return nil
+	}
+	current := root
+	for _, part := range strings.Split(parent, string(filepath.Separator)) {
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if errors.Is(err, os.ErrNotExist) {
+			if err := os.Mkdir(current, 0o755); err != nil {
+				return err
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("copy working changes: %s is not a directory", current)
 		}
 	}
 	return nil

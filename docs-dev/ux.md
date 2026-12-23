@@ -40,7 +40,7 @@ PiS is a calm, fast, native-feeling coding agent. It is not an IDE and not a cha
 
 ## Visual system
 
-Appearance has two independent choices: mode (System, Light, Dark) and palette. Four palettes ship: Amber (default), Graphite, Teal, and Ink. Each palette has tuned light and dark values, never inverts, and stores with the other settings.
+Appearance has two independent choices: mode (System, Light, Dark) and palette. Eight palettes ship: Amber (default), Graphite, Teal, Ink, Rose, Olive, Plum, and Forest. Each palette has tuned light and dark values, never inverts, and stores with the other settings. Appearance uses cards with live previews. Text and input uses one card per setting and shows a font preview above the cards.
 
 Primary actions use the near-black primary surface, not the brand color. The brand color marks identity, active state, and focus. Status colors are independent of the palette. Tool rows are compact and expand on demand; code and diffs use `--code-font-size`. Motion uses the 120/160/200 ms scale with ease-out and respects `prefers-reduced-motion`. Icons are Lucide at 11–15 px.
 

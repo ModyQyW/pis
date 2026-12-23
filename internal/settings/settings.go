@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current settings schema version.
-const Version = 11
+const Version = 12
 
 // Theme is the application appearance.
 type Theme string
@@ -34,15 +34,63 @@ const (
 	PaletteGraphite Palette = "graphite"
 	PaletteTeal     Palette = "teal"
 	PaletteInk      Palette = "ink"
+	PaletteRose     Palette = "rose"
+	PaletteOlive    Palette = "olive"
+	PalettePlum     Palette = "plum"
+	PaletteForest   Palette = "forest"
 )
 
 // Valid reports whether p is a known built-in palette.
 func (p Palette) Valid() bool {
 	switch p {
-	case PaletteAmber, PaletteGraphite, PaletteTeal, PaletteInk:
+	case PaletteAmber, PaletteGraphite, PaletteTeal, PaletteInk,
+		PaletteRose, PaletteOlive, PalettePlum, PaletteForest:
 		return true
 	}
 	return false
+}
+
+// CodeFontFamilies are the built-in font family ids for code.
+var CodeFontFamilies = []string{
+	"system", "sf-mono", "jetbrains-mono", "fira-code",
+	"cascadia-code", "ibm-plex-mono", "menlo", "consolas",
+}
+
+// TextFontFamilies are the built-in font family ids for non-code text.
+var TextFontFamilies = []string{
+	"system", "sf-pro", "segoe", "inter", "noto-sans", "ibm-plex", "serif",
+}
+
+// ValidCodeFontFamily reports whether id is a built-in code font family.
+func ValidCodeFontFamily(id string) bool {
+	for _, family := range CodeFontFamilies {
+		if id == family {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidTextFontFamily reports whether id is a built-in text font family.
+func ValidTextFontFamily(id string) bool {
+	for _, family := range TextFontFamilies {
+		if id == family {
+			return true
+		}
+	}
+	return false
+}
+
+// Text font size limits and default, in pixels.
+const (
+	DefaultTextFontSize = 13.5
+	MinTextFontSize     = 12
+	MaxTextFontSize     = 18
+)
+
+// ValidTextFontSize reports whether size is inside the supported range.
+func ValidTextFontSize(size float64) bool {
+	return size >= MinTextFontSize && size <= MaxTextFontSize
 }
 
 // CheckIntervals are the automatic update intervals, in minutes.
@@ -427,13 +475,16 @@ type Settings struct {
 	// PiBundled forces the pi copy that ships with the app. An explicit
 	// PiPath still wins. A false value uses a compatible installed pi first.
 	// An older file without the field keeps the automatic order.
-	PiBundled     bool   `json:"piBundled,omitempty"`
-	ShowWidgets   bool   `json:"showWidgets"`
-	Notifications bool   `json:"notifications"`
-	CodeFontSize  int    `json:"codeFontSize"`
-	UIFontSize    int    `json:"uiFontSize"`
-	SendOnEnter   bool   `json:"sendOnEnter"`
-	Language      string `json:"language"`
+	PiBundled      bool    `json:"piBundled,omitempty"`
+	ShowWidgets    bool    `json:"showWidgets"`
+	Notifications  bool    `json:"notifications"`
+	CodeFontSize   int     `json:"codeFontSize"`
+	CodeFontFamily string  `json:"codeFontFamily"`
+	UIFontSize     int     `json:"uiFontSize"`
+	TextFontFamily string  `json:"textFontFamily"`
+	TextFontSize   float64 `json:"textFontSize"`
+	SendOnEnter    bool    `json:"sendOnEnter"`
+	Language       string  `json:"language"`
 	// Sandbox wraps each pi process in an OS sandbox so a command cannot
 	// write outside the project. Off by default. An older file without the
 	// field keeps it off, so the schema needs no new version.
@@ -526,7 +577,10 @@ func Defaults() Settings {
 		ShowWidgets:             false,
 		Notifications:           true,
 		CodeFontSize:            13,
+		CodeFontFamily:          "system",
 		UIFontSize:              14,
+		TextFontFamily:          "system",
+		TextFontSize:            DefaultTextFontSize,
 		SendOnEnter:             true,
 		Language:                "auto",
 		CheckInterval:           DefaultCheckInterval,
@@ -626,6 +680,13 @@ func merge(def, cfg Settings) Settings {
 		if cfg.Version < 11 {
 			cfg.CheckpointMode = ""
 		}
+		// Version 12 adds font families and a body text size. Older files
+		// keep the system fonts and the default body text size.
+		if cfg.Version < 12 {
+			cfg.CodeFontFamily = def.CodeFontFamily
+			cfg.TextFontFamily = def.TextFontFamily
+			cfg.TextFontSize = def.TextFontSize
+		}
 		cfg.Version = Version
 	}
 	if cfg.Theme != ThemeLight && cfg.Theme != ThemeDark {
@@ -640,8 +701,17 @@ func merge(def, cfg Settings) Settings {
 	if cfg.CodeFontSize < 10 || cfg.CodeFontSize > 22 {
 		cfg.CodeFontSize = def.CodeFontSize
 	}
+	if !ValidCodeFontFamily(cfg.CodeFontFamily) {
+		cfg.CodeFontFamily = def.CodeFontFamily
+	}
 	if cfg.UIFontSize < 11 || cfg.UIFontSize > 22 {
 		cfg.UIFontSize = def.UIFontSize
+	}
+	if !ValidTextFontFamily(cfg.TextFontFamily) {
+		cfg.TextFontFamily = def.TextFontFamily
+	}
+	if !ValidTextFontSize(cfg.TextFontSize) {
+		cfg.TextFontSize = def.TextFontSize
 	}
 	if cfg.Language != "en" && cfg.Language != "zh" && cfg.Language != "auto" {
 		cfg.Language = def.Language

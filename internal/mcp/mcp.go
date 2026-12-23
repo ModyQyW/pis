@@ -363,6 +363,21 @@ func List(workspace string) ([]Server, error) {
 	return out, nil
 }
 
+// updateConfig reads, changes, and writes one MCP file under pi's lock.
+func updateConfig(path string, fn func(*configFile) (bool, error)) error {
+	return jsonx.WithFileLock(path, func() error {
+		cfg, err := readConfig(path)
+		if err != nil {
+			return err
+		}
+		write, err := fn(&cfg)
+		if err != nil || !write {
+			return err
+		}
+		return writeConfig(path, cfg)
+	})
+}
+
 // SetEnabled updates only the enabled field of an entry. A local override may
 // be created when the server itself is defined at user level.
 func SetEnabled(workspace, name string, enabled, local bool) error {
@@ -370,31 +385,29 @@ func SetEnabled(workspace, name string, enabled, local bool) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := readConfig(path)
-	if err != nil {
-		return err
-	}
-	raw, ok := cfg.Servers[name]
-	if !ok && !local {
-		return fmt.Errorf("MCP server %q not found", name)
-	}
-	var fields map[string]json.RawMessage
-	if ok {
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			return fmt.Errorf("MCP server %q: %w", name, err)
+	return updateConfig(path, func(cfg *configFile) (bool, error) {
+		raw, ok := cfg.Servers[name]
+		if !ok && !local {
+			return false, fmt.Errorf("MCP server %q not found", name)
 		}
-	}
-	if fields == nil {
-		fields = map[string]json.RawMessage{}
-	}
-	value, _ := json.Marshal(enabled)
-	fields["enabled"] = value
-	updated, err := json.Marshal(fields)
-	if err != nil {
-		return err
-	}
-	cfg.Servers[name] = updated
-	return writeConfig(path, cfg)
+		var fields map[string]json.RawMessage
+		if ok {
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				return false, fmt.Errorf("MCP server %q: %w", name, err)
+			}
+		}
+		if fields == nil {
+			fields = map[string]json.RawMessage{}
+		}
+		value, _ := json.Marshal(enabled)
+		fields["enabled"] = value
+		updated, err := json.Marshal(fields)
+		if err != nil {
+			return false, err
+		}
+		cfg.Servers[name] = updated
+		return true, nil
+	})
 }
 
 // Remove deletes a server from the selected file.
@@ -403,15 +416,13 @@ func Remove(workspace, name string, local bool) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := readConfig(path)
-	if err != nil {
-		return err
-	}
-	if _, ok := cfg.Servers[name]; !ok {
-		return fmt.Errorf("MCP server %q not found", name)
-	}
-	delete(cfg.Servers, name)
-	return writeConfig(path, cfg)
+	return updateConfig(path, func(cfg *configFile) (bool, error) {
+		if _, ok := cfg.Servers[name]; !ok {
+			return false, fmt.Errorf("MCP server %q not found", name)
+		}
+		delete(cfg.Servers, name)
+		return true, nil
+	})
 }
 
 // ImportServers adds server entries into the project .pi/mcp.json. Existing
@@ -424,41 +435,37 @@ func ImportServers(workspace string, entries map[string]json.RawMessage) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	cfg, err := readConfig(path)
-	if err != nil {
-		return nil, err
-	}
 	names := make([]string, 0, len(entries))
 	for name := range entries {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	added := []string{}
-	for _, name := range names {
-		raw := entries[name]
-		if !validName(name) {
-			continue
+	err = updateConfig(path, func(cfg *configFile) (bool, error) {
+		for _, name := range names {
+			raw := entries[name]
+			if !validName(name) {
+				continue
+			}
+			if _, exists := cfg.Servers[name]; exists {
+				continue
+			}
+			var fields struct {
+				Command string `json:"command"`
+				URL     string `json:"url"`
+			}
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				continue
+			}
+			if strings.TrimSpace(fields.Command) == "" && strings.TrimSpace(fields.URL) == "" {
+				continue
+			}
+			cfg.Servers[name] = raw
+			added = append(added, name)
 		}
-		if _, exists := cfg.Servers[name]; exists {
-			continue
-		}
-		var fields struct {
-			Command string `json:"command"`
-			URL     string `json:"url"`
-		}
-		if err := json.Unmarshal(raw, &fields); err != nil {
-			continue
-		}
-		if strings.TrimSpace(fields.Command) == "" && strings.TrimSpace(fields.URL) == "" {
-			continue
-		}
-		cfg.Servers[name] = raw
-		added = append(added, name)
-	}
-	if len(added) == 0 {
-		return added, nil
-	}
-	if err := writeConfig(path, cfg); err != nil {
+		return len(added) > 0, nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return added, nil
@@ -473,13 +480,6 @@ func Add(workspace string, req AddRequest) error {
 	path, err := targetPath(workspace, req.Local)
 	if err != nil {
 		return err
-	}
-	cfg, err := readConfig(path)
-	if err != nil {
-		return err
-	}
-	if _, exists := cfg.Servers[name]; exists {
-		return fmt.Errorf("MCP server %q already exists", name)
 	}
 	fields := map[string]any{}
 	if strings.TrimSpace(req.URL) != "" {
@@ -501,8 +501,13 @@ func Add(workspace string, req AddRequest) error {
 	if err != nil {
 		return err
 	}
-	cfg.Servers[name] = raw
-	return writeConfig(path, cfg)
+	return updateConfig(path, func(cfg *configFile) (bool, error) {
+		if _, exists := cfg.Servers[name]; exists {
+			return false, fmt.Errorf("MCP server %q already exists", name)
+		}
+		cfg.Servers[name] = raw
+		return true, nil
+	})
 }
 
 func targetPath(workspace string, local bool) (string, error) {

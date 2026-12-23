@@ -133,7 +133,16 @@ func (s *Service) SetUpdatePreferences(p UpdatePreferences) UpdateStatus {
 	if p.AutomaticDownloads != nil {
 		updater.SetAutomaticDownloads(*p.AutomaticDownloads)
 	}
+	s.broadcastUpdate()
 	return s.UpdateStatus()
+}
+
+// BroadcastUpdateStatus publishes the current update state. It is a package
+// function so it stays off the Desktop IPC binding.
+func BroadcastUpdateStatus(s *Service) {
+	if s != nil {
+		s.broadcastUpdate()
+	}
 }
 
 // updateError replaces the plugin's development-build error with a sentence

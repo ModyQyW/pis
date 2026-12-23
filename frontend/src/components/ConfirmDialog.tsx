@@ -16,6 +16,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel,
+  cancelLabel,
   danger,
   busy,
   onConfirm,
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   title: string;
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
   busy?: boolean;
   onConfirm: () => void | Promise<void>;
@@ -43,7 +45,7 @@ export function ConfirmDialog({
           <DialogFooter>
             <Dialog.Close asChild>
               <Button variant="outline" size="md" disabled={busy}>
-                {t("Cancel")}
+                {cancelLabel ?? t("Cancel")}
               </Button>
             </Dialog.Close>
             <Button

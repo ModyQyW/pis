@@ -163,11 +163,15 @@ func (s *Service) Inspect(workspace string) (Snapshot, error) {
 				fingerprints = snap.TrustResources
 			}
 			trusted = trust.Inspect(ws, agentDir, decisions, fingerprints).Effective
-			p, err := readObject(filepath.Join(ws, ".pi", "settings.json"))
-			if err != nil {
+			if err := rejectProjectConfigSymlinks(ws); err != nil {
 				snap.Warnings = append(snap.Warnings, fmt.Sprintf(".pi/settings.json: %v", err))
+			} else {
+				p, err := readObject(filepath.Join(ws, ".pi", "settings.json"))
+				if err != nil {
+					snap.Warnings = append(snap.Warnings, fmt.Sprintf(".pi/settings.json: %v", err))
+				}
+				project = p
 			}
-			project = p
 		}
 	}
 
@@ -631,7 +635,7 @@ func SetResourceEnabled(agentDir, workspace string, trusted bool, kind, path str
 		target = filepath.Join(base, "settings.json")
 	}
 	changed := false
-	err := withFileLock(target, func() error {
+	err := jsonx.WithFileLock(target, func() error {
 		root, exists, err := readObjectStrict(target)
 		if err != nil {
 			return err
@@ -833,7 +837,7 @@ func rejectProjectConfigSymlinks(workspace string) error {
 
 func disableInSettings(path, source string, followSymlink bool) (bool, error) {
 	changed := false
-	err := withFileLock(path, func() error {
+	err := jsonx.WithFileLock(path, func() error {
 		root, exists, err := readObjectStrict(path)
 		if err != nil {
 			return err
@@ -881,7 +885,7 @@ func (s *Service) updateSettings(fn func(map[string]any) error) error {
 		return err
 	}
 	path := filepath.Join(dir, "settings.json")
-	return withFileLock(path, func() error {
+	return jsonx.WithFileLock(path, func() error {
 		root, _, err := readObjectStrict(path)
 		if err != nil {
 			return err

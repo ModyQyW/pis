@@ -34,8 +34,8 @@ model roles, usage, agents, memory, code intelligence, MCP configuration,
 worktrees, session search, workflow features, session operations, multi-root
 workspaces, security scans, diagnostics, collaboration, and the desktop shell
 work.
-Current public release: **[0.0.47](https://github.com/ModyQyW/pis/releases/tag/v0.0.47)**.
-The update feed resolves to `0.0.47`. The release and
+Current public release: **[0.0.48](https://github.com/ModyQyW/pis/releases/tag/v0.0.48)**.
+The update feed resolves to `0.0.48`. The release and
 update feed are public. The default macOS build is ad-hoc signed, so Gatekeeper
 requires a one-time approval; set the signing secrets to publish a signed and
 notarized build. English is the default. Chinese is available in Settings.
@@ -150,7 +150,7 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
   skill and extension paths, and package sources. Enable or disable discovered
   skills and extensions, and import project config from Claude, Codex, or
   OpenCode. Settings has six categories with accent bars, section info
-  tooltips, switches, numeric examples, and search across all categories. The
+  tooltips, preview cards, switches, and search across all categories. The
   provider and model fields are searchable, and the model popup filters by
   provider. Writes go to pi's own files only when you save; stored API keys are
   never read back.
@@ -166,11 +166,16 @@ See [`docs-dev/testing.md`](docs-dev/testing.md) for evidence and
 - **Notifications and language**: native completion notifications when a
   background run finishes, a Settings test button, and an English/Chinese UI
   switch.
+- **Appearance and text**: eight color palettes with live previews, theme cards,
+  language selection, text and code font families, text and code sizes, and
+  interface scaling. Unsaved pi executable paths ask before you leave the tab
+  or close Settings.
 - **Release plumbing**: GitHub CI for Go/frontend/cross-build/package,
   versioned release workflow, optional signing/notarization, and the mygo
-  updater window. Settings can check, download, and open the release page;
-  it also sets the check interval, automatic downloads, and a top-bar restart
-  button. Updates use the public GitHub Releases feed.
+  updater window. Settings can check, download, restart into a ready update,
+  and open the release page; it also sets the check interval, automatic
+  downloads, and a top-bar restart button. Updates use the public GitHub
+  Releases feed.
 - **Providers**: in-app pty terminal running `pi auth login`; no credential
   storage or logging by the app. Custom provider keys go to pi's `models.json`
   through the Pi configuration dialog and are never returned to the UI.

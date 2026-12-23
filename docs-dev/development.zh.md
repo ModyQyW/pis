@@ -145,7 +145,7 @@ Go 服务的导出方法会被绑定到页面。
 
 字段缺失时的默认值要明确。布尔字段无法区分「未设置」和 `false` 时，使用 schema 版本迁移。
 
-当前 schema 版本是 `settings.Version`（11）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
+当前 schema 版本是 `settings.Version`（12）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
 
 仓库覆盖项在 `internal/settings/repo.go`，使用工作区的 `.pis/settings.json`。`ResolveSettings` 报告每个字段的来源。外观字段总是合并。安全字段需要项目信任。新增可覆盖字段时，同时修改 `RepoConfig`、`ResolveSettings`、`RepositorySettings` 和测试。
 

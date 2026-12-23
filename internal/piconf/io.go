@@ -2,12 +2,9 @@ package piconf
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"time"
 
 	"pis/internal/jsonx"
 )
@@ -38,7 +35,7 @@ func readModels(path string) (map[string]any, bool, error) {
 // settings.json edit is serialized. The file is read inside the lock, so an
 // edit never starts from content another writer already replaced.
 func updateModels(path string, fn func(map[string]any) error) error {
-	return withFileLock(path, func() error {
+	return jsonx.WithFileLock(path, func() error {
 		root, _, err := readModels(path)
 		if err != nil {
 			return err
@@ -48,36 +45,6 @@ func updateModels(path string, fn func(map[string]any) error) error {
 		}
 		return writeObject(path, root)
 	})
-}
-
-// withFileLock takes pi's settings lock: a "<path>.lock" directory. pi uses
-// the same protocol, so a concurrent pi write waits for PiS instead of losing
-// a change. A lock older than 30 seconds is stale after a crash.
-func withFileLock(path string, fn func() error) error {
-	lock := jsonx.ResolvePath(path) + ".lock"
-	if err := os.MkdirAll(filepath.Dir(lock), 0o700); err != nil {
-		return fmt.Errorf("create config directory: %w", err)
-	}
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		err := os.Mkdir(lock, 0o700)
-		if err == nil {
-			break
-		}
-		if !errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("lock %s: %w", filepath.Base(path), err)
-		}
-		if info, statErr := os.Stat(lock); statErr == nil && time.Since(info.ModTime()) > 30*time.Second {
-			_ = os.RemoveAll(lock)
-			continue
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%s is locked by pi; try again", filepath.Base(path))
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	defer os.Remove(lock)
-	return fn()
 }
 
 // readObject reads a JSON object. A missing file is an empty object.

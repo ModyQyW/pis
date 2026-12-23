@@ -81,6 +81,7 @@ type shareState struct {
 	ln           net.Listener
 	mu           sync.Mutex
 	subs         map[chan []byte]struct{}
+	dropped      map[chan []byte]bool
 	history      [][]byte
 	historyBytes int
 	closed       bool
@@ -383,14 +384,26 @@ func (sh *shareState) publish(encoded []byte, ev agent.Event) {
 		}
 	}
 	for ch := range sh.subs {
+		if sh.dropped[ch] {
+			select {
+			case ch <- slowViewerNotice:
+				sh.dropped[ch] = false
+			default:
+			}
+			continue
+		}
 		select {
 		case ch <- line:
 		default:
-			// A slow viewer drops a line instead of blocking pi events.
+			// A slow viewer drops a line instead of blocking pi events. Send
+			// one notice when the viewer catches up.
+			sh.dropped[ch] = true
 		}
 	}
 	sh.mu.Unlock()
 }
+
+var slowViewerNotice = []byte("data: {\"kind\":\"error\",\"error\":\"Some live events were skipped because the viewer could not keep up.\"}\n\n")
 
 var viewerPage = template.Must(template.New("viewer").Parse(`<!doctype html>
 <html lang="en">
@@ -506,6 +519,7 @@ func (sh *shareState) handler() http.Handler {
 		defer func() {
 			sh.mu.Lock()
 			delete(sh.subs, ch)
+			delete(sh.dropped, ch)
 			sh.mu.Unlock()
 		}()
 		for _, line := range history {
@@ -597,8 +611,9 @@ func (s *Service) StartShare(sessionID, title, workspace string, network bool) (
 	s.mu.Unlock()
 	token := newToken()
 	sh := &shareState{
-		token: token,
-		subs:  map[chan []byte]struct{}{},
+		token:   token,
+		subs:    map[chan []byte]struct{}{},
+		dropped: map[chan []byte]bool{},
 		info: Share{
 			SessionID: sessionID,
 			Title:     title,
@@ -662,6 +677,7 @@ func (sh *shareState) close() {
 		for ch := range sh.subs {
 			close(ch)
 			delete(sh.subs, ch)
+			delete(sh.dropped, ch)
 		}
 		sh.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

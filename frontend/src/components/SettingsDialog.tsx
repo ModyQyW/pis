@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { t as tr } from "../lib/i18n";
 import { platformName } from "../lib/format";
 import type { Bootstrap, Palette, Theme } from "../lib/types";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { PiConfigPanel, type PiConfigSection } from "./PiConfigDialog";
 import { SettingsNav } from "./settings/SettingsNav";
 import { SettingsSectionContent } from "./settings/SettingsContent";
@@ -33,7 +34,7 @@ export function SettingsDialog({
   onTheme: (theme: Theme) => void;
   palette: Palette;
   onPalette: (palette: Palette) => void;
-  onReload: () => void;
+  onReload: () => void | Promise<void>;
   onLogin?: () => void;
   onMCP?: () => void;
   workspace?: string;
@@ -45,18 +46,62 @@ export function SettingsDialog({
   const [query, setQuery] = useState("");
   const [piMounted, setPiMounted] = useState(false);
   const [rulesDraft, setRulesDraft] = useState(boot.settings.permissions.rules ?? "");
-  const [piPathDraft, setPiPathDraft] = useState(
-    boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")),
-  );
+  const bootPiPath = boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? ""));
+  const [confirmedPiPath, setConfirmedPiPath] = useState(bootPiPath);
+  const confirmedPiPathRef = useRef(bootPiPath);
+  const [piPathDraft, setPiPathDraft] = useState(bootPiPath);
+  const [pendingLeave, setPendingLeave] = useState<
+    { kind: "close" } | { kind: "section"; section: string } | null
+  >(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const piPathDirty = piPathDraft.trim() !== confirmedPiPath.trim();
 
   useEffect(() => {
     setRulesDraft(boot.settings.permissions.rules ?? "");
   }, [boot.settings.permissions.rules]);
 
   useEffect(() => {
-    setPiPathDraft(boot.settings.piPath ?? (boot.settings.piBundled ? "" : (boot.pi.path ?? "")));
-  }, [boot.settings.piPath, boot.settings.piBundled, boot.pi.path]);
+    const previous = confirmedPiPathRef.current;
+    confirmedPiPathRef.current = bootPiPath;
+    setConfirmedPiPath(bootPiPath);
+    setPiPathDraft((draft) => (draft.trim() === previous.trim() ? bootPiPath : draft));
+  }, [bootPiPath]);
+
+  const confirmPiPath = (value: string) => {
+    const next = value.trim();
+    confirmedPiPathRef.current = next;
+    setConfirmedPiPath(next);
+    setPiPathDraft(next);
+  };
+
+  const requestSection = (next: string) => {
+    if (next === section) return;
+    if (piPathDirty) {
+      setPendingLeave({ kind: "section", section: next });
+      return;
+    }
+    setSection(next);
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    if (!next && piPathDirty) {
+      setPendingLeave({ kind: "close" });
+      return;
+    }
+    onOpenChange(next);
+  };
+
+  const discardPiPathChange = () => {
+    const pending = pendingLeave;
+    setPendingLeave(null);
+    setPiPathDraft(confirmedPiPath);
+    if (!pending) return;
+    if (pending.kind === "close") {
+      onOpenChange(false);
+    } else {
+      setSection(pending.section);
+    }
+  };
 
   const active = SETTINGS_SECTIONS.find((entry) => entry.id === section) ?? SETTINGS_SECTIONS[0]!;
   const filtered = useMemo(() => {
@@ -76,6 +121,8 @@ export function SettingsDialog({
       setSection("appearance");
       setQuery("");
       setPiMounted(false);
+      setPendingLeave(null);
+      setPiPathDraft(confirmedPiPathRef.current);
     }
   }, [open]);
 
@@ -85,10 +132,11 @@ export function SettingsDialog({
 
   useEffect(() => {
     const [first] = filtered;
+    if (piPathDirty) return;
     if (query.trim() && first && !filtered.some((entry) => entry.id === section)) {
       setSection(first.id);
     }
-  }, [query, filtered, section]);
+  }, [query, filtered, section, piPathDirty]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -97,10 +145,10 @@ export function SettingsDialog({
   const docsBase = boot.locale === "zh" ? "https://pis.modyqyw.top/zh" : "https://pis.modyqyw.top";
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <DialogOverlay />
-        <DialogSurface width="xl" className="h-[min(760px,calc(100dvh-64px))]">
+        <DialogSurface width="xl" className="h-[min(760px,calc(100dvh_-_64px))]">
           <DialogHeader
             title={tr("Settings")}
             description={`PiS ${boot.appVersion} · ${platformName(boot.platform)}`}
@@ -112,7 +160,7 @@ export function SettingsDialog({
               onQueryChange={setQuery}
               sections={filtered}
               section={section}
-              onSelect={setSection}
+              onSelect={requestSection}
             />
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto scroll-thin px-6 py-5">
               {filtered.length === 0 ? (
@@ -135,6 +183,8 @@ export function SettingsDialog({
                   onRulesDraftChange={setRulesDraft}
                   piPathDraft={piPathDraft}
                   onPiPathDraftChange={setPiPathDraft}
+                  piPathDirty={piPathDirty}
+                  onPiPathSaved={confirmPiPath}
                 />
               )}
               {piMounted ? (
@@ -158,6 +208,20 @@ export function SettingsDialog({
               ) : null}
             </div>
           </div>
+          <ConfirmDialog
+            open={pendingLeave !== null}
+            onOpenChange={(next) => {
+              if (!next) setPendingLeave(null);
+            }}
+            title={tr("Discard pi path change?")}
+            message={tr(
+              "You changed the pi executable path but did not click Use path. The new path is not saved.",
+            )}
+            confirmLabel={tr("Discard")}
+            cancelLabel={tr("Keep editing")}
+            danger
+            onConfirm={discardPiPathChange}
+          />
         </DialogSurface>
       </Dialog.Portal>
     </Dialog.Root>

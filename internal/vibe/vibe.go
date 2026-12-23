@@ -629,15 +629,19 @@ func (s *Service) startReview(runID string) {
 	s.mu.Unlock()
 	message := "Task:\n\n" + prompt + "\n\nWorker outputs:\n\n" + strings.Join(sections, "\n\n")
 	if _, err := s.runner.Prompt(ctx, agent.PromptRequest{SessionID: started.ID, Message: message}); err != nil {
+		owned := false
 		s.mu.Lock()
-		if cur := s.runs[runID]; cur != nil {
+		if cur := s.runs[runID]; cur != nil && cur.Status == StatusReview && cur.ReviewerSession == started.ID {
 			cur.Status = StatusError
 			cur.Error = err.Error()
 			cur.EndedAt = time.Now().UTC()
 			delete(s.sessions, started.ID)
+			owned = true
 		}
 		s.mu.Unlock()
-		s.runner.Close(started.ID)
+		if owned {
+			s.runner.Close(started.ID)
+		}
 	}
 }
 

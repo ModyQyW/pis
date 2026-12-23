@@ -127,6 +127,8 @@ export function SettingsSectionContent({
   onRulesDraftChange,
   piPathDraft,
   onPiPathDraftChange,
+  piPathDirty,
+  onPiPathSaved,
 }: {
   section: string;
   boot: Bootstrap;
@@ -134,7 +136,7 @@ export function SettingsSectionContent({
   onTheme: (theme: Theme) => void;
   palette: Palette;
   onPalette: (palette: Palette) => void;
-  onReload: () => void;
+  onReload: () => void | Promise<void>;
   workspace?: string;
   onManageRoots?: () => void;
   docsBase: string;
@@ -142,6 +144,8 @@ export function SettingsSectionContent({
   onRulesDraftChange: (value: string) => void;
   piPathDraft: string;
   onPiPathDraftChange: (value: string) => void;
+  piPathDirty: boolean;
+  onPiPathSaved: (value: string) => void;
 }) {
   if (section === "appearance") {
     return (
@@ -152,6 +156,7 @@ export function SettingsSectionContent({
         onTheme={onTheme}
         onPalette={onPalette}
         onReload={onReload}
+        workspace={workspace}
       />
     );
   }
@@ -168,6 +173,8 @@ export function SettingsSectionContent({
         onReload={onReload}
         pathDraft={piPathDraft}
         onPathDraftChange={onPiPathDraftChange}
+        pathDirty={piPathDirty}
+        onPathSaved={onPiPathSaved}
       />
     );
   }

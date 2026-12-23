@@ -5,8 +5,9 @@ import type {
   ResolvedSettings,
   UpdatePreferences,
   UpdateStatus,
+  Workspace,
 } from "../mygo";
-import type { Bootstrap, PiStatus, Preferences, Settings } from "./types";
+import type { Bootstrap, PiStatus, Preferences, Settings, Theme } from "./types";
 
 const now = Date.now();
 let grants = ["bash: git status"];
@@ -20,7 +21,7 @@ const pi: PiStatus = {
 };
 
 let settings: Settings = {
-  version: 6,
+  version: 12,
   theme: "system",
   palette: "amber",
   lastWorkspace: "/Users/you/Projects/atlas",
@@ -30,7 +31,10 @@ let settings: Settings = {
   showWidgets: false,
   notifications: true,
   codeFontSize: 13,
+  codeFontFamily: "system",
   uiFontSize: 14,
+  textFontFamily: "system",
+  textFontSize: 13.5,
   sendOnEnter: true,
   language: "auto",
   sandbox: false,
@@ -58,6 +62,46 @@ export function clearMockGrants(): void {
   grants = [];
 }
 
+/** Applies a theme choice in the browser preview. */
+export function setMockTheme(theme: Theme): void {
+  settings.theme = theme;
+}
+
+/** Applies a custom pi executable in the browser preview. */
+export function setMockPiPath(path: string): PiStatus {
+  const next = path.trim();
+  if (next) {
+    pi.path = next;
+    pi.source = "custom";
+    pi.found = true;
+    pi.compatible = true;
+    settings.piPath = next;
+    settings.piBundled = false;
+  }
+  return { ...pi };
+}
+
+/** Selects the bundled pi executable in the browser preview. */
+export function setMockPiBundled(): PiStatus {
+  pi.path = "/Applications/PiS.app/Contents/Resources/pi/pi";
+  pi.source = "bundled";
+  pi.found = true;
+  pi.compatible = true;
+  settings.piPath = "";
+  settings.piBundled = true;
+  return { ...pi };
+}
+
+/** Records the selected workspace for the browser preview. */
+export function mockOpenProject(path: string): Workspace {
+  settings.lastWorkspace = path;
+  return {
+    path,
+    name: path.split("/").pop() || path,
+    lastOpened: new Date().toISOString(),
+  };
+}
+
 /** Applies a Preferences patch so the browser preview reflects its own UI. */
 export function setMockPreferences(p: Preferences): void {
   if (p.language) settings.language = p.language;
@@ -66,7 +110,10 @@ export function setMockPreferences(p: Preferences): void {
   if (typeof p.notifications === "boolean") settings.notifications = p.notifications;
   if (p.palette) settings.palette = p.palette;
   if (typeof p.codeFontSize === "number") settings.codeFontSize = p.codeFontSize;
+  if (typeof p.codeFontFamily === "string") settings.codeFontFamily = p.codeFontFamily;
   if (typeof p.uiFontSize === "number") settings.uiFontSize = p.uiFontSize;
+  if (typeof p.textFontFamily === "string") settings.textFontFamily = p.textFontFamily;
+  if (typeof p.textFontSize === "number") settings.textFontSize = p.textFontSize;
   if (typeof p.sendOnEnter === "boolean") settings.sendOnEnter = p.sendOnEnter;
   if (p.policy === "smart" || p.policy === "ask" || p.policy === "allow") {
     settings.permissions.policy = p.policy;
@@ -100,8 +147,8 @@ export function setMockPreferences(p: Preferences): void {
 }
 
 let updateStatus: UpdateStatus = {
-  current: "0.1.0-dev",
-  available: "",
+  current: "0.0.47",
+  available: "0.0.48",
   ready: false,
   lastCheck: new Date(now - 1000 * 60 * 30).toISOString(),
   automaticChecks: true,
@@ -124,7 +171,7 @@ export function setMockUpdatePreferences(p: UpdatePreferences): UpdateStatus {
 
 /** Pretends to stage a release for the browser-only UI dev server. */
 export function mockDownloadUpdate(): UpdateStatus {
-  updateStatus = { ...updateStatus, available: "0.1.1", ready: true };
+  updateStatus = { ...updateStatus, available: updateStatus.available || "0.0.48", ready: true };
   return { ...updateStatus };
 }
 

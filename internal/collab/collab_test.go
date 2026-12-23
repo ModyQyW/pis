@@ -246,3 +246,29 @@ func TestRecordingSizeLimitSurfacesError(t *testing.T) {
 		t.Fatalf("reloaded recordings = %+v", reloadedList)
 	}
 }
+
+func TestSlowViewerReceivesDropNotice(t *testing.T) {
+	sh := &shareState{
+		subs:    map[chan []byte]struct{}{},
+		dropped: map[chan []byte]bool{},
+	}
+	ch := make(chan []byte, 1)
+	sh.subs[ch] = struct{}{}
+	ev := agent.Event{SessionID: "s", Kind: "event"}
+	sh.publish([]byte(`{"kind":"event","n":1}`), ev)
+	sh.publish([]byte(`{"kind":"event","n":2}`), ev)
+	if len(ch) != 1 || sh.dropped[ch] != true {
+		t.Fatalf("slow viewer state: len=%d dropped=%v", len(ch), sh.dropped[ch])
+	}
+	if got := string(<-ch); !strings.Contains(got, `"n":1`) {
+		t.Fatalf("first event = %q", got)
+	}
+	sh.publish([]byte(`{"kind":"event","n":3}`), ev)
+	if got := string(<-ch); !strings.Contains(got, "could not keep up") {
+		t.Fatalf("drop notice = %q", got)
+	}
+	sh.publish([]byte(`{"kind":"event","n":4}`), ev)
+	if got := string(<-ch); !strings.Contains(got, `"n":4`) {
+		t.Fatalf("resumed event = %q", got)
+	}
+}

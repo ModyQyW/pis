@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -184,20 +185,20 @@ func (s *SessionsService) MoveToWorktree(
 	}
 	git := gitx.New()
 	if err := git.AddWorktree(ctx, abs, target, branch, true); err != nil {
-		return MoveResult{}, err
+		return MoveResult{}, fmt.Errorf("create worktree: %w", err)
 	}
 	cleanup := func() {
 		_ = git.RemoveWorktree(context.Background(), abs, target, true)
 		_ = gitx.DeleteBranch(context.Background(), abs, branch)
 	}
-	if err := git.CopyWorkingChanges(ctx, abs, target); err != nil {
+	if err := gitx.CopyWorkingChanges(ctx, abs, target); err != nil {
 		cleanup()
 		return MoveResult{}, err
 	}
-	copied, err := sessions.CloneToWorkspace(sessionPath, target, s.allowProject(abs) || s.allowProject(target))
+	copied, err := sessions.CloneToWorkspace(sessionPath, target, s.allowProject(target))
 	if err != nil {
 		cleanup()
-		return MoveResult{}, err
+		return MoveResult{}, fmt.Errorf("clone session: %w", err)
 	}
 	return MoveResult{Worktree: target, Branch: branch, Session: copied}, nil
 }

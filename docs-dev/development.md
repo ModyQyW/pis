@@ -147,7 +147,7 @@ To add a user setting:
 
 Define the default when the field is missing. When a boolean cannot tell "unset" from `false`, use a schema version migration.
 
-The current schema version is `settings.Version` (11). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
+The current schema version is `settings.Version` (12). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
 
 Repository overrides live in `internal/settings/repo.go` and use `.pis/settings.json` in a workspace. `ResolveSettings` reports each field source. Cosmetic fields always merge. Security fields need project trust. Add a new overridable field in both `RepoConfig` and `ResolveSettings`, then update `RepositorySettings` and its tests.
 

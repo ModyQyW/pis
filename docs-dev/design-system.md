@@ -24,6 +24,10 @@ Appearance is mode (System, Light, Dark) times palette. Each palette is tuned fo
 | Graphite | `#f6f7f8` / `#101315` | `#fbfcfd` / `#171b1e` | `#2f6fbf` / `#6aa9ef` | `#1b5399` / `#9cc9f7` |
 | Teal | `#f5f7f6` / `#0f1413` | `#fafcfb` / `#161c1a` | `#0f6f6a` / `#4fb8b0` | `#0a514d` / `#8bd6cf` |
 | Ink | `#f7f7f7` / `#111111` | `#fcfcfc` / `#181818` | `#2a2a2a` / `#f0f0f0` | `#1a1a1a` / `#ffffff` |
+| Rose | `#faf5f7` / `#151012` | `#fdfbfc` / `#1c1517` | `#b43a68` / `#ef8fb4` | `#8a2550` / `#f5b2cc` |
+| Olive | `#f8f8f2` / `#12140e` | `#fcfcf7` / `#191b13` | `#5e701d` / `#b3c865` | `#465712` / `#cddc92` |
+| Plum | `#f8f6fa` / `#131016` | `#fcfbfd` / `#1a151e` | `#7a3aa8` / `#c18bea` | `#5d2788` / `#dab3f5` |
+| Forest | `#f5f8f5` / `#0e140f` | `#fafcfa` / `#141b15` | `#286a3c` / `#65b87d` | `#1b5230` / `#99d8aa` |
 
 Rules:
 
@@ -37,7 +41,7 @@ Rules:
 1. Add a `[data-palette="id"]` block in `styles.css` with every token: canvas, surface 1–3, fg, subtle, faint, border, border-strong, control, brand, brand-ink, brand-soft, brand-fg, success, warning, danger.
 2. Check contrast: body and 11–12 px labels at 4.5:1; icons and control boundaries at 3:1. Check both modes.
 3. Add the id to `settings.Palette` and `Valid()` in `internal/settings/settings.go`, and to `PALETTES`/`Palette` in `frontend/src/lib/types.ts`. Do not edit `frontend/src/mygo.ts`; it is generated and keeps palette ids as `string`.
-4. Add it to the palette list and Chinese names in `frontend/src/lib/i18n-zh.ts`, and to the mock settings.
+4. Add it to the command palette actions, `RepositorySettings`, the palette list and Chinese names in `frontend/src/lib/i18n-zh.ts`, and the mock settings.
 5. Add a preview entry to `PALETTES` in `frontend/src/components/settings/AppearanceSection.tsx`; the card renders the palette's own tokens through `data-palette`.
 6. Run `bun run check:web`, `go test ./internal/settings/`, and add a migration test when the schema changes.
 
@@ -55,6 +59,8 @@ Rules:
 | `text-display` | 30 px | 1.15 | Empty-state headline |
 
 The desktop body size is intentionally below the 16 px web baseline. Do not introduce smaller text: 10 px is the floor and is reserved for the compact context percentage badge; every other label uses 11 px or larger and still needs 4.5:1 contrast. Code uses `--code-font-size`, set by the code font size setting. Markdown tables use `text-label`.
+
+`App.tsx` sets `--font-sans`, `--font-mono`, `--text-body`, and `--text-body-lg` from settings after bootstrap and after a reload. Font ids resolve through `frontend/src/lib/fonts.ts`. Unknown ids fall back to the system stack. Text size options are 12 to 18 px; the default is 13.5 px.
 
 `cn` learns these custom text sizes from `frontend/src/lib/cn-tables.ts`; run `bun run cn:build` after changing a `--text-*` token so size and color utilities keep merging correctly.
 
@@ -81,6 +87,7 @@ The desktop body size is intentionally below the 16 px web baseline. Do not intr
 | `Popover` | `components/ui/popover.tsx` | Base UI popover for interactive panels; positions from the trigger and shares the popover surface. |
 | `InfoTip` | `components/ui/info-tip.tsx` | Info icon button with the shared tooltip. Use it beside section headings to explain the task and scene. |
 | `SwitchField` | `components/ui/switch.tsx` | Base UI switch row for boolean settings. The label and description sit on the left and the switch sits on the right. |
+| `SettingCard` | `components/ui/setting-card.tsx` | Card row for one setting. The label and description sit on the left and one control sits on the right. The row wraps in narrow windows. |
 | `FormSection` | `components/ui/form-section.tsx` | Section heading with an optional info tooltip, description, action, and divider. |
 | `SectionLabel` | `components/ui/section-label.tsx` | 11 px uppercase grouping label. Set `group` to add the category accent bar and stronger contrast. |
 | `Kbd` | `components/ui/kbd.tsx` | Keycap with consistent border and size. |
@@ -111,8 +118,8 @@ Product-specific surfaces (tool cards, diff, approval dock, extension rail, chan
 - Below 900 px: the sidebar becomes a fixed overlay with a scrim. Selecting a project, session, or Settings closes it.
 - Below 1100 px: the right panel becomes a fixed sheet with a scrim.
 - Dialogs are `w-[calc(100%-48px)]` and `max-h-[calc(100%-64px)]`, capped at 760 px on tall windows.
-- The Settings dialog sets its own height, `h-[min(760px,calc(100dvh-64px))]`, because a fixed surface keeps the section list still. `dvh` tracks the visible viewport, so a browser bar does not clip the footer.
-- Write these as plain `calc()` classes. A `min()` wrapping an inner `calc()` loses its arithmetic in the compiled CSS (`min(760px, 100% - 64px)`), which is invalid and drops the whole declaration. Inside an arbitrary class use underscores: `max-h-[min(760px,calc(100%_-_64px))]`.
+- The Settings dialog sets its own height, `h-[min(760px,calc(100dvh_-_64px))]`, because a fixed surface keeps the section list still. `dvh` tracks the visible viewport, so a browser bar does not clip the footer.
+- Write these as plain `calc()` classes. A `min()` wrapping an inner `calc()` loses its arithmetic in the compiled CSS (`min(760px, 100% - 64px)`), which is invalid and drops the whole declaration. Inside an arbitrary class use underscores: `h-[min(760px,calc(100dvh_-_64px))]`.
 
 ## Verification
 

@@ -33,23 +33,26 @@ func validDeclaredMode(mode string) bool {
 
 // SetPreferences persists small UI preferences in one call.
 type Preferences struct {
-	ShowWidgets    *bool   `json:"showWidgets,omitempty"`
-	Notifications  *bool   `json:"notifications,omitempty"`
-	Palette        *string `json:"palette,omitempty"`
-	CodeFontSize   *int    `json:"codeFontSize,omitempty"`
-	UIFontSize     *int    `json:"uiFontSize,omitempty"`
-	SendOnEnter    *bool   `json:"sendOnEnter,omitempty"`
-	Language       *string `json:"language,omitempty"`
-	Policy         *string `json:"policy,omitempty"`
-	GuardDisabled  *bool   `json:"guardDisabled,omitempty"`
-	GuardForce     *bool   `json:"guardForce,omitempty"`
-	PiConfigHash   *string `json:"piConfigHash,omitempty"`
-	PlanMode       *string `json:"planMode,omitempty"`
-	GoalMode       *string `json:"goalMode,omitempty"`
-	CheckpointMode *string `json:"checkpointMode,omitempty"`
-	Sandbox        *bool   `json:"sandbox,omitempty"`
-	Rules          *string `json:"rules,omitempty"`
-	CheckInterval  *int    `json:"checkInterval,omitempty"`
+	ShowWidgets    *bool    `json:"showWidgets,omitempty"`
+	Notifications  *bool    `json:"notifications,omitempty"`
+	Palette        *string  `json:"palette,omitempty"`
+	CodeFontSize   *int     `json:"codeFontSize,omitempty"`
+	CodeFontFamily *string  `json:"codeFontFamily,omitempty"`
+	UIFontSize     *int     `json:"uiFontSize,omitempty"`
+	TextFontFamily *string  `json:"textFontFamily,omitempty"`
+	TextFontSize   *float64 `json:"textFontSize,omitempty"`
+	SendOnEnter    *bool    `json:"sendOnEnter,omitempty"`
+	Language       *string  `json:"language,omitempty"`
+	Policy         *string  `json:"policy,omitempty"`
+	GuardDisabled  *bool    `json:"guardDisabled,omitempty"`
+	GuardForce     *bool    `json:"guardForce,omitempty"`
+	PiConfigHash   *string  `json:"piConfigHash,omitempty"`
+	PlanMode       *string  `json:"planMode,omitempty"`
+	GoalMode       *string  `json:"goalMode,omitempty"`
+	CheckpointMode *string  `json:"checkpointMode,omitempty"`
+	Sandbox        *bool    `json:"sandbox,omitempty"`
+	Rules          *string  `json:"rules,omitempty"`
+	CheckInterval  *int     `json:"checkInterval,omitempty"`
 
 	ShowUpdateButton  *bool `json:"showUpdateButton,omitempty"`
 	ResumeAfterUpdate *bool `json:"resumeAfterUpdate,omitempty"`
@@ -114,8 +117,28 @@ func (s *Service) SetPreferences(p Preferences) error {
 		if p.CodeFontSize != nil && *p.CodeFontSize >= 10 && *p.CodeFontSize <= 22 {
 			c.CodeFontSize = *p.CodeFontSize
 		}
+		if p.CodeFontFamily != nil {
+			family := strings.TrimSpace(*p.CodeFontFamily)
+			if !settings.ValidCodeFontFamily(family) {
+				return fmt.Errorf("unknown code font family %q", *p.CodeFontFamily)
+			}
+			c.CodeFontFamily = family
+		}
 		if p.UIFontSize != nil && *p.UIFontSize >= 11 && *p.UIFontSize <= 22 {
 			c.UIFontSize = *p.UIFontSize
+		}
+		if p.TextFontFamily != nil {
+			family := strings.TrimSpace(*p.TextFontFamily)
+			if !settings.ValidTextFontFamily(family) {
+				return fmt.Errorf("unknown text font family %q", *p.TextFontFamily)
+			}
+			c.TextFontFamily = family
+		}
+		if p.TextFontSize != nil {
+			if !settings.ValidTextFontSize(*p.TextFontSize) {
+				return fmt.Errorf("text font size %v is out of range", *p.TextFontSize)
+			}
+			c.TextFontSize = *p.TextFontSize
 		}
 		if p.SendOnEnter != nil {
 			c.SendOnEnter = *p.SendOnEnter
@@ -320,6 +343,9 @@ func (s *Service) SetPreferences(p Preferences) error {
 		ApplyLanguage(s.store.Snapshot().Language)
 		if (p.Keybindings != nil || p.Language != nil) && menuRefresh != nil {
 			menuRefresh()
+		}
+		if p.BlockWhileRunning != nil {
+			s.broadcastUpdate()
 		}
 	}
 	return err

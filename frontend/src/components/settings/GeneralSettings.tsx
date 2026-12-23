@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
+import { CODE_FONT_FAMILIES, TEXT_FONT_FAMILIES, TEXT_FONT_SIZES } from "../../lib/fonts";
 import { formatCombo } from "../../lib/keybindings";
 import { t as tr } from "../../lib/i18n";
 import { toast } from "../../lib/toast";
@@ -11,7 +12,9 @@ import { Button } from "../ui/button";
 import { TextInput } from "../ui/field";
 import { FormSection } from "../ui/form-section";
 import { InfoTip } from "../ui/info-tip";
+import { SectionLabel } from "../ui/section-label";
 import { Select } from "../ui/select";
+import { SettingCard, settingCardSurface } from "../ui/setting-card";
 import { SwitchField } from "../ui/switch";
 import { useSettingsSave } from "./useSettingsSave";
 
@@ -74,44 +77,103 @@ export function TextSection({ boot, onReload }: { boot: Bootstrap; onReload: () 
       title={tr("Text and input")}
       titleInfo={
         <InfoTip label={tr("About text and input")}>
-          {tr("Set font sizes and the key that sends a prompt.")}
+          {tr("Set font families, font sizes, and the key that sends a prompt.")}
         </InfoTip>
       }
       description={tr(
-        "Code size covers Markdown code blocks, diffs, tool output, and previews. Interface size scales the whole window.",
+        "Set font families and sizes for body text and code. Interface size scales the whole window.",
       )}
     >
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 text-label text-subtle">
-          <label className="flex items-center gap-2">
-            <span>{tr("Code font size")}</span>
-            <Select
-              value={String(boot.settings.codeFontSize)}
-              options={CODE_FONT_SIZES.map((size) => ({
-                value: String(size),
-                label: `${size}px`,
-              }))}
-              onValueChange={(value) => void savePref({ codeFontSize: Number(value) })}
-              ariaLabel={tr("Code font size")}
-              disabled={busy}
-              className="w-24"
-            />
-          </label>
-          <label className="flex items-center gap-2">
-            <span>{tr("Interface size")}</span>
-            <Select
-              value={String(boot.settings.uiFontSize)}
-              options={UI_SIZES.map((size) => ({
-                value: String(size),
-                label: `${Math.round((size / 14) * 100)}%`,
-              }))}
-              onValueChange={(value) => void savePref({ uiFontSize: Number(value) })}
-              ariaLabel={tr("Interface size")}
-              disabled={busy}
-              className="w-24"
-            />
-          </label>
-        </div>
+      <div className="rounded-lg border border-border bg-canvas px-3.5 py-3">
+        <SectionLabel>{tr("Preview")}</SectionLabel>
+        <p className="mt-2 text-body text-fg">
+          {tr("The quick brown fox jumps over the lazy dog.")}
+        </p>
+        <code className="mt-1 block font-mono code-text text-subtle">const answer = 42;</code>
+      </div>
+      <div className="mt-3 flex flex-col gap-3">
+        <SettingCard
+          label={tr("Text font family")}
+          description={tr(
+            "Applies to the interface, messages, and Markdown text. Code keeps its own font.",
+          )}
+        >
+          <Select
+            value={boot.settings.textFontFamily || "system"}
+            options={TEXT_FONT_FAMILIES.map((entry) => ({
+              value: entry.id,
+              label: tr(entry.label),
+            }))}
+            onValueChange={(value) => void savePref({ textFontFamily: value })}
+            ariaLabel={tr("Text font family")}
+            disabled={busy}
+            className="w-40"
+          />
+        </SettingCard>
+        <SettingCard
+          label={tr("Text size")}
+          description={tr("Sets the size of messages, the prompt editor, and body text.")}
+        >
+          <Select
+            value={String(boot.settings.textFontSize ?? 13.5)}
+            options={TEXT_FONT_SIZES.map((size) => ({
+              value: String(size),
+              label: `${size} px`,
+            }))}
+            onValueChange={(value) => void savePref({ textFontSize: Number(value) })}
+            ariaLabel={tr("Text size")}
+            disabled={busy}
+            className="w-40"
+          />
+        </SettingCard>
+        <SettingCard
+          label={tr("Code font family")}
+          description={tr("Applies to code blocks, diffs, tool output, and previews.")}
+        >
+          <Select
+            value={boot.settings.codeFontFamily || "system"}
+            options={CODE_FONT_FAMILIES.map((entry) => ({
+              value: entry.id,
+              label: tr(entry.label),
+            }))}
+            onValueChange={(value) => void savePref({ codeFontFamily: value })}
+            ariaLabel={tr("Code font family")}
+            disabled={busy}
+            className="w-40"
+          />
+        </SettingCard>
+        <SettingCard
+          label={tr("Code font size")}
+          description={tr("Sets the size of code blocks, diffs, tool output, and previews.")}
+        >
+          <Select
+            value={String(boot.settings.codeFontSize)}
+            options={CODE_FONT_SIZES.map((size) => ({
+              value: String(size),
+              label: `${size} px`,
+            }))}
+            onValueChange={(value) => void savePref({ codeFontSize: Number(value) })}
+            ariaLabel={tr("Code font size")}
+            disabled={busy}
+            className="w-40"
+          />
+        </SettingCard>
+        <SettingCard
+          label={tr("Interface size")}
+          description={tr("Scales the whole window, including dialogs and controls.")}
+        >
+          <Select
+            value={String(boot.settings.uiFontSize)}
+            options={UI_SIZES.map((size) => ({
+              value: String(size),
+              label: `${Math.round((size / 14) * 100)}%`,
+            }))}
+            onValueChange={(value) => void savePref({ uiFontSize: Number(value) })}
+            ariaLabel={tr("Interface size")}
+            disabled={busy}
+            className="w-40"
+          />
+        </SettingCard>
         <SwitchField
           checked={boot.settings.sendOnEnter}
           disabled={busy}
@@ -133,11 +195,15 @@ export function ExecutableSection({
   onReload,
   pathDraft,
   onPathDraftChange,
+  pathDirty,
+  onPathSaved,
 }: {
   boot: Bootstrap;
-  onReload: () => void;
+  onReload: () => void | Promise<void>;
   pathDraft: string;
   onPathDraftChange: (value: string) => void;
+  pathDirty: boolean;
+  onPathSaved: (value: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -149,8 +215,8 @@ export function ExecutableSection({
     setBusy(true);
     try {
       const status = await api.setPiPath(next);
-      onPathDraftChange(next);
-      onReload();
+      onPathSaved(next);
+      await onReload();
       toast(
         status.compatible
           ? tr("Using pi {version}", { version: status.version ?? "" })
@@ -168,8 +234,8 @@ export function ExecutableSection({
     setBusy(true);
     try {
       const status = await api.setPiBundled();
-      onPathDraftChange("");
-      onReload();
+      onPathSaved("");
+      await onReload();
       toast(
         status.compatible
           ? tr("Using pi {version}", { version: status.version ?? "" })
@@ -188,7 +254,7 @@ export function ExecutableSection({
     setChecking(true);
     try {
       const status = await api.checkPi();
-      onReload();
+      await onReload();
       toast(
         status.compatible
           ? tr("pi {version} is ready", { version: status.version ?? "" })
@@ -212,38 +278,68 @@ export function ExecutableSection({
       }
       description={tr("PiS uses a compatible installed pi. Without one, it uses the bundled copy.")}
     >
-      <div className="flex items-center gap-2">
-        <TextInput
-          value={pathDraft}
-          onChange={(e) => onPathDraftChange(e.target.value)}
-          placeholder={tr("Auto-detect pi")}
-          aria-label={tr("pi executable")}
-          className="min-w-0 flex-1"
-          spellCheck={false}
-        />
-        <Button variant="primary" size="md" disabled={busy} onClick={() => void savePath()}>
-          {tr("Use path")}
-        </Button>
-        <Button variant="outline" size="md" disabled={busy} onClick={() => void useBuiltin()}>
-          {tr("Use built-in")}
-        </Button>
-        <Button variant="outline" size="md" disabled={busy || checking} onClick={check}>
-          <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
-          {tr("Check")}
-        </Button>
+      <div className={settingCardSurface}>
+        <label htmlFor="pi-executable-path" className="block text-label font-medium text-fg">
+          {tr("pi executable path")}
+        </label>
+        <p className="mt-1 text-micro leading-5 text-faint">
+          {tr("Leave the field empty to detect an installed pi automatically.")}
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <TextInput
+            id="pi-executable-path"
+            value={pathDraft}
+            onChange={(e) => onPathDraftChange(e.target.value)}
+            placeholder={tr("Auto-detect pi")}
+            aria-label={tr("pi executable")}
+            className="min-w-48 flex-1 basis-56"
+            spellCheck={false}
+          />
+          <Button variant="primary" size="md" disabled={busy} onClick={() => void savePath()}>
+            {tr("Use path")}
+          </Button>
+          <Button variant="outline" size="md" disabled={busy} onClick={() => void useBuiltin()}>
+            {tr("Use built-in")}
+          </Button>
+          <Button variant="outline" size="md" disabled={busy || checking} onClick={check}>
+            <RefreshCw size={12} className={checking ? "animate-spin" : ""} />
+            {tr("Check")}
+          </Button>
+        </div>
+        {pathDirty ? (
+          <p role="status" className="mt-2 text-micro leading-5 text-warning">
+            {tr("This path is not saved yet. Click Use path to apply it.")}
+          </p>
+        ) : null}
       </div>
-      <div className="mt-3 flex items-center gap-2 text-label leading-5 text-faint">
+      <div className="mt-3 flex items-start gap-2.5 rounded-lg border border-border bg-canvas px-3.5 py-2.5">
         <span
           className={cn(
-            "size-1.5 rounded-full",
-            boot.pi.compatible ? "bg-success" : boot.pi.found ? "bg-danger" : "bg-faint",
+            "mt-1.5 size-1.5 shrink-0 rounded-full",
+            boot.pi.checking
+              ? "animate-pulse bg-faint"
+              : boot.pi.compatible
+                ? "bg-success"
+                : boot.pi.found
+                  ? "bg-danger"
+                  : "bg-faint",
           )}
+          aria-hidden="true"
         />
-        {boot.pi.checking
-          ? tr("Looking for pi…")
-          : boot.pi.found
-            ? `pi ${boot.pi.version} · ${piSource(boot.pi)}`
-            : tr("pi was not found")}
+        <div className="min-w-0 text-label leading-5 text-subtle">
+          <div className="font-medium text-fg">
+            {boot.pi.checking
+              ? tr("Looking for pi…")
+              : boot.pi.found
+                ? `pi ${boot.pi.version}`
+                : tr("pi was not found")}
+          </div>
+          {boot.pi.found ? (
+            <div className="mt-0.5 break-all font-mono text-micro text-faint">
+              {piSource(boot.pi)}
+            </div>
+          ) : null}
+        </div>
       </div>
       {boot.pi.error ? (
         <p className="mt-2 text-label leading-5 text-danger">{boot.pi.error}</p>

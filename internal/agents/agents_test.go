@@ -309,6 +309,52 @@ func TestStartRunCarriesWorkspaceTrust(t *testing.T) {
 	}
 }
 
+func TestStartRunWorktreeUsesWorktreeTrust(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	workspace := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", workspace}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init")
+	git("config", "user.email", "test@example.com")
+	git("config", "user.name", "Test")
+	if err := os.WriteFile(filepath.Join(workspace, "notes.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "notes.txt")
+	git("commit", "-m", "initial")
+
+	store := OpenStore(filepath.Join(t.TempDir(), "agents.json"))
+	def, err := store.Save(Definition{Name: "Worker", Instructions: "Work.", Tools: []string{"read"}, Worktree: true, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := &fakeRunner{}
+	service := &Service{runner: runner, store: store, runs: map[string]*Run{}}
+	service.SetTrusted(func(path string) bool { return path == workspace })
+	if _, err := service.StartRun(context.Background(), def.ID, "work", workspace, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.started) != 1 {
+		t.Fatalf("started = %d", len(runner.started))
+	}
+	req := runner.started[0]
+	if req.Cwd == workspace {
+		t.Fatalf("worktree run used the source workspace: %+v", req)
+	}
+	if req.Trusted {
+		t.Fatalf("worktree inherited trust from the source workspace: %+v", req)
+	}
+}
+
 func TestStartRunRemovesWorktreeAndBranchOnFailure(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git unavailable")

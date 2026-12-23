@@ -45,6 +45,7 @@ import { TopBar } from "../components/TopBar";
 import { Button } from "../components/ui/button";
 import { api } from "../lib/api";
 import { insideShell } from "../lib/api-env";
+import { codeFontStack, textFontStack } from "../lib/fonts";
 import { setLocale, t } from "../lib/i18n";
 import { actionForEvent, effectiveBindings, formatCombo } from "../lib/keybindings";
 import { speakText } from "../lib/voice";
@@ -103,6 +104,8 @@ export function App() {
   const [piConfigOpen, setPiConfigOpen] = useState(false);
   const [piConfigHash, setPiConfigHash] = useState("");
   const [updateReady, setUpdateReady] = useState(false);
+  const [updateBlocked, setUpdateBlocked] = useState(false);
+  const [restartingUpdate, setRestartingUpdate] = useState(false);
   const piConfigChecked = useRef(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
@@ -400,6 +403,10 @@ export function App() {
   useLayoutEffect(() => {
     if (!boot) return;
     const root = document.documentElement;
+    root.style.setProperty("--font-sans", textFontStack(boot.settings.textFontFamily));
+    root.style.setProperty("--font-mono", codeFontStack(boot.settings.codeFontFamily));
+    root.style.setProperty("--text-body", `${boot.settings.textFontSize}px`);
+    root.style.setProperty("--text-body-lg", `${boot.settings.textFontSize + 0.5}px`);
     root.style.setProperty("--code-font-size", `${boot.settings.codeFontSize}px`);
     root.style.setProperty("--ui-scale", String(boot.settings.uiFontSize / 14));
   }, [boot]);
@@ -447,21 +454,27 @@ export function App() {
   useEffect(() => {
     if (!boot) return;
     let alive = true;
-    const apply = (ready: boolean) => {
-      if (alive) setUpdateReady(ready);
+    const apply = (status: { ready: boolean; blocked: boolean } | null) => {
+      if (!alive) return;
+      setUpdateReady(status?.ready ?? false);
+      setUpdateBlocked(status?.blocked ?? false);
     };
     void api
       .updateStatus()
-      .then((status) => apply(status?.ready ?? false))
+      .then(apply)
       .catch(() => {});
-    return api.onUpdateStatus((status) => apply(status.ready));
+    return api.onUpdateStatus((status) => apply(status));
   }, [boot]);
 
   const restartToUpdate = async () => {
+    if (restartingUpdate || updateBlocked) return;
+    setRestartingUpdate(true);
     try {
       await api.restartToUpdate();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRestartingUpdate(false);
     }
   };
 
@@ -611,11 +624,12 @@ export function App() {
 
   useEffect(() => {
     if (!boot || !insideShell || restoredLast.current) return;
-    // The user can turn off reopening the chat after a restart.
+    // The launch restore runs once. Enabling the setting later must not open
+    // an old chat immediately.
+    restoredLast.current = true;
     if (!boot.settings.resumeAfterUpdate) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("session")) return;
-    restoredLast.current = true;
     let last = "";
     try {
       last = localStorage.getItem(LAST_SESSION_KEY) ?? "";
@@ -1255,6 +1269,7 @@ export function App() {
           sidebarOpen={sidebarOpen}
           preview={!insideShell}
           updateReady={updateReady && boot.settings.showUpdateButton}
+          updateBlocked={updateBlocked}
           paletteShortcut={formatCombo(bindings.commandPalette)}
           onRestartUpdate={() => void restartToUpdate()}
           sessionActions={

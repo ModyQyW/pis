@@ -71,10 +71,13 @@ Main fields in `settings.json`:
 | Field | Purpose |
 |---|---|
 | `theme` | Mode: `system`, `light`, or `dark` |
-| `palette` | Color palette: `amber`, `graphite`, `teal`, or `ink` |
+| `palette` | Color palette: `amber`, `graphite`, `teal`, `ink`, `rose`, `olive`, `plum`, or `forest` |
 | `language` | `en` or `zh` |
 | `codeFontSize` | Code font size |
+| `codeFontFamily` | Code font family id |
 | `uiFontSize` | Interface scale |
+| `textFontFamily` | Text font family id |
+| `textFontSize` | Body text size in px |
 | `sendOnEnter` | Whether Enter sends |
 | `notifications` | Desktop notifications |
 | `showWidgets` | Whether to show extension widgets |
@@ -89,7 +92,7 @@ Main fields in `settings.json`:
 | `memoryEnabled` | Whether local memory enters new sessions |
 | `webSearch` | Whether `pis_web_search` is available in new chats |
 
-PiS uses a schema version. It migrates old settings at load time. If an old file has no `sendOnEnter`, PiS keeps Enter as the send key. If it has no `palette`, PiS uses `amber`.
+PiS uses a schema version. It migrates old settings at load time. If an old file has no `sendOnEnter`, PiS keeps Enter as the send key. If it has no `palette`, PiS uses `amber`. Version 12 adds `codeFontFamily`, `textFontFamily`, and `textFontSize`; older files use the system fonts and 13.5 px.
 
 If settings are damaged, follow the reset steps in [Settings](/guide/settings).
 
