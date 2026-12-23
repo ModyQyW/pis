@@ -94,7 +94,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 审批、计划模式、目标和界面控制
 
-`internal/bridge/bridge.ts` 在 pi 内运行并处理 `tool_call`。bridge 源码拆分为 `policy.ts`、`rules.ts`、`workspace.ts`、`memory_store.ts` 和 `agents_client.ts`。`bridge.go` 按排序顺序内嵌每个文件，并从所有内嵌文件的 SHA-256 内容哈希计算 `Version`。每次审批键是工具加命令或路径。会话授权保存在内存；总是允许把精确授权追加到 `<dataDir>/permission-grants.jsonl`，通过 `PIS_GRANTS_FILE` 读取。
+`internal/bridge/bridge.ts` 在 pi 内运行并处理 `tool_call`。bridge 源码拆分为 `bridge-tools.ts`、`risk.ts`、`policy.ts`、`rules.ts`、`workspace.ts`、`memory_store.ts` 和 `agents_client.ts`，以及 LSP、DAP、工作流和扩展工具模块。`bridge.go` 按排序顺序内嵌每个文件，并从所有内嵌文件的 SHA-256 内容哈希计算 `Version`。每次审批键由工具名加命令或路径组成。会话授权保存在内存。总是允许把精确授权追加到 `<dataDir>/permission-grants.jsonl`，通过 `PIS_GRANTS_FILE` 读取。
 
 - 策略：Smart、Ask all 和 Allow all（由来源卡片选择）。没有界面时拒绝调用。
 - Smart 检查破坏性 shell、`git restore` 和 `git checkout` 的路径修改、短选项附带的写入标志、`date --set`、敏感和受保护读取（包括 pi agent 配置、`models.json`、通配符和符号链接目标）、工作区外路径、工作区外搜索、内联解释器代码、脚本文件、命令替换、破坏性 `find`/`fd`、写入重定向、`pis_archive` 成员路径，以及会改变状态的电脑和浏览器控制调用。`pis_debug` 的 `start` 提示显示解析后的适配器命令。

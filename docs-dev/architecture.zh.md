@@ -23,7 +23,7 @@ flowchart LR
 | 目录 | 职责 |
 |---|---|
 | `main.go` | 窗口、原生菜单、IPC 绑定、退出保护 |
-| `internal/agent` | pi RPC 进程、命令、事件、增量合并、用量账本 |
+| `internal/agent` | pi RPC 进程（`process.go`）、会话启动与根目录（`start.go`）、实时 RPC 命令（`commands.go`）、事件观察（`observe.go`）、增量合并与用量账本 |
 | `internal/agents` | 具名代理定义和运行记录 |
 | `internal/app` | 项目、设置、仓库设置、信任、通知、诊断、会话服务、本地回环代理端点 |
 | `internal/auth` | `pi auth login` 的 pty 终端 |
@@ -38,7 +38,7 @@ flowchart LR
 | `internal/mcp` | `mcp.json` 读取和原子写入 |
 | `internal/memory` | 本地追加式 JSONL 记忆日志 |
 | `internal/permissions` | 权限规则解析和已保存授权 |
-| `internal/piconf` | pi 设置、模型、提供商、技能、扩展、包的读取与原子写入，npm 包目录和 pi 包命令 |
+| `internal/piconf` | pi 设置与模型列表（`piconf.go`）、原子配置写入（`mutations.go`）、资源发现（`resources.go`）、npm 包目录和 pi 包命令 |
 | `internal/piinfo` | pi 路径发现和版本检查；优先使用已装 pi，内置副本作为后备 |
 | `internal/sandbox` | pi 进程的 macOS seatbelt 或 Linux bubblewrap 写入边界 |
 | `internal/security` | 本地模式扫描、已保存结果和 JSON、SARIF 或 Markdown 导出 |
@@ -47,7 +47,7 @@ flowchart LR
 | `internal/shellpath` | 登录 shell 的 `PATH` |
 | `internal/trust` | 项目信任资源和 pi 信任记录读取 |
 | `internal/vibe` | 并行、持久 worker 会话和审查会话 |
-| `frontend/src` | React UI、状态、IPC 包装 |
+| `frontend/src` | React 主壳与按职责拆分的应用 hooks（`frontend/src/app/`）、对话框、Zustand 状态库和 IPC 包装 |
 
 ## 窗口和 IPC
 

@@ -116,7 +116,7 @@ Jobs:
 | Job | Purpose |
 |---|---|
 | `draft` | Create a draft Release |
-| `quality` | Run `bun run check:web` |
+| `quality` | Run `sh scripts/check.sh` |
 | `build` | Configure optional macOS signing, build macOS, Windows, and Linux artifacts |
 | `verify` | Check that assets exist |
 

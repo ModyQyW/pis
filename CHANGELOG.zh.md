@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.49（2026-12-23）
+
+- 将四个超大单文件拆分为职责清晰的模块，保持 IPC 契约不变：`internal/piconf`（`piconf.go`、`mutations.go`、`resources.go`）、`internal/agent`（`manager.go`、`start.go`、`commands.go`、`observe.go`）、`internal/bridge`（`bridge.ts`、`bridge-tools.ts`、`risk.ts`）以及 `frontend/src/app`（`App.tsx`、`AppDialogs.tsx` 与独立 hooks）。在 `bridge.go` 中内嵌新增的 bridge 模块。
+- 修复 `main.go` 的退出确认弹窗：避免重复退出事件弹出多个对话框，修正单数会话英语语法，并按当前语言本地化弹窗文案。
+- 修复后端并发、泄漏与边界缺陷：在 agent 启动失败时关闭 `stdin` 管道，关闭应用时清理临时 roots 文件，在复用会话 ID 时保护 `SetSessionRoots` 的文件清理，在 `files` 中拒绝空工作区并通过 `os.OpenRoot` 打开文件读取与预览，限制 `.pi/settings.json` 读取大小，加锁保护 `Index.Save` 与录制元数据写入，隔离临时 Git 索引文件，标记被截断的审查 diff，按从新到旧保留权限授权，在列举模型和检查登录态前校验 `piinfo.Usable()`，并改为复制而非硬链接 MCP 凭据文件。
+- 加固 bridge 审批与运行时稳定性：在破坏性子命令前跳过 `git` 全局选项，检测 `bun x`、`dash`/`ksh`、`go -o` 与 ANSI-C 引号，将 `2>&1`/`&>` 重定向保留在同一 shell 分段内，对路径规则同时检查词法路径与真实路径（`allow` 要求全部匹配，`deny`/`ask` 任一匹配），绑定 DAP/LSP 流错误监听，并为顾问请求增加超时。
+- 修复前端性能、异步竞态与可访问性：在流式输出期间收窄 `App.tsx` 的 Zustand 订阅，按路径和信任状态去重并发会话启动，对草稿保存做防抖并在关闭时刷盘，丢弃过期的会话记录刷新，修复 Vim `b` 向后按词跳转，提示文件读取与对话框错误，将 `Field` 标签关联到 `Select` 和 `Combobox` 控件，并补齐 Toast 关闭按钮的中文翻译。
+- 在 CI 中启用 `go test -race`，在发布工作流中运行完整的 `scripts/check.sh` 门禁，并修复 `scripts/release.sh` 的更新日志校验。
+- 按 ASD-STE100 方式更新代码注释和开发文档。
+
 ## 0.0.48（2026-12-23）
 
 - 用一项一张卡片的布局重新设计设置中的更新、外观和文字与输入分区。

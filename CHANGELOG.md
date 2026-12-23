@@ -2,6 +2,16 @@
 
  English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.49 (2026-12-23)
+
+- Split four large source files into focused modules without changing IPC contracts: `internal/piconf` (`piconf.go`, `mutations.go`, `resources.go`), `internal/agent` (`manager.go`, `start.go`, `commands.go`, `observe.go`), `internal/bridge` (`bridge.ts`, `bridge-tools.ts`, `risk.ts`), and `frontend/src/app` (`App.tsx`, `AppDialogs.tsx`, and focused hooks). Embed the new bridge modules in `bridge.go`.
+- Fix quit confirmation behavior in `main.go`: prevent duplicate dialogs on repeated quit events, fix singular session phrasing, and localize the dialog text.
+- Fix backend concurrency, leak, and boundary bugs: close `stdin` pipes on agent startup failure, remove temporary roots files on shutdown, guard `SetSessionRoots` cleanup when a session ID is reused, reject empty workspaces in `files`, open file reads and previews through `os.OpenRoot`, bound `.pi/settings.json` reads, protect `Index.Save` and recording metadata writes with locks, isolate temporary Git index files, mark truncated review diffs, keep newest permission grants first, check `piinfo.Usable()` before listing models or auth status, and copy MCP auth files instead of hard-linking them.
+- Harden bridge approvals and runtime stability: check `git` global options before destructive subcommands, detect `bun x`, `dash`/`ksh`, `go -o`, and ANSI-C quoting, keep `2>&1`/`&>` redirections inside one shell segment, match path rules against both lexical and real paths (`every` for `allow`, `some` for `deny`/`ask`), handle DAP/LSP stream errors, and add an advisor request timeout.
+- Fix frontend performance, async races, and accessibility: narrow Zustand subscriptions in `App.tsx` during streaming, deduplicate concurrent session starts by path and trust state, debounce and flush draft writes cleanly, ignore stale transcript refreshes, fix Vim backward word motion (`b`), surface file-read and dialog errors, link `Field` labels to `Select` and `Combobox` controls, and localize the toast close label.
+- Run `go test -race` in CI, run the full `scripts/check.sh` gate in the Release workflow, and fix changelog section checks in `scripts/release.sh`.
+- Update code comments and developer documentation in ASD-STE100 style.
+
 ## 0.0.48 (2026-12-23)
 
 - Redesign the Updates, Appearance, and Text and input sections with one card per setting.

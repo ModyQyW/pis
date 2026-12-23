@@ -116,7 +116,7 @@ Job：
 | Job | 作用 |
 |---|---|
 | `draft` | 创建 draft Release |
-| `quality` | 运行 `bun run check:web` |
+| `quality` | 运行 `sh scripts/check.sh` |
 | `build` | 配置可选 macOS 签名，构建 macOS、Windows、Linux 产物 |
 | `verify` | 检查资产是否存在 |
 

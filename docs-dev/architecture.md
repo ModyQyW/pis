@@ -23,7 +23,7 @@ flowchart LR
 | Directory | Responsibility |
 |---|---|
 | `main.go` | Window, native menus, IPC bindings, quit guard |
-| `internal/agent` | pi RPC processes, commands, events, delta coalescing, usage ledger |
+| `internal/agent` | pi RPC processes (`process.go`), session startup and roots (`start.go`), live RPC commands (`commands.go`), event observation (`observe.go`), delta coalescing, and usage ledger |
 | `internal/agents` | Named agent definitions and run records |
 | `internal/app` | Projects, settings, repository settings, trust, notifications, diagnostics, session service, loopback agent endpoint |
 | `internal/auth` | pty terminal for `pi auth login` |
@@ -38,7 +38,7 @@ flowchart LR
 | `internal/mcp` | `mcp.json` reads and atomic writes |
 | `internal/memory` | Local append-only JSONL memory log |
 | `internal/permissions` | Permission rule parsing and saved grants |
-| `internal/piconf` | pi settings, models, providers, skills, extensions, package reads and atomic writes, npm package catalog, and pi package commands |
+| `internal/piconf` | pi settings and model list (`piconf.go`), atomic config writes (`mutations.go`), resource discovery (`resources.go`), npm package catalog, and pi package commands |
 | `internal/piinfo` | pi discovery and version checks; prefers an installed pi, with the bundled copy as fallback |
 | `internal/sandbox` | macOS seatbelt or Linux bubblewrap write boundary for pi processes |
 | `internal/security` | Local pattern scan, saved findings, and JSON, SARIF, or Markdown export |
@@ -47,7 +47,7 @@ flowchart LR
 | `internal/shellpath` | Login shell `PATH` |
 | `internal/trust` | Project trust resources and pi trust record reads |
 | `internal/vibe` | Parallel persistent worker sessions and a reviewer session |
-| `frontend/src` | React UI, state, IPC wrappers |
+| `frontend/src` | React shell and focused app hooks (`frontend/src/app/`), dialogs, Zustand store, and IPC wrappers |
 
 ## Window and IPC
 
