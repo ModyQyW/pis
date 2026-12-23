@@ -76,6 +76,7 @@ export interface Bootstrap {
   guard: GuardStatus;
   plan: PlanStatus;
   goal: GoalStatus;
+  checkpoint: CheckpointStatus;
   /** Integrations reports known external packages for each feature. */
   integrations: Integrations;
   /**
@@ -124,6 +125,22 @@ export interface Checkpoint {
   commit: string;
   label?: string;
   createdAt: string;
+}
+
+export interface CheckpointPackage {
+  mode: string;
+  source: string;
+  tools?: string[];
+}
+
+/**
+ * CheckpointStatus reports which checkpoint implementation runs. An installed
+ * checkpoint package replaces the built-in Git tag checkpoints only when the
+ * user picks it.
+ */
+export interface CheckpointStatus {
+  mode: string;
+  installed: CheckpointPackage[];
 }
 
 /**
@@ -502,6 +519,7 @@ export interface Preferences {
   piConfigHash?: string;
   planMode?: string;
   goalMode?: string;
+  checkpointMode?: string;
   sandbox?: boolean;
   rules?: string;
   checkInterval?: number;
@@ -802,6 +820,7 @@ export interface Settings {
   piConfigHash?: string;
   planMode?: string;
   goalMode?: string;
+  checkpointMode?: string;
   computerDisabled?: boolean;
   browserDisabled?: boolean;
   checkInterval: number;
@@ -1024,6 +1043,7 @@ export interface Worktree {
   detached?: boolean;
   locked?: boolean;
   prunable?: boolean;
+  main?: boolean;
 }
 
 // ---- Services ----

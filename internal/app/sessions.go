@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,7 +93,9 @@ func (s *SessionsService) List(workspace string, limit int) ([]sessions.Summary,
 	if err != nil {
 		return nil, err
 	}
-	_ = s.index.Save()
+	if err := s.index.Save(); err != nil {
+		log.Printf("pis: save session index: %v", err)
+	}
 	return page.Items, nil
 }
 
@@ -105,7 +108,9 @@ func (s *SessionsService) ListPage(workspace string, offset, limit int) (session
 	if err != nil {
 		return sessions.Page{}, err
 	}
-	_ = s.index.Save()
+	if err := s.index.Save(); err != nil {
+		log.Printf("pis: save session index: %v", err)
+	}
 	return page, nil
 }
 

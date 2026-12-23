@@ -12,6 +12,7 @@ The sidebar is on the left. You can hide it.
 - The search field filters projects and their chats. Clearing it restores the tree.
 - Projects lists recent projects as expandable nodes. Click a project name to switch workspace; click the chevron to show or hide its chats.
 - Each project shows its open and recent chats. Click a chat to resume it. Expand or collapse a project with the chevron.
+- When more than one session is open, an Active sessions list appears above Projects. Each row shows the session state and selects that session when clicked.
 - Hover a project to show its action buttons: New chat starts a chat in that project, Select chats turns that project's chat rows into checkboxes for bulk deletion, and Remove project drops the project from the list after a confirmation.
 - The bottom has Settings and the current pi version.
 

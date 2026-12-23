@@ -126,7 +126,13 @@ const missing = new Map();
 const unknownDynamic = new Map();
 let sourceText = "";
 for (const file of files) {
-  if (file.endsWith(`${path.sep}i18n.ts`) || file.endsWith(`${path.sep}mygo.ts`)) continue;
+  if (
+    file.endsWith(`${path.sep}i18n.ts`) ||
+    file.endsWith(`${path.sep}i18n-zh.ts`) ||
+    file.endsWith(`${path.sep}mygo.ts`)
+  ) {
+    continue;
+  }
   const text = fs.readFileSync(file, "utf8");
   sourceText += `${text}\n`;
   if (file.includes(".test.")) continue;

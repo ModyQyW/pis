@@ -37,7 +37,7 @@ Rules:
 1. Add a `[data-palette="id"]` block in `styles.css` with every token: canvas, surface 1–3, fg, subtle, faint, border, border-strong, control, brand, brand-ink, brand-soft, brand-fg, success, warning, danger.
 2. Check contrast: body and 11–12 px labels at 4.5:1; icons and control boundaries at 3:1. Check both modes.
 3. Add the id to `settings.Palette` and `Valid()` in `internal/settings/settings.go`, and to `PALETTES`/`Palette` in `frontend/src/lib/types.ts`. Do not edit `frontend/src/mygo.ts`; it is generated and keeps palette ids as `string`.
-4. Add it to the palette list and Chinese names in `frontend/src/lib/i18n.ts`, and to the mock settings.
+4. Add it to the palette list and Chinese names in `frontend/src/lib/i18n-zh.ts`, and to the mock settings.
 5. Add a preview entry to `PALETTES` in `frontend/src/components/settings/AppearanceSection.tsx`; the card renders the palette's own tokens through `data-palette`.
 6. Run `bun run check:web`, `go test ./internal/settings/`, and add a migration test when the schema changes.
 

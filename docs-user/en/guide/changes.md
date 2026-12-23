@@ -132,6 +132,19 @@ A renamed file is one change with two paths. Reverting it restores both: the old
 
 Revert only files you have checked. Revert changes the working tree directly.
 
+## Checkpoints
+
+A checkpoint saves the tracked working tree state in an annotated Git tag. It does not change `HEAD`, the index, or the working tree.
+
+1. Open the session actions menu and select Checkpoints….
+2. Enter an optional label and click Save checkpoint.
+3. To compare, click Diff on a checkpoint. The diff shows changes from the checkpoint to the current working tree.
+4. To restore, click Restore and confirm. PiS restores tracked files to the checkpoint and overwrites uncommitted changes to tracked files.
+
+Untracked files stay in the workspace. The list shows checkpoints for the current session. A clean working tree saves the `HEAD` commit.
+
+Select the checkpoint source in [Settings](/guide/settings). When you select `pi-rewind` or a detected package, the Checkpoints action runs its `/rewind` command instead.
+
 ## Files
 
 The Files tab lists project files.

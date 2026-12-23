@@ -137,5 +137,4 @@ PiS 是安静、快速、原生感的 Coding Agent。它不是 IDE，也不是�
 
 - [设计体系](design-system.zh.md)
 - [功能实现](features.zh.md)
-- [调研](research.zh.md)
 - [测试](testing.zh.md)

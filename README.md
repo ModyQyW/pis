@@ -24,7 +24,7 @@ can write project `.pi` files. It writes a new session file for unpack, import,
 redact, or move to worktree, and pi starts a new session file when you clear
 context.
 
-## Status (2026-12-19)
+## Status (2026-12-23)
 
 V1 is implemented and packaged for macOS arm64 validation; the release workflow
 builds macOS, Windows, and Linux artifacts for both amd64 and arm64. CI runs a
@@ -34,8 +34,8 @@ model roles, usage, agents, memory, code intelligence, MCP configuration,
 worktrees, session search, workflow features, session operations, multi-root
 workspaces, security scans, diagnostics, collaboration, and the desktop shell
 work.
-Current public release: **[0.0.46](https://github.com/ModyQyW/pis/releases/tag/v0.0.46)**.
-The update feed resolves to `0.0.46`. The release and
+Current public release: **[0.0.47](https://github.com/ModyQyW/pis/releases/tag/v0.0.47)**.
+The update feed resolves to `0.0.47`. The release and
 update feed are public. The default macOS build is ad-hoc signed, so Gatekeeper
 requires a one-time approval; set the signing secrets to publish a signed and
 notarized build. English is the default. Chinese is available in Settings.
@@ -268,8 +268,6 @@ mygo window (Go, system webview)
 
 Decisions and tradeoffs are in [`docs-dev/decisions.md`](docs-dev/decisions.md).
 The current architecture is in [`docs-dev/architecture.md`](docs-dev/architecture.md).
-The research that led there, including competitor strengths and measured
-prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
 
 ## Known limits
 
@@ -320,7 +318,7 @@ prototypes, is in [`docs-dev/research.md`](docs-dev/research.md).
   sessions, the composer, changes, approvals, models, MCP, worktrees,
   extensions, settings, and troubleshooting in English and Chinese.
 - **Developer docs:** [`docs-dev/`](docs-dev/), starting with
-  [`docs-dev/README.md`](docs-dev/README.md). It covers research, architecture,
+  [`docs-dev/README.md`](docs-dev/README.md). It covers architecture,
   feature implementation, UX, development, testing, release, the docs site,
   decisions, pitfalls, and the project history. Main guides have English and
   Chinese versions.

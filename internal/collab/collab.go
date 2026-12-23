@@ -75,19 +75,23 @@ type activeRecording struct {
 }
 
 type shareState struct {
-	info     Share
-	token    string
-	srv      *http.Server
-	ln       net.Listener
-	mu       sync.Mutex
-	subs     map[chan []byte]struct{}
-	history  [][]byte
-	closed   bool
-	stopOnce sync.Once
-	port     int
+	info         Share
+	token        string
+	srv          *http.Server
+	ln           net.Listener
+	mu           sync.Mutex
+	subs         map[chan []byte]struct{}
+	history      [][]byte
+	historyBytes int
+	closed       bool
+	stopOnce     sync.Once
+	port         int
 }
 
-const maxHistory = 500
+const (
+	maxHistoryLines = 500
+	maxHistoryBytes = 1 << 20
+)
 
 // Service owns active recordings, saved recordings, and active shares.
 type Service struct {
@@ -364,9 +368,19 @@ func (sh *shareState) publish(encoded []byte, ev agent.Event) {
 		return
 	}
 	line := append(append([]byte("data: "), encoded...), '\n', '\n')
-	sh.history = append(sh.history, line)
-	if len(sh.history) > maxHistory {
-		sh.history = sh.history[len(sh.history)-maxHistory:]
+	if len(line) <= maxHistoryBytes {
+		sh.history = append(sh.history, line)
+		sh.historyBytes += len(line)
+		drop := 0
+		for len(sh.history)-drop > maxHistoryLines || sh.historyBytes > maxHistoryBytes {
+			sh.historyBytes -= len(sh.history[drop])
+			drop++
+		}
+		if drop > 0 {
+			copy(sh.history, sh.history[drop:])
+			clear(sh.history[len(sh.history)-drop:])
+			sh.history = sh.history[:len(sh.history)-drop]
+		}
 	}
 	for ch := range sh.subs {
 		select {

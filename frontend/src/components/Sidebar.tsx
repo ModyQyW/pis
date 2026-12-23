@@ -278,6 +278,70 @@ export function Sidebar({
           ) : null}
         </div>
 
+        {openSessions.length > 1 ? (
+          <div className="mb-3 rounded-lg border border-border bg-canvas/70 p-1.5">
+            <div className="flex items-center justify-between px-1.5 pb-1">
+              <span className="text-micro font-medium text-subtle">{t("Active sessions")}</span>
+              <span className="text-micro text-faint">{openSessions.length}</span>
+            </div>
+            <ul className="space-y-0.5">
+              {openSessions.map((session) => {
+                const isCurrent = session.key === activeKey;
+                const stopped = session.status === "error" || session.status === "exited";
+                const needsInput = !stopped && session.dialogs.length > 0;
+                const statusText = needsInput
+                  ? t("Needs input")
+                  : session.streaming
+                    ? t("Working")
+                    : session.status === "loading"
+                      ? t("Starting pi…")
+                      : stopped
+                        ? t("Stopped")
+                        : t("Open");
+                return (
+                  <li key={session.key}>
+                    <button
+                      type="button"
+                      onClick={() => onSelectOpen(session.key)}
+                      className={cn(
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-micro transition-colors",
+                        isCurrent
+                          ? "bg-surface-3 text-fg font-medium"
+                          : "text-subtle hover:bg-surface-2 hover:text-fg",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "size-1.5 shrink-0 rounded-full",
+                          needsInput
+                            ? "bg-warning pulse-soft"
+                            : stopped
+                              ? "bg-danger"
+                              : session.streaming
+                                ? "bg-brand pulse-soft"
+                                : session.status === "loading"
+                                  ? "bg-warning pulse-soft"
+                                  : "bg-success/70",
+                        )}
+                      />
+                      <span className="min-w-0 flex-1 truncate">
+                        {session.name || t("New chat")}
+                      </span>
+                      <span
+                        className={cn(
+                          "shrink-0 text-micro",
+                          needsInput ? "text-warning" : stopped ? "text-danger" : "text-faint",
+                        )}
+                      >
+                        {statusText}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
         <div className="flex items-center justify-between pb-2">
           <SectionLabel group>{t("Projects")}</SectionLabel>
           <Tooltip>

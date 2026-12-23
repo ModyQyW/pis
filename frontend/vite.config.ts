@@ -6,9 +6,13 @@ import react from "@vitejs/plugin-react";
 import { codeInspectorPlugin } from "code-inspector-plugin";
 import { defineConfig } from "vite";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [codeInspectorPlugin({ bundler: "vite", hideConsole: true }), react(), tailwindcss()],
+  plugins: [
+    ...(command === "serve" ? [codeInspectorPlugin({ bundler: "vite", hideConsole: true })] : []),
+    react(),
+    tailwindcss(),
+  ],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
@@ -28,4 +32,4 @@ export default defineConfig({
     // are not useful without the original dev tree.
     sourcemap: false,
   },
-});
+}));

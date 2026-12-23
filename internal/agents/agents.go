@@ -8,7 +8,6 @@ package agents
 import (
 	"context"
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -66,6 +65,9 @@ type Run struct {
 	// Worktree and Branch identify the isolated checkout when enabled.
 	Worktree string `json:"worktree,omitempty"`
 	Branch   string `json:"branch,omitempty"`
+	// ownerSession is the live session that requested this run through the
+	// bridge endpoint. User-started runs have no owner.
+	ownerSession string
 }
 
 const (
@@ -291,7 +293,6 @@ type runner interface {
 	Prompt(ctx context.Context, req agent.PromptRequest) (agent.PromptResult, error)
 	Abort(ctx context.Context, id string) error
 	Close(id string)
-	Info(id string) agent.SessionInfo
 }
 
 // Service starts and tracks agent runs.
@@ -458,6 +459,7 @@ func (s *Service) StartRun(ctx context.Context, defID, task, workspace, parent s
 		MaxCost:      def.MaxCost,
 		Worktree:     worktreePath,
 		Branch:       branch,
+		ownerSession: parent,
 	}
 	s.mu.Lock()
 	s.runs[run.ID] = &run
@@ -692,7 +694,15 @@ func (s *Service) trimLocked() []string {
 }
 
 // Handler authenticates and routes the loopback requests used by the bridge.
-func (s *Service) Handler(token string) http.Handler {
+// sessionByToken resolves a per-session bearer token to the caller's session ID
+// and workspace. Every run request stays inside that session's workspace and
+// can only reach runs that session started.
+func (s *Service) Handler(sessionByToken func(string) (string, string, bool)) http.Handler {
+	type requestScope struct {
+		sessionID string
+		workspace string
+	}
+	type scopeKey struct{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/definitions", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -716,24 +726,16 @@ func (s *Service) Handler(token string) http.Handler {
 			return
 		}
 		var body struct {
-			Agent  string `json:"agent"`
-			Task   string `json:"task"`
-			Parent string `json:"parent"`
+			Agent string `json:"agent"`
+			Task  string `json:"task"`
 		}
 		if !decodeBody(w, r, &body) {
 			return
 		}
-		// The caller names its own session, and the server picks the
-		// workspace. A pi session cannot start a run in another folder.
-		parent := strings.TrimSpace(body.Parent)
-		info := s.runner.Info(parent)
-		if parent == "" || info.ID == "" {
-			writeError(w, http.StatusBadRequest, "the parent session is not open")
-			return
-		}
+		scope := r.Context().Value(scopeKey{}).(requestScope)
 		ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 		defer cancel()
-		run, err := s.StartRun(ctx, body.Agent, body.Task, info.Cwd, parent)
+		run, err := s.StartRun(ctx, body.Agent, body.Task, scope.workspace, scope.sessionID)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -745,15 +747,17 @@ func (s *Service) Handler(token string) http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "use GET")
 			return
 		}
+		scope := r.Context().Value(scopeKey{}).(requestScope)
 		id := r.URL.Query().Get("id")
 		s.mu.Lock()
 		run := s.runs[id]
 		var out Run
-		if run != nil {
+		owned := run != nil && run.ownerSession == scope.sessionID
+		if owned {
 			out = *run
 		}
 		s.mu.Unlock()
-		if run == nil {
+		if !owned {
 			writeError(w, http.StatusNotFound, "run not found")
 			return
 		}
@@ -769,6 +773,11 @@ func (s *Service) Handler(token string) http.Handler {
 			Message string `json:"message"`
 		}
 		if !decodeBody(w, r, &body) {
+			return
+		}
+		scope := r.Context().Value(scopeKey{}).(requestScope)
+		if !s.ownsRun(body.ID, scope.sessionID) {
+			writeError(w, http.StatusNotFound, "run not found")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
@@ -790,6 +799,11 @@ func (s *Service) Handler(token string) http.Handler {
 		if !decodeBody(w, r, &body) {
 			return
 		}
+		scope := r.Context().Value(scopeKey{}).(requestScope)
+		if !s.ownsRun(body.ID, scope.sessionID) {
+			writeError(w, http.StatusNotFound, "run not found")
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
 		if err := s.Stop(ctx, body.ID); err != nil {
@@ -803,7 +817,13 @@ func (s *Service) Handler(token string) http.Handler {
 			writeError(w, http.StatusMethodNotAllowed, "use GET")
 			return
 		}
-		text, err := s.Output(r.URL.Query().Get("id"))
+		scope := r.Context().Value(scopeKey{}).(requestScope)
+		id := r.URL.Query().Get("id")
+		if !s.ownsRun(id, scope.sessionID) {
+			writeError(w, http.StatusNotFound, "run not found")
+			return
+		}
+		text, err := s.Output(id)
 		if err != nil {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
@@ -811,12 +831,29 @@ func (s *Service) Handler(token string) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"output": text})
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Pis-Token")), []byte(token)) != 1 {
+		token := r.Header.Get("X-Pis-Token")
+		if token == "" || sessionByToken == nil {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		mux.ServeHTTP(w, r)
+		sessionID, workspace, ok := sessionByToken(token)
+		if !ok || sessionID == "" || workspace == "" {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		ctx := context.WithValue(r.Context(), scopeKey{}, requestScope{sessionID: sessionID, workspace: workspace})
+		mux.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func (s *Service) ownsRun(runID, ownerSession string) bool {
+	if ownerSession == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	run := s.runs[runID]
+	return run != nil && run.ownerSession == ownerSession
 }
 
 func decodeBody(w http.ResponseWriter, r *http.Request, out any) bool {
@@ -919,15 +956,6 @@ func newID() string {
 	var b [12]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return fmt.Sprintf("a%d", time.Now().UnixNano())
-	}
-	return hex.EncodeToString(b[:])
-}
-
-// NewToken returns a loopback bearer token for the bridge endpoint.
-func NewToken() string {
-	var b [24]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return fmt.Sprintf("t%d", time.Now().UnixNano())
 	}
 	return hex.EncodeToString(b[:])
 }

@@ -54,20 +54,20 @@ This file is the agent entry point. The engineering record is in [`docs-dev/`](d
 
 ## Frontend
 
-- React 19, Zustand, Base UI, and Tailwind v4. IPC wrappers are in `frontend/src/lib/api.ts`; chat state is in `frontend/src/store/chat.ts`.
+- React 19, Zustand, Base UI, and Tailwind v4. IPC wrappers are in `frontend/src/lib/api.ts` and its `api-*.ts` modules; chat state is in `frontend/src/store/chat.ts`.
 - Use the semantic token layer in `frontend/src/styles.css` (`bg-surface`, `text-subtle`, `border-control`, …) and the type scale (`text-micro`, `text-label`, `text-body`, `text-body-lg`, `text-title`, `text-heading`, `text-display`). Do not add arbitrary font sizes, raw hex colors, or `text-[13px]` in components.
 - Palettes are applied through `data-palette` and `light-dark()`. Do not add per-palette component branches; add or change the tokens in `styles.css` instead.
 - Use the shared primitives in `frontend/src/components/ui/`: Button, DialogSurface/DialogHeader, Field/TextInput, FormSection, InfoTip, Kbd, SectionLabel, StatusPill, SwitchField, Tooltip, and Popover. Import `cn` from `frontend/src/lib/cn.ts`, never from the `cn` package directly.
 - Do not add native browser UI. Use the shadcn-style Base UI primitives in `frontend/src/components/ui/` for tooltips (`title=` is not allowed), selects, checkboxes, menus, popovers, and dialogs; do not use `window.confirm`/`alert`/`prompt`. If a primitive is missing, add a Base UI wrapper under `ui/`. Convert native controls in a component when you touch it.
-- All user-facing copy goes through `t()` in `frontend/src/lib/i18n.ts`. Add the Chinese entry in the same change and keep the English source string stable.
+- All user-facing copy goes through `t()` in `frontend/src/lib/i18n.ts`. Add the Chinese entry in `frontend/src/lib/i18n-zh.ts` in the same change and keep the English source string stable.
 - Follow the existing naming: PascalCase for component files, kebab-case for `lib/` and `store/` modules. Tests live next to the code as `*.test.ts` and mock the IPC boundary.
 - `bun run dev:web` uses `frontend/src/lib/mock.ts`. Mock data is for layout only; verify pi behavior with a real pi.
 - Interaction-heavy UI changes need a check in `bun run dev`; unit tests and the mock page do not cover mygo or real pi.
 
 ## Settings
 
-- `internal/settings/settings.go` owns the schema (`Version` 10) and migration in `merge`. Version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles. Version 9 adds the onboarding flag. Version 10 adds opt-in web search (`webSearch`) and defaults it off for older files. Version 10 also stores optional `memory.source`, `prewalk.source`, and `advisor.source` selectors, and `computerDisabled` and `browserDisabled`. A missing external package falls back to the PiS built-in feature.
-- Adding a setting: add the field and default, bump `Version` when older files cannot have it, migrate older versions in `merge`, and add a test. Optional preference fields in `internal/app/service.go` are pointers so "unset" stays distinct.
+- `internal/settings/settings.go` owns the schema (`Version` 11) and migration in `merge`. Version 8 adds prewalk, advisor, voice, compaction, stream rules, keybindings, Vim mode, and profiles. Version 9 adds the onboarding flag. Version 10 adds opt-in web search (`webSearch`) and defaults it off for older files. Version 10 also stores optional `memory.source`, `prewalk.source`, and `advisor.source` selectors, and `computerDisabled` and `browserDisabled`. Version 11 adds the checkpoint source (`checkpointMode`). A missing external package falls back to the PiS built-in feature.
+- Adding a setting: add the field and default, bump `Version` when older files cannot have it, migrate older versions in `merge`, and add a test. Optional preference fields in `internal/app/preferences.go` are pointers so "unset" stays distinct.
 - Stream rule patterns must compile as Go `regexp` and as a JavaScript `RegExp` subset. `ValidateStreamRules` accepts one leading `(?i)` and rejects Go-only syntax. Keybinding overrides need a primary modifier and a key; an empty combo resets the action to its default.
 - Keep palette ids in `settings.Palette.Valid()` and `frontend/src/lib/types.ts` (`PALETTES`/`paletteOf`). `frontend/src/mygo.ts` intentionally types them as `string`.
 

@@ -167,6 +167,40 @@ func TestShareServesViewerAndStreamsEvents(t *testing.T) {
 	}
 }
 
+func TestShareHistoryIsBoundedByBytes(t *testing.T) {
+	sh := &shareState{subs: map[chan []byte]struct{}{}}
+	encoded := []byte(strings.Repeat("x", 200<<10))
+	for range 10 {
+		sh.publish(encoded, agent.Event{})
+	}
+	total := 0
+	for _, line := range sh.history {
+		total += len(line)
+	}
+	if total > maxHistoryBytes || sh.historyBytes != total {
+		t.Fatalf("history bytes = %d (sum %d), limit = %d", sh.historyBytes, total, maxHistoryBytes)
+	}
+	if want := maxHistoryBytes / (len(encoded) + 8); len(sh.history) != want {
+		t.Fatalf("history lines = %d, want %d", len(sh.history), want)
+	}
+
+	huge := []byte(strings.Repeat("y", maxHistoryBytes+1))
+	ch := make(chan []byte, 1)
+	sh.subs[ch] = struct{}{}
+	sh.publish(huge, agent.Event{})
+	if sh.historyBytes != total || len(sh.history) != maxHistoryBytes/(len(encoded)+8) {
+		t.Fatalf("oversized event changed history bytes=%d lines=%d", sh.historyBytes, len(sh.history))
+	}
+	select {
+	case line := <-ch:
+		if !strings.HasPrefix(string(line), "data: ") {
+			t.Fatalf("live event = %q", line[:min(len(line), 16)])
+		}
+	default:
+		t.Fatal("oversized event did not reach a live viewer")
+	}
+}
+
 func TestRecordingSizeLimitSurfacesError(t *testing.T) {
 	dir := t.TempDir()
 	svc := New(dir)

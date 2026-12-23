@@ -335,6 +335,9 @@ func List(workspace string) ([]Server, error) {
 	}
 	project := configFile{doc: map[string]json.RawMessage{}, Servers: map[string]json.RawMessage{}}
 	if projectPath != "" {
+		if err := validateProjectPath(projectPath); err != nil {
+			return nil, err
+		}
 		project, err = readConfig(projectPath)
 		if err != nil {
 			return nil, err
@@ -508,9 +511,33 @@ func targetPath(workspace string, local bool) (string, error) {
 		return "", err
 	}
 	if local {
+		if project == "" {
+			return "", errors.New("workspace is required for project MCP settings")
+		}
+		if err := validateProjectPath(project); err != nil {
+			return "", err
+		}
 		return project, nil
 	}
 	return user, nil
+}
+
+// validateProjectPath rejects symlinks at the project .pi directory and its
+// mcp.json file so a project write cannot escape the workspace.
+func validateProjectPath(path string) error {
+	for _, current := range []string{filepath.Dir(path), path} {
+		info, err := os.Lstat(current)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return errors.New("project MCP configuration paths must not be symbolic links")
+		}
+	}
+	return nil
 }
 
 func readConfig(path string) (configFile, error) {

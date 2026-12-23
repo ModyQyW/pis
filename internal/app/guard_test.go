@@ -77,6 +77,42 @@ func TestSetPreferencesAcceptsDeclaredPackageModes(t *testing.T) {
 	}
 }
 
+func TestCheckpointModePreferencesAndStatus(t *testing.T) {
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	mode := guard.CheckpointModeRewind
+	if err := svc.SetPreferences(Preferences{CheckpointMode: &mode}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := store.Snapshot()
+	if cfg.CheckpointMode != mode {
+		t.Fatalf("stored checkpoint mode = %q", cfg.CheckpointMode)
+	}
+	bad := "unknown-checkpoint"
+	if err := svc.SetPreferences(Preferences{CheckpointMode: &bad}); err == nil {
+		t.Fatal("unknown checkpoint mode was accepted")
+	}
+	// A selected package that is no longer installed falls back to the
+	// built-in implementation instead of disabling checkpoints.
+	if got := checkpointStatusFor(cfg, nil).Mode; got != guard.CheckpointModePis {
+		t.Fatalf("missing package fallback = %q", got)
+	}
+	installed := []guard.CheckpointPackage{{Mode: guard.CheckpointModeRewind, Source: "npm:pi-rewind"}}
+	if got := checkpointStatusFor(cfg, installed).Mode; got != guard.CheckpointModeRewind {
+		t.Fatalf("installed package mode = %q", got)
+	}
+	off := guard.CheckpointModeOff
+	if err := svc.SetPreferences(Preferences{CheckpointMode: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkpointStatusFor(store.Snapshot(), installed).Mode; got != guard.CheckpointModeOff {
+		t.Fatalf("off mode = %q", got)
+	}
+}
+
 // An unknown interval must not reach the updater, which would never check.
 func TestSetPreferencesRejectsUnknownCheckInterval(t *testing.T) {
 	store, err := settings.Open(t.TempDir())

@@ -135,6 +135,25 @@ for (const { file, line, target } of links) {
   }
 }
 
+// Every internal Go package must have a row in both architecture pages.
+const packages = fs
+  .readdirSync("internal", { withFileTypes: true })
+  .filter(
+    (entry) =>
+      entry.isDirectory() &&
+      fs.readdirSync(path.join("internal", entry.name)).some((file) => file.endsWith(".go")),
+  )
+  .map((entry) => entry.name)
+  .sort();
+for (const doc of ["docs-dev/architecture.md", "docs-dev/architecture.zh.md"]) {
+  const text = fs.readFileSync(doc, "utf8");
+  for (const name of packages) {
+    if (!text.includes(`| \`internal/${name}\` |`)) {
+      errors.push(`${doc}: missing table row for internal/${name}`);
+    }
+  }
+}
+
 if (errors.length > 0) {
   console.error(`docs links: ${errors.length} problem(s):`);
   for (const error of errors) console.error(`  ${error}`);

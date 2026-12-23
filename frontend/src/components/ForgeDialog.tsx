@@ -73,7 +73,8 @@ export function ForgeDialog({
         setTools(found);
         const first = found.find((entry) => entry.authenticated);
         if (first) setTool(first.name);
-        if (!first) setError(t("Sign in with gh or glab first."));
+        if (!first)
+          setError(t("Install and sign in to the GitHub CLI (gh) or GitLab CLI (glab) first."));
       })
       .catch((err) => alive && setError(err instanceof Error ? err.message : String(err)))
       .finally(() => alive && setLoading(false));

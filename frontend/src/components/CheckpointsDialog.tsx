@@ -1,5 +1,5 @@
 import { GitBranch, History, Loader2, Plus, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ import { toast } from "../lib/toast";
 import type { Checkpoint } from "../mygo";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DiffView } from "./DiffView";
+
+type RestoreTarget = { checkpoint: Checkpoint; workspace: string };
 
 export function CheckpointsDialog({
   open,
@@ -32,79 +34,118 @@ export function CheckpointsDialog({
   const [selectedCommit, setSelectedCommit] = useState<string | null>(null);
   const [diffText, setDiffText] = useState("");
   const [diffLoading, setDiffLoading] = useState(false);
-  const [restoreTarget, setRestoreTarget] = useState<Checkpoint | null>(null);
+  const [restoreTarget, setRestoreTarget] = useState<RestoreTarget | null>(null);
   const [restoring, setRestoring] = useState(false);
   const labelId = useId();
+  const listSeq = useRef(0);
+  const diffSeq = useRef(0);
+  const contextRef = useRef("");
+  contextRef.current = workspace && sessionId ? `${workspace}\u0000${sessionId}` : "";
 
-  const load = useCallback(async () => {
-    if (!workspace) return;
+  const load = useCallback(async (keyWorkspace: string, keySessionId: string) => {
+    const expected = `${keyWorkspace}\u0000${keySessionId}`;
+    const seq = ++listSeq.current;
     setLoading(true);
     try {
-      const items = await api.listCheckpoints(workspace, sessionId ?? "");
+      const items = await api.listCheckpoints(keyWorkspace, keySessionId);
+      if (seq !== listSeq.current || contextRef.current !== expected) return;
       setList(items);
     } catch (err) {
+      if (seq !== listSeq.current || contextRef.current !== expected) return;
+      setList([]);
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (seq === listSeq.current) setLoading(false);
     }
-  }, [workspace, sessionId]);
+  }, []);
 
   useEffect(() => {
-    if (open) {
-      void load();
-      setSelectedCommit(null);
-      setDiffText("");
+    listSeq.current += 1;
+    diffSeq.current += 1;
+    if (!open) {
+      setLoading(false);
+      return;
     }
-  }, [open, load]);
+    setList([]);
+    setSelectedCommit(null);
+    setDiffText("");
+    setDiffLoading(false);
+    setRestoreTarget(null);
+    setLabel("");
+    if (!workspace || !sessionId) {
+      setLoading(false);
+      return;
+    }
+    void load(workspace, sessionId);
+    return () => {
+      listSeq.current += 1;
+      diffSeq.current += 1;
+    };
+  }, [open, workspace, sessionId, load]);
 
   const handleSave = async () => {
-    if (!workspace) return;
+    if (!workspace || !sessionId || saving) return;
+    const keyWorkspace = workspace;
+    const keySessionId = sessionId;
+    const expected = `${keyWorkspace}\u0000${keySessionId}`;
     setSaving(true);
     try {
       await api.createCheckpoint(
-        workspace,
-        sessionId ?? "",
+        keyWorkspace,
+        keySessionId,
         label.trim() || t("Manual checkpoint"),
       );
+      if (contextRef.current !== expected) return;
       setLabel("");
-      await load();
-      toast.success(t("Checkpoint saved"));
+      await load(keyWorkspace, keySessionId);
+      if (contextRef.current === expected) toast.success(t("Checkpoint saved"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      if (contextRef.current === expected) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
     } finally {
       setSaving(false);
     }
   };
 
   const handleDiff = async (commit: string) => {
-    if (!workspace) return;
+    if (!workspace || !sessionId) return;
     if (selectedCommit === commit) {
+      diffSeq.current += 1;
       setSelectedCommit(null);
       setDiffText("");
+      setDiffLoading(false);
       return;
     }
+    const expected = contextRef.current;
+    const seq = ++diffSeq.current;
     setSelectedCommit(commit);
+    setDiffText("");
     setDiffLoading(true);
     try {
       const out = await api.diffCheckpoint(workspace, commit);
+      if (seq !== diffSeq.current || contextRef.current !== expected) return;
       setDiffText(out);
     } catch (err) {
+      if (seq !== diffSeq.current || contextRef.current !== expected) return;
       toast.error(err instanceof Error ? err.message : String(err));
       setDiffText("");
     } finally {
-      setDiffLoading(false);
+      if (seq === diffSeq.current) setDiffLoading(false);
     }
   };
 
   const handleRestore = async () => {
-    if (!workspace || !restoreTarget) return;
+    if (!restoreTarget || restoring) return;
+    const target = restoreTarget;
     setRestoring(true);
     try {
-      await api.restoreCheckpoint(workspace, restoreTarget.commit);
+      await api.restoreCheckpoint(target.workspace, target.checkpoint.commit);
       setRestoreTarget(null);
-      if (selectedCommit === restoreTarget.commit) {
-        setDiffText("");
-      }
+      diffSeq.current += 1;
+      setSelectedCommit(null);
+      setDiffText("");
+      setDiffLoading(false);
       toast.success(t("Checkpoint restored"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -122,9 +163,7 @@ export function CheckpointsDialog({
             <DialogHeader
               icon={<History size={15} />}
               title={t("Checkpoints")}
-              description={t(
-                "Save Git snapshots of tracked files at any turn and restore them later.",
-              )}
+              description={t("Save Git snapshots of tracked files and restore them later.")}
               closeLabel={t("Close")}
             />
 
@@ -132,6 +171,10 @@ export function CheckpointsDialog({
               {!workspace ? (
                 <p className="py-6 text-center text-label text-faint">
                   {t("Open a project to manage checkpoints.")}
+                </p>
+              ) : !sessionId ? (
+                <p className="py-6 text-center text-label text-faint">
+                  {t("Open a live session to manage checkpoints.")}
                 </p>
               ) : (
                 <>
@@ -144,6 +187,7 @@ export function CheckpointsDialog({
                       <TextInput
                         id={labelId}
                         value={label}
+                        disabled={saving}
                         onChange={(e) => setLabel(e.target.value)}
                         placeholder={t("Manual checkpoint")}
                       />
@@ -199,6 +243,7 @@ export function CheckpointsDialog({
                               <Button
                                 variant="outline"
                                 size="xs"
+                                disabled={loading || restoring}
                                 onClick={() => void handleDiff(cp.commit)}
                               >
                                 {t("Diff")}
@@ -206,7 +251,8 @@ export function CheckpointsDialog({
                               <Button
                                 variant="outline"
                                 size="xs"
-                                onClick={() => setRestoreTarget(cp)}
+                                disabled={loading || restoring}
+                                onClick={() => setRestoreTarget({ checkpoint: cp, workspace })}
                               >
                                 <RotateCcw size={11} />
                                 {t("Restore")}
@@ -242,11 +288,13 @@ export function CheckpointsDialog({
 
       <ConfirmDialog
         open={Boolean(restoreTarget)}
-        onOpenChange={(next) => !next && setRestoreTarget(null)}
+        onOpenChange={(next) => {
+          if (!next && !restoring) setRestoreTarget(null);
+        }}
         title={t("Restore checkpoint?")}
         message={t(
           "This restores tracked files to commit {commit}. Uncommitted changes to tracked files will be overwritten.",
-          { commit: restoreTarget?.commit.slice(0, 8) ?? "" },
+          { commit: restoreTarget?.checkpoint.commit.slice(0, 8) ?? "" },
         )}
         confirmLabel={t("Restore checkpoint")}
         danger

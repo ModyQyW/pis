@@ -70,7 +70,7 @@ git log --oneline -5
 非交互环境：
 
 ```sh
-PIS_VERSION=0.0.22 ./scripts/release.sh
+PIS_VERSION=0.1.0 ./scripts/release.sh
 ```
 
 脚本执行顺序：

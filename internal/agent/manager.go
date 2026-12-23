@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,11 +25,12 @@ import (
 )
 
 type session struct {
-	info       SessionInfo
-	proc       *process
-	rootsFile  string
-	toolsToken string
-	settledSeq uint64
+	info        SessionInfo
+	proc        *process
+	rootsFile   string
+	toolsToken  string
+	agentsToken string
+	settledSeq  uint64
 	// runCost and runTokens accumulate the current run's reported usage.
 	// They reset on agent_start and are written to the usage ledger on
 	// agent_settled.
@@ -58,7 +60,6 @@ type Manager struct {
 	memoryPath      string
 	memoryEnabled   bool
 	agentsURL       string
-	agentsToken     string
 	toolsURL        string
 	webSearch       bool
 	features        RuntimeFeatures
@@ -260,10 +261,9 @@ func WebSearchEnabled(m *Manager) bool {
 }
 
 // SetAgentsBridge gives the bridge the loopback endpoint for subagents.
-func (m *Manager) SetAgentsBridge(url, token string) {
+func (m *Manager) SetAgentsBridge(url string) {
 	m.mu.Lock()
 	m.agentsURL = url
-	m.agentsToken = token
 	m.mu.Unlock()
 }
 
@@ -354,7 +354,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 			return SessionInfo{}, fmt.Errorf("session file: %w", err)
 		}
 		if cwd == "" {
-			cwd = readSessionCwd(path)
+			cwd = SessionCwd(path)
 		}
 	}
 	if cwd == "" {
@@ -419,9 +419,9 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 	memoryPath := m.memoryPath
 	memoryEnabled := m.memoryEnabled
 	agentsURL := m.agentsURL
-	agentsToken := m.agentsToken
 	toolsURL := m.toolsURL
-	toolsToken := newToolsToken()
+	toolsToken := newSessionToken()
+	agentsToken := newSessionToken()
 	webSearch := m.webSearch
 	features := m.features
 	resolver := m.sessionResolver
@@ -506,7 +506,7 @@ func (m *Manager) Start(ctx context.Context, req StartRequest) (SessionInfo, err
 		"PIS_ROOTS_FILE="+rootsFile,
 	)
 
-	s := &session{rootsFile: rootsFile, toolsToken: toolsToken, roles: sessionRoles, info: SessionInfo{
+	s := &session{rootsFile: rootsFile, toolsToken: toolsToken, agentsToken: agentsToken, roles: sessionRoles, info: SessionInfo{
 		ID:          id,
 		PiSessionID: id,
 		File:        path,
@@ -675,7 +675,7 @@ func sameFile(a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(ia, ib)
 }
 
-func newToolsToken() string {
+func newSessionToken() string {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return newID() + newID()
@@ -710,6 +710,31 @@ func SessionByToolsToken(m *Manager, token string) (string, string, bool) {
 			continue
 		}
 		if subtle.ConstantTimeCompare([]byte(s.toolsToken), tb) == 1 {
+			matchedID = id
+			matchedCwd = s.info.Cwd
+		}
+	}
+	if matchedID == "" {
+		return "", "", false
+	}
+	return matchedID, matchedCwd, true
+}
+
+// SessionByAgentsToken resolves a per-session agents bearer token to the
+// owning session's ID and workspace using a constant-time comparison.
+func SessionByAgentsToken(m *Manager, token string) (string, string, bool) {
+	if token == "" {
+		return "", "", false
+	}
+	tb := []byte(token)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var matchedID, matchedCwd string
+	for id, s := range m.sessions {
+		if s == nil || s.agentsToken == "" || s.info.Cwd == "" {
+			continue
+		}
+		if subtle.ConstantTimeCompare([]byte(s.agentsToken), tb) == 1 {
 			matchedID = id
 			matchedCwd = s.info.Cwd
 		}
@@ -764,7 +789,9 @@ func (m *Manager) applyStartModel(ctx context.Context, id string, req StartReque
 	return err
 }
 
-func readSessionCwd(path string) string {
+// SessionCwd reads the workspace cwd from a pi session header without loading
+// the full transcript.
+func SessionCwd(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
 		return ""
@@ -1074,7 +1101,9 @@ func (m *Manager) observe(id string, raw []byte) {
 	}
 	if settled != nil && usagePath != "" {
 		m.usageMu.Lock()
-		_ = appendUsage(usagePath, *settled)
+		if err := appendUsage(usagePath, *settled); err != nil {
+			log.Printf("pis: append usage: %v", err)
+		}
 		m.usageMu.Unlock()
 	}
 }

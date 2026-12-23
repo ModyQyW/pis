@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 )
 
 // Worktree is one entry of `git worktree list --porcelain`.
@@ -21,6 +20,7 @@ type Worktree struct {
 	Detached bool   `json:"detached,omitempty"`
 	Locked   bool   `json:"locked,omitempty"`
 	Prunable bool   `json:"prunable,omitempty"`
+	Main     bool   `json:"main,omitempty"`
 }
 
 // Worktrees lists the repository's worktrees.
@@ -76,6 +76,9 @@ func (s *Service) Worktrees(ctx context.Context, workspace string) ([]Worktree, 
 		if resolved, err := filepath.EvalSymlinks(list[i].Path); err == nil {
 			list[i].Path = resolved
 		}
+	}
+	if len(list) > 0 {
+		list[0].Main = true
 	}
 	return list, nil
 }
@@ -143,9 +146,8 @@ func (s *Service) CopyWorkingChanges(ctx context.Context, workspace, target stri
 		return err
 	}
 	if strings.TrimSpace(diff) != "" {
-		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(cctx, "git", "-C", targetAbs, "apply", "--binary", "--whitespace=nowarn", "-")
+		cmd := exec.CommandContext(ctx, "git", "-C", targetAbs, "apply", "--binary", "--whitespace=nowarn", "-")
+		configureProcessGroup(cmd)
 		cmd.Stdin = strings.NewReader(diff)
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr

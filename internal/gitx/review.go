@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-	"time"
 
 	"pis/internal/capbuf"
 )
@@ -110,13 +109,12 @@ func untrackedPatches(ctx context.Context, dir string) string {
 		if count >= 50 || buf.Len() > maxReviewBytes {
 			break
 		}
-		cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-		cmd := exec.CommandContext(cctx, "git", "-C", dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path)
+		cmd := exec.CommandContext(ctx, "git", "-C", dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path)
+		configureProcessGroup(cmd)
 		stdout := &capbuf.Buffer{Limit: maxReviewBytes - buf.Len()}
 		cmd.Stdout = stdout
 		cmd.Stderr = nil
 		_ = cmd.Run()
-		cancel()
 		if stdout.Len() == 0 {
 			continue
 		}

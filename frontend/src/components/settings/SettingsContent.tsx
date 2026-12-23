@@ -7,7 +7,7 @@ import { UsageSettings } from "../UsageSettings";
 import { WorkflowSettings, type WorkflowSection } from "../WorkflowSettings";
 import { FormSection } from "../ui/form-section";
 import { InfoTip } from "../ui/info-tip";
-import { ApprovalsSection, GoalSection, PlanSection } from "./ApprovalSettings";
+import { ApprovalsSection, CheckpointsSection, GoalSection, PlanSection } from "./ApprovalSettings";
 import { AppearanceSection } from "./AppearanceSection";
 import { ExecutableSection, NotificationsSection, TextSection } from "./GeneralSettings";
 import { BrowserSection, ComputerSection, SandboxSection, WebSection } from "./SafetySettings";
@@ -50,7 +50,7 @@ function workflowCopy(section: WorkflowSection): {
     case "voice":
       return {
         title: tr("Voice"),
-        description: tr("Dictate prompts and speak replies with the browser speech engine."),
+        description: tr("Dictate prompts and speak replies with the system speech engine."),
         info: tr("Turns spoken prompts into text and reads replies aloud."),
       };
     case "compaction":
@@ -196,6 +196,9 @@ export function SettingsSectionContent({
     return (
       <GoalSection boot={boot} onReload={onReload} workspace={workspace} docsBase={docsBase} />
     );
+  }
+  if (section === "checkpoints") {
+    return <CheckpointsSection boot={boot} onReload={onReload} docsBase={docsBase} />;
   }
   if (section === "web") {
     return <WebSection boot={boot} onReload={onReload} docsBase={docsBase} />;

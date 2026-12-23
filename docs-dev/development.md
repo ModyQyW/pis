@@ -52,7 +52,7 @@ The browser preview writes to no real file, so a `code-inspector` jump needs the
 | `bun run check:web` | Vite+ formatting, lint, and type checks |
 | `bun run check:bridge` | Strict TypeScript check for `internal/bridge` |
 | `bun run check:i18n` | Chinese translation key coverage check |
-| `bun run check:docs` | Local Markdown link and anchor check |
+| `bun run check:docs` | Local Markdown link, anchor, and internal package coverage check |
 | `bun run test` | Frontend Vitest |
 | `bun run test:bridge` | bridge Bun tests |
 | `bun run build` | Build the local app |
@@ -116,7 +116,7 @@ To add a method:
 
 1. Add an exported method to the service struct.
 2. Run `bun run generate`.
-3. Add the wrapper you need in `frontend/src/lib/api.ts`.
+3. Add the wrapper to the matching `frontend/src/lib/api-*.ts` module, then spread it in `frontend/src/lib/api.ts`.
 4. Run the type check and tests.
 
 Rules:
@@ -147,7 +147,7 @@ To add a user setting:
 
 Define the default when the field is missing. When a boolean cannot tell "unset" from `false`, use a schema version migration.
 
-The current schema version is `settings.Version` (10). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
+The current schema version is `settings.Version` (11). Migrations for older versions live in `merge`; add a migration when a missing value cannot use a plain default.
 
 Repository overrides live in `internal/settings/repo.go` and use `.pis/settings.json` in a workspace. `ResolveSettings` reports each field source. Cosmetic fields always merge. Security fields need project trust. Add a new overridable field in both `RepoConfig` and `ResolveSettings`, then update `RepositorySettings` and its tests.
 
@@ -162,18 +162,18 @@ The bridge entry source is in `internal/bridge/bridge.ts`. Helper modules are se
 
 `bridge.go` calculates `Version` from the SHA-256 hash of all embedded files. `Ensure` writes the files under `pis-bridge-<Version>` and deletes old `pis-bridge-*` directories. A source change gives a new version without a manual edit.
 
-The bridge registers only `pis-*` names. Do not register a common tool or command name. Note: neither root `tsconfig.json` nor `frontend/tsconfig.json` includes `internal/bridge/*.ts`; add a dedicated bridge `tsconfig` before 0.1.0 (see [Roadmap and requirements](roadmap.md#repository-and-code-structure)).
+The bridge registers only `pis-*` names. Do not register a common tool or command name. `internal/bridge/tsconfig.json` provides strict TypeScript checking for the bridge; run `bun run check:bridge` (also run by `scripts/check.sh` and CI).
 
 ## Change the frontend API
 
-`frontend/src/lib/api.ts` is the wrapper between the page and IPC.
+`frontend/src/lib/api.ts` composes the IPC wrapper between the page and IPC from the `frontend/src/lib/api-*.ts` domain modules. `frontend/src/lib/api-env.ts` holds shell detection and the development mock loader.
 
 - Browser mode uses mock data.
 - Mock data must load only in development builds.
 - Guard every mock branch with `import.meta.env.DEV` or `MOCK`.
 - A production build must not contain mock data.
 
-Use `t()` for user-visible text. Add the Chinese key in `frontend/src/lib/i18n.ts`. Do not call `t()` at module scope. Call it during render.
+Use `t()` for user-visible text. Add the Chinese key in `frontend/src/lib/i18n-zh.ts`. Do not call `t()` at module scope. Call it during render.
 
 ## Debug
 

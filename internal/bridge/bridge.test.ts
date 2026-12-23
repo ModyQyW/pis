@@ -34,12 +34,14 @@ async function loadBridge(
     enforceRules?: boolean;
     workspace?: string;
     rootsFile?: string;
+    planFile?: string;
     computerControl?: boolean;
     browserControl?: boolean;
   } = {},
 ) {
   process.env.PIS_GUARD = policy;
   process.env.PIS_WORKSPACE = options.workspace ?? "/tmp";
+  process.env.PIS_PLAN_FILE = options.planFile ?? "";
   process.env.PIS_ROOTS_FILE = options.rootsFile ?? "";
   process.env.PIS_RULES = options.rules ?? "";
   process.env.PIS_ENFORCE_RULES = options.enforceRules ? "1" : "0";
@@ -358,6 +360,7 @@ describe("bridge guard", () => {
       "cat [.]env",
       "cat {foo/auth.json,bar}",
       "cat leak",
+      "cat ./leak",
     ]) {
       let prompt = "";
       await handlers.get("tool_call")!(
@@ -1087,6 +1090,8 @@ describe("bridge rules and grants", () => {
       "bash deploy.sh",
       "echo $(date)",
       "find . -delete",
+      "rm build -rf",
+      "git \\-c core.pager=cat log",
       "cat a > /var/out",
     ]) {
       let prompt = "";
@@ -1134,6 +1139,36 @@ describe("bridge rules and grants", () => {
       context(() => {}),
     );
     expect(blocked.block).toBe(true);
+    const escaped = await handlers.get("tool_call")!(
+      { toolName: "bash", input: { command: "find . \\-delete" } },
+      context(() => {}),
+    );
+    expect(escaped.block).toBe(true);
+    expect(escaped.reason).toContain("Plan mode");
+  });
+
+  it("allows the session plan file under user config", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pis-plan-file-"));
+    const workspace = join(dir, "ws");
+    const planDir = join(dir, ".config", "pis", "plans");
+    mkdirSync(workspace);
+    mkdirSync(planDir, { recursive: true });
+    const planFile = join(planDir, "session.md");
+    writeFileSync(planFile, "# plan\n");
+    const { handlers } = await loadBridge("smart", ["read", "write"], () => {}, {
+      workspace,
+      planFile,
+    });
+    for (const toolName of ["read", "write"]) {
+      let prompt = "";
+      await handlers.get("tool_call")!(
+        { toolName, input: { path: planFile, content: "# plan\n" } },
+        context((title) => {
+          prompt = title;
+        }),
+      );
+      expect(prompt).toBe("");
+    }
   });
 });
 

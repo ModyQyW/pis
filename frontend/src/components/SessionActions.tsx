@@ -31,6 +31,7 @@ export function SessionActions({
   onClearContext,
   onMoveWorktree,
   onCheckpoints,
+  externalCheckpointCommand,
   onHandoff,
   onShake,
   onSchedule,
@@ -51,7 +52,8 @@ export function SessionActions({
   onCompactFocus: () => void;
   onClearContext: () => void;
   onMoveWorktree: () => void;
-  onCheckpoints: () => void;
+  onCheckpoints?: () => void;
+  externalCheckpointCommand?: string;
   onHandoff: () => void;
   onShake: () => void;
   onSchedule: () => void;
@@ -104,9 +106,13 @@ export function SessionActions({
           <Item icon={FolderGit2} onSelect={onMoveWorktree}>
             {t("Move to worktree…")}
           </Item>
-          <Item icon={RotateCcw} onSelect={onCheckpoints}>
-            {t("Checkpoints…")}
-          </Item>
+          {onCheckpoints ? (
+            <Item icon={RotateCcw} onSelect={onCheckpoints}>
+              {externalCheckpointCommand
+                ? t("Rewind (/{command})", { command: externalCheckpointCommand })
+                : t("Checkpoints…")}
+            </Item>
+          ) : null}
           <Item icon={Eraser} onSelect={onHandoff}>
             {t("Handoff checkpoint…")}
           </Item>

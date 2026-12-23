@@ -124,10 +124,14 @@ func main() {
 	agentRuns = agents.New(mgr, agentStore)
 	agentRuns.SetTrusted(workspaceTrusted)
 	agentRuns.SetWebSearch(func() bool { return agent.WebSearchEnabled(mgr) })
-	agentToken := agents.NewToken()
-	agentServer := &http.Server{Handler: agentRuns.Handler(agentToken), ReadHeaderTimeout: 5 * time.Second}
+	agentServer := &http.Server{
+		Handler: agentRuns.Handler(func(token string) (string, string, bool) {
+			return agent.SessionByAgentsToken(mgr, token)
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
-		mgr.SetAgentsBridge("http://"+ln.Addr().String(), agentToken)
+		mgr.SetAgentsBridge("http://" + ln.Addr().String())
 		go func() {
 			if err := agentServer.Serve(ln); err != nil && err != http.ErrServerClosed {
 				log.Printf("pis: agent endpoint: %v", err)

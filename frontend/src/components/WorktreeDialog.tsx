@@ -1,5 +1,5 @@
 import { FolderGit2, GitBranch, Loader2 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as Dialog from "@/components/ui/dialog-compat";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,9 @@ export function WorktreeDialog({
 }) {
   const [list, setList] = useState<Worktree[]>([]);
   const [loading, setLoading] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [forcing, setForcing] = useState(false);
   const [path, setPath] = useState("");
   const [branch, setBranch] = useState("");
   const [createBranch, setCreateBranch] = useState(true);
@@ -46,27 +49,55 @@ export function WorktreeDialog({
   const movePathId = useId();
   const pathId = useId();
   const branchId = useId();
+  const loadSeq = useRef(0);
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
 
-  const load = async () => {
-    if (!workspace) return;
-    setLoading(true);
-    try {
-      setList(await api.worktrees(workspace));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  };
+  const load = useCallback(
+    async (keyWorkspace = workspace) => {
+      if (!keyWorkspace) return;
+      const seq = ++loadSeq.current;
+      setLoading(true);
+      try {
+        const items = await api.worktrees(keyWorkspace);
+        if (seq !== loadSeq.current || workspaceRef.current !== keyWorkspace) return;
+        setList(items);
+      } catch (err) {
+        if (seq !== loadSeq.current || workspaceRef.current !== keyWorkspace) return;
+        setList([]);
+        toast.error(err instanceof Error ? err.message : String(err));
+      } finally {
+        if (seq === loadSeq.current) setLoading(false);
+      }
+    },
+    [workspace],
+  );
 
   useEffect(() => {
-    if (open) void load();
-    // load reads the workspace and has no stable identity by design.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, workspace]);
+    loadSeq.current += 1;
+    if (!open) {
+      setLoading(false);
+      setRemove(null);
+      setForceRemove(null);
+      return;
+    }
+    setList([]);
+    setPath("");
+    setBranch("");
+    setMoveBranch("");
+    setMovePath("");
+    if (!workspace) {
+      setLoading(false);
+      return;
+    }
+    void load(workspace);
+    return () => {
+      loadSeq.current += 1;
+    };
+  }, [open, workspace, load]);
 
   const moveSession = async () => {
-    if (!sessionPath || !sessionWorkspace || !moveBranch.trim()) return;
+    if (!sessionPath || !sessionWorkspace || !moveBranch.trim() || moving) return;
     setMoving(true);
     try {
       const result = await api.moveSessionToWorktree(
@@ -88,15 +119,22 @@ export function WorktreeDialog({
   };
 
   const add = async () => {
-    if (!workspace || !path.trim()) return;
+    if (!workspace || !path.trim() || adding) return;
+    const keyWorkspace = workspace;
+    setAdding(true);
     try {
-      await api.addWorktree(workspace, path.trim(), branch.trim(), createBranch);
+      await api.addWorktree(keyWorkspace, path.trim(), branch.trim(), createBranch);
+      if (workspaceRef.current !== keyWorkspace) return;
       setPath("");
       setBranch("");
-      await load();
-      toast.success(t("Worktree created"));
+      await load(keyWorkspace);
+      if (workspaceRef.current === keyWorkspace) toast.success(t("Worktree created"));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+      if (workspaceRef.current === keyWorkspace) {
+        toast.error(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -190,11 +228,12 @@ export function WorktreeDialog({
                       <Button variant="outline" size="xs" onClick={() => onOpen(wt.path)}>
                         {t("Open")}
                       </Button>
-                      {list.length > 1 ? (
+                      {!wt.main && !wt.locked ? (
                         <Button
                           variant="quiet"
                           size="xs"
                           className="text-faint hover:bg-danger/10 hover:text-danger"
+                          disabled={removing || forcing}
                           onClick={() => setRemove(wt)}
                         >
                           {t("Remove")}
@@ -241,9 +280,10 @@ export function WorktreeDialog({
                       variant="primary"
                       size="sm"
                       className="ml-auto"
-                      disabled={!path.trim() || (createBranch && !branch.trim())}
+                      disabled={adding || !path.trim() || (createBranch && !branch.trim())}
                       onClick={() => void add()}
                     >
+                      {adding ? <Loader2 size={11} className="animate-spin" /> : null}
                       {t("Create worktree")}
                     </Button>
                   </div>
@@ -255,31 +295,44 @@ export function WorktreeDialog({
       </Dialog.Root>
       <ConfirmDialog
         open={Boolean(remove)}
-        onOpenChange={(next) => !next && setRemove(null)}
+        onOpenChange={(next) => {
+          if (!next && !removing) setRemove(null);
+        }}
         title={t("Remove {branch}?", { branch: remove?.branch ?? "worktree" })}
         message={t(
           "The worktree directory is removed. Its branch and commits remain in the repository. Git refuses if the worktree has uncommitted files.",
         )}
         confirmLabel={t("Remove")}
         danger
+        busy={removing}
         onConfirm={async () => {
-          if (!workspace || !remove) return;
+          if (!workspace || !remove || removing) return;
+          const keyWorkspace = workspace;
+          const target = remove;
+          setRemoving(true);
           try {
-            await api.removeWorktree(workspace, remove.path, false);
-            setRemove(null);
-            await load();
+            await api.removeWorktree(keyWorkspace, target.path, false);
+            if (workspaceRef.current === keyWorkspace) setRemove(null);
+            await load(keyWorkspace);
           } catch (err) {
-            setForceRemove({
-              worktree: remove,
-              error: err instanceof Error ? err.message : String(err),
-            });
+            if (workspaceRef.current !== keyWorkspace) return;
             setRemove(null);
+            const message = err instanceof Error ? err.message : String(err);
+            if (/modified or untracked|contains modified|use --force|is dirty/i.test(message)) {
+              setForceRemove({ worktree: target, error: message });
+            } else {
+              toast.error(message);
+            }
+          } finally {
+            setRemoving(false);
           }
         }}
       />
       <ConfirmDialog
         open={Boolean(forceRemove)}
-        onOpenChange={(next) => !next && setForceRemove(null)}
+        onOpenChange={(next) => {
+          if (!next && !forcing) setForceRemove(null);
+        }}
         title={t("Discard uncommitted changes?")}
         message={t(
           "Git refused to remove this worktree: {error}\n\nForcing the removal deletes uncommitted files. The branch and committed work remain.",
@@ -287,14 +340,22 @@ export function WorktreeDialog({
         )}
         confirmLabel={t("Force remove")}
         danger
+        busy={forcing}
         onConfirm={async () => {
-          if (!workspace || !forceRemove) return;
+          if (!workspace || !forceRemove || forcing) return;
+          const keyWorkspace = workspace;
+          const target = forceRemove.worktree;
+          setForcing(true);
           try {
-            await api.removeWorktree(workspace, forceRemove.worktree.path, true);
-            setForceRemove(null);
-            await load();
+            await api.removeWorktree(keyWorkspace, target.path, true);
+            if (workspaceRef.current === keyWorkspace) setForceRemove(null);
+            await load(keyWorkspace);
           } catch (err) {
-            toast.error(err instanceof Error ? err.message : String(err));
+            if (workspaceRef.current === keyWorkspace) {
+              toast.error(err instanceof Error ? err.message : String(err));
+            }
+          } finally {
+            setForcing(false);
           }
         }}
       />

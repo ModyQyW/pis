@@ -57,16 +57,16 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 设置和输入框
 
-`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 29 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，分类标签使用带 `group` 的 `SectionLabel`。
+`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 30 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，分类标签使用带 `group` 的 `SectionLabel`。
 
-`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（10）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入预走（Prewalk）、顾问（Advisor）、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关、可选 `memory.source`、`prewalk.source`、`advisor.source` 选择项，以及 `computerDisabled` 和 `browserDisabled`。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、来源名称、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
+`internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（11）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入预走（Prewalk）、顾问（Advisor）、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关、可选 `memory.source`、`prewalk.source`、`advisor.source` 选择项，以及 `computerDisabled` 和 `browserDisabled`；版本 11 加入 `checkpointMode`。`SetPreferences` 校验范围、规则文本、流规则模式、快捷键覆盖、来源名称、沙箱支持和语言值。`App.tsx` 在绘制前应用 `--code-font-size` 和 `--ui-scale`。
 
 设置 → pi 可执行文件显示版本和来源。自动查找依次尝试设置、`PIS_PI`、`PATH` 中兼容的 `pi`、常见位置和内置副本。`Use built-in` 保存 `piBundled`，把内置副本放到 `PATH` 之前。`Use path` 固定一个绝对路径；之后 PiS 显示该路径的错误，不自动切换。
 
 设置包含仓库设置、Vibe 团队、实时协作、安全扫描、诊断和首次启动清单分区。原生菜单使用解析后的应用语言。仓库语言覆盖也会更新当前工作区的页面语言和原生菜单。
 - `internal/settings/repo.go` 读取工作区的 `.pis/settings.json`。覆盖项包括主题、配色、语言、发送键、沙箱、权限和额外根目录。主题、配色、语言和发送键覆盖对任何项目都合并。沙箱、权限和额外根目录只在信任项目后生效。`ResolveSettings` 报告每个字段的来源是 `user` 还是 `repository`。格式错误的文件保留用户设置并报告错误。只有明确用户操作后，`SaveRepo` 才原子写入。`RepositorySettings` 编辑覆盖项并清除它们。`App.tsx` 在工作区变化时应用生效的主题、配色、语言和发送键。
 - `WorkspaceRootsDialog` 通过 `SetWorkspaceRoots` 或 `RemoveWorkspaceRoot` 保存额外根目录。管理器为每个会话写根目录文件，并通过 `PIS_ROOTS_FILE` 传入路径。`SetWorkspaceRoots` 对已信任且未启用沙箱的实时会话调用 `agent.SetSessionRoots`。启用沙箱的会话保持启动时的根目录；请新建对话以应用根目录更改。
-- `App.tsx` 在首次启动调用 `Auth.AuthReady`。`internal/piconf/auth_status.go` 为默认提供方、已配置提供方和最多四个模型提供方运行 `pi auth check --provider <id> --json`。清单显示打开项目和登录步骤。登录后或用户关闭后隐藏，并把 `onboardingDismissed` 保存到设置。
+- `App.tsx` 在首次启动调用 `Auth.AuthReady`。`internal/piconf/auth_status.go` 为默认提供方、已配置提供方和最多四个模型提供方运行 `pi auth check --provider <id> --json`。清单显示打开项目和登录步骤。打开项目并登录后，或用户关闭后隐藏，并把 `onboardingDismissed` 保存到设置。
 
 `Composer.tsx` 处理文本、草稿、附件、文件搜索、命令和模型选择器入口：
 
@@ -108,7 +108,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 - 目标：内置目标保存在 `pis-goal` 条目中，会话启动时恢复，提供 `/pis-goal set|clear`，把目标加入系统提示，并发布 `pis:goal` 状态。包文件存在时，`internal/guard/goal.go` 读取声明的工具并按工具分类目标包。包文件缺失时，保留按来源名匹配 `pi-goal-x` 和 `pi-codex-goal`。包不存在时设置回退到 PiS。设置也会列出检测到的 `declared:<source>` 目标包，供用户选择。
 - 包文件存在时，`internal/guard/plan.go` 读取声明的工具；文件缺失时保留按来源名匹配 `pi-plan-mode` 和 `plannotator`。设置把检测到的 `declared:<source>` 计划包列为可选来源，并提供 `disabled` 选项。`internal/guard/guard.go` 对扩展分类：审批包（`cc-safety-net`、`@gotgenes/pi-permission-system`、`@juicesharp/rpiv-permissions`）负责提示，因此 PiS 审批默认关闭，除非强制开启；沙箱包（`pi-sandbox`、`pi-agent-sandbox`、`pi-deltabox`）只限制范围，因此 PiS 审批保持开启。`Detected` 只在 pi 从包加载资源时计入，并返回空切片而不是 nil。
 - `internal/guard/declared.go` 扫描包的 `package.json` 和源码中的 `registerTool` 名称。`hasToolCallHook` 扫描清单中的扩展入口，并跟随相对导入和 `require`。它在可达模块图中统计 `tool_call` 钩子和阻止信号，因此调用返回 `{ block: true }` 的辅助函数的钩子仍会把包归类为审批 guard。`Conflicts` 报告声明了相同工具的启用包。设置显示冲突，并调用 `DisableGuardPackage`。`piconf.DisablePackage` 使用 pi 的设置锁把一个包标为未启用，不卸载它。`guard.Inspect` 扫描一次已配置的包，并为应用启动返回检测、冲突、计划、目标、界面控制和集成结果。
-- `internal/guard/integrations.go` 在一次包扫描中为预走、顾问、记忆、网页访问、沙箱和审批报告已知外部包。包匹配接受 npm、git、file 和本地来源字符串。`internal/app/service.go` 按已启用的包解析 `prewalk.source`、`advisor.source` 和 `memory.source`：所选外部包在 pi 加载它时才关闭 PiS 内置控件；包缺失或未启用时，新会话回退到内置功能。`pi-memory` 来源还会显示不推荐说明。`SetTrust`、`OpenProject`、`RemoveRecent`、`SetProfile` 和 `DisableGuardPackage` 刷新基础快照，`agent.SetSessionSettingsResolver` 让 `Manager.Start` 按会话的 `cwd` 和信任状态重新计算功能、记忆和 guard 策略，因此会话不会继承其他工作区的包状态或过期的 pi 配置。
+- `internal/guard/integrations.go` 在一次包扫描中为预走、顾问、记忆、网页访问、沙箱和审批报告已知外部包。包匹配接受 npm、git、file 和本地来源字符串。`internal/app/preferences.go` 按已启用的包解析 `prewalk.source`、`advisor.source` 和 `memory.source`：所选外部包在 pi 加载它时才关闭 PiS 内置控件；包缺失或未启用时，新会话回退到内置功能。`pi-memory` 来源还会显示不推荐说明。`SetTrust`、`OpenProject`、`RemoveRecent`、`SetProfile` 和 `DisableGuardPackage` 刷新基础快照，`agent.SetSessionSettingsResolver` 让 `Manager.Start` 按会话的 `cwd` 和信任状态重新计算功能、记忆和 guard 策略，因此会话不会继承其他工作区的包状态或过期的 pi 配置。
 - Smart 审批、bridge 系统提示和沙箱都允许会话根目录文件中的额外工作区根目录。损坏的根目录文件只保留主工作区。
 - `internal/guard/surface.go` 检测五个已知的电脑和浏览器控制包，以及声明了 `computer_` 或 `browser_` 工具的包。设置列出每个包、安装状态和文档链接；两个浏览器包共用 `browser_` 前缀时给出警告。`computerDisabled` 和 `browserDisabled` 向 bridge 传入 `PIS_COMPUTER_CONTROL=0` 和 `PIS_BROWSER_CONTROL=0`。bridge 从新会话的活动工具中移除匹配工具，并阻止它们的 `tool_call` 事件。计划模式下保留只读观察工具并阻止修改工具；Smart 审批在修改类界面控制调用前询问。
 - 设置 → 审批、计划模式、目标、预走、顾问、记忆、网页访问、沙箱、电脑控制和浏览器控制列出各来源，带 Active、Off、Installed 或 Not installed 徽标和文档链接。选择 PiS 强制开启；选择审批扩展关闭 PiS。计划模式和目标提供关闭选项。预走、顾问和记忆包含内置来源和检测到的外部包。沙箱列出已知沙箱包，开启 PiS 写入边界时会请求确认。
@@ -128,7 +128,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 更改、文件和 Git
 
-`internal/gitx` 用固定超时运行 Git。
+`internal/gitx` 使用调用方的上下文运行 Git。Git 命令不添加期限，因此提交、差异和恢复可以经过较慢的 hook 或在大仓库中完成。
 
 - `Status` 解析 `status --porcelain=v1 -z` 和 `diff --numstat -z`；`git status` 失败时返回错误。重命名用新路径记录统计（numstat 记录中的第二个路径）。
 - `Stage`、`Unstage`、`Commit`、`Diff`、`UnstagedDiff` 和 `Revert` 传入 `--literal-pathspecs`，因此含 `[`、`*` 或 `?` 的名称只匹配该文件。
@@ -137,13 +137,13 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 - `Stage` 运行 `git add -- <path>`。`Unstage` 从 `HEAD` 恢复索引项。`StagePatch` 用 `git apply --cached --unidiff-zero` 应用选中的未暂存 hunk；`DiscardPatch` 在索引和工作区反向应用补丁。`DiffDialog` 拆分差异并调用这些方法。
 - `DiffView` 解析 hunk 标题，并显示对齐的新旧行号。`frontend/src/store/diff-comments.ts` 在内存中保存评论草稿，按会话、文件、侧和行号索引。`DiffDialog` 可以把格式化评论加入当前会话草稿。已发送评论只在发送成功后清除。评论不进入 pi 会话文件。
 - `Commit` 提交真实索引，或用 `HEAD` 加选中路径构建临时索引，不移动未选中的已暂存和未暂存改动。PiS 不记录哪些行由代理写入。
-- 工作树列出、添加和删除封装 `git worktree`。`CopyWorkingChanges` 从仓库根目录查找工作区子目录的未跟踪文件，把未跟踪的符号链接作为链接复制，不跟随链接。
+- 工作树列出、添加和删除封装 `git worktree`。`CopyWorkingChanges` 从仓库根目录查找工作区子目录的未跟踪文件，把未跟踪的符号链接作为链接复制，不跟随链接。打开多个会话时，`Sidebar` 显示活动会话列表。每行显示需要输入、处理中、启动中、已停止或打开状态，并可切换到该会话。
 - `ReviewDiff` 对工作区运行 `git diff HEAD`，对单个提交运行 `git show`，对分支范围运行 `git diff base...HEAD`。没有提交的仓库没有已跟踪差异，但仍包含未跟踪文件。审查命令关闭外部 diff 和 textconv 工具。PR/MR 差异来自 `internal/forge`。
-- `CreateCheckpoint` 把已跟踪工作区快照保存为 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，在不新增数据库的前提下保留规范化标签。`ListCheckpoints` 同时读取带注释标签和旧版直接提交引用。`RestoreCheckpoint` 校验提交哈希后直接运行 `git restore --source=<commit> --worktree -- .`。
+- `CreateCheckpoint` 把已跟踪工作区快照保存为 `refs/pis/checkpoints/<sessionID>/<id>` 下的带注释 Git 标签，在不新增数据库的前提下保留规范化标签。`ListCheckpoints` 同时读取带注释标签和旧版直接提交引用。`RestoreCheckpoint` 校验提交哈希后直接运行 `git restore --source=<commit> --worktree -- .`。检查点方法把工作区解析到仓库根目录，因此从子目录调用时也会查看并恢复整个仓库。设置 → 检查点选择内置 Git 标签、已安装或声明 `pi-rewind` 包，或关闭。`internal/guard/checkpoint.go` 从 pi 设置、受信任项目设置和 `node_modules` 检测检查点包。关闭时，`App.tsx` 隐藏检查点操作；选择 `pi-rewind` 时插入 `/rewind `。
 
 `internal/files` 列出 Git 文件或遍历工作区，缓存列表 20 秒，并带大小限制预览文件。预览和未跟踪差异解析符号链接并检查工作区边界。`gitFiles` 最多读取 50,000 个条目或 16 MB，并在 5 秒后超时。文档预览限制每个 ZIP 条目，最多处理 2,000 个 EPUB HTML 成员，并报告截断。SQLite 预览使用一个 10 秒期限。网页搜索按字符边界把标题裁剪到 200 个字符，把摘要裁剪到 400 个字符，并把摘要与下一个锚点配对。
 
-测试：`internal/gitx/gitx_test.go`、`integration_test.go`、`staging_test.go`、`review_test.go`、`safety_test.go`、`gitx_unix_test.go`、`internal/files/files_test.go`、`files_fifo_test.go`、`frontend/src/lib/diff.test.ts`、`frontend/src/store/diff-comments.test.ts`。
+测试：`internal/gitx/gitx_test.go`、`integration_test.go`、`staging_test.go`、`review_test.go`、`safety_test.go`、`checkpoint_test.go`、`worktree_test.go`、`gitx_unix_test.go`、`internal/files/files_test.go`、`files_fifo_test.go`、`internal/guard/checkpoint_test.go`、`frontend/src/lib/diff.test.ts`、`frontend/src/store/diff-comments.test.ts`。
 
 ## 审查和源代码管理
 
@@ -164,7 +164,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 角色、预设和费用
 
-`settings.Version` 10 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记、版本 10 的网页搜索开关 `webSearch`、可选来源选择项 `memory.source`、`prewalk.source`、`advisor.source`，以及 `computerDisabled` 和 `browserDisabled`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
+`settings.Version` 11 保存版本 6 的 `roles`、`presets`、`spendCap` 和 `memory`（`memory.enabled` 开关）、版本 7 的 `trustResources` 指纹、版本 8 的工作流字段、版本 9 的首次启动标记、版本 10 的网页搜索开关 `webSearch`、可选来源选择项 `memory.source`、`prewalk.source`、`advisor.source`，版本 11 的 `checkpointMode`，以及 `computerDisabled` 和 `browserDisabled`。角色是有序模型链：提供方、模型和思考级别，带后备项。设置编辑角色；模型选择器一键应用预设。
 
 `Agent.ApplyRole` 按顺序尝试模型。管理器在启动时应用 `default`；前端在开启计划模式时应用 `plan`，开始审查时应用 `review`；具名代理以 `task` 启动。Prewalk 默认使用 `smol`，顾问使用 `advisor`，没有时回退到 `slow`。提交对话框使用 `commit`，模型安全扫描使用 `review`。bridge 通过 `PIS_ROLE_MODELS` 接收所有已配置的角色模型，因此 `/pis-prewalk <角色>` 和 `/pis-prewalk @角色` 可以选择任一已配置角色。`vision` 和 `judge` 只保存，不路由。
 
@@ -174,9 +174,9 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 具名代理
 
-`internal/agents` 在应用数据目录保存定义和运行。定义包含名称、指令、工具列表、可选模型、可选费用上限和可选工作树开关。工作树运行在新 `pis-agent/<id>` 分支启动。运行结束后，链接工作树和分支保留下来供检查；不需要时，在「工作树」对话框中移除工作树。启动或发送提示失败时，PiS 移除链接工作树和分支。`internal/app/agents_api.go` 以关闭审批（`PIS_GUARD=off`）和 `PIS_ENFORCE_RULES=1` 启动子会话，把事件写入运行记录，并通过带每进程 token（`PIS_AGENTS_TOKEN`）的本地回环 HTTP 服务提供启动、列表、读取、引导、停止和删除。子会话继承 deny 和 ask 规则以及受保护路径检查。子会话的工具列表还包含 `pis_agent`、`pis_web_fetch` 和 `pis_read_document`；网页搜索开启时包含 `pis_web_search`。子会话使用工作区信任决定。
+`internal/agents` 在应用数据目录保存定义和运行。定义包含名称、指令、工具列表、可选模型、可选费用上限和可选工作树开关。工作树运行在新 `pis-agent/<id>` 分支启动。运行结束后，链接工作树和分支保留下来供检查；不需要时，在「工作树」对话框中移除工作树。启动或发送提示失败时，PiS 移除链接工作树和分支。`internal/app/agents_api.go` 以关闭审批（`PIS_GUARD=off`）和 `PIS_ENFORCE_RULES=1` 启动子会话，把事件写入运行记录，并通过本地回环 HTTP 服务提供启动、列表、读取、引导、停止和删除。每个会话获得随机的按会话 `PIS_AGENTS_TOKEN`，服务从 token 解析会话 ID 和工作区。子会话继承 deny 和 ask 规则以及受保护路径检查。子会话的工具列表还包含 `pis_agent`、`pis_web_fetch` 和 `pis_read_document`；网页搜索开启时包含 `pis_web_search`。子会话使用工作区信任决定。
 
-bridge 的 `pis_agent` 工具调用同一端点，因此子代理可以再启动子代理。HTTP 路由从调用者的父会话取得工作区；调用者不能选择其他工作区。运行记录状态、输出、错误和时间戳。运行结算、执行 `Stop` 或运行列表移除旧运行时，服务关闭对应 pi 进程。`AgentsDialog` 定义代理并查看或引导运行。费用字段在保存前保留输入文本；消息使报告费用达到上限后，运行停止。
+bridge 的 `pis_agent` 工具调用同一端点，因此子代理可以再启动子代理。HTTP 路由从 bearer token 解析工作区和所属会话。调用者不能选择其他工作区；会话只能读取、引导、停止或查看自己启动的运行。运行记录状态、输出、错误和时间戳。运行结算、执行 `Stop` 或运行列表移除旧运行时，服务关闭对应 pi 进程。`AgentsDialog` 定义代理并查看或引导运行。费用字段在保存前保留输入文本；消息使报告费用达到上限后，运行停止。
 
 `internal/app/local_tools.go` 在带令牌保护的回环端点提供 bridge 的网页和文档工具。`PIS_TOOLS_URL` 和 `PIS_TOOLS_TOKEN` 让 bridge 指向该端点。每个路由都要求 `X-Pis-Session` 指向一个打开的会话；服务器从该会话解析工作区，并忽略请求体中的工作区字段。`pis_web_fetch` 通过 `internal/files.FetchURL` 读取公共 HTTP(S) 页面。`pis_web_search` 只在 `webSearch` 设置开启时注册，并搜索 DuckDuckGo HTML 结果；设置关闭时服务器拒绝请求。`pis_read_document` 通过 `files.ReadDocument` 在工作区内读取 PDF、Word、PowerPoint、Excel 和 EPUB 文本。
 
@@ -215,7 +215,7 @@ bridge 通过 `PIS_MEMORY_FILE` 读写同一文件。上一条记录缺少换行
 - `Inspect` 只返回 `apiKeySet` 和 `apiKeyEnv`；已存密钥不会到达页面。保存的密钥写入 `models.json`，下次编辑时输入框为空。
 - `InstallPackage`、`UninstallPackage` 和 `UpdatePackages` 在用户明确操作后，从临时中性目录运行 `pi install`、`pi remove` 和 `pi update`。
 
-`internal/mcp` 读取用户和项目 `mcp.json`。`List` 合并两者；项目条目覆盖同名的用户条目。项目条目没有 `command`、`url` 或 `type` 时，连接字段来自用户条目。`Add` 拒绝已有名称并写入简单条目。`SetEnabled` 只修改 `enabled`；`Remove` 从所选文件删除条目。写入保留未知顶层键并原子完成。`Login` 为 HTTP 服务器运行 `pi mcp login`，`Test` 运行 `pi mcp list`，`Reload` 向打开的会话发送 `/reload`。`MCPDialog` 允许空工作区，列出用户条目，编辑用户级条目，隐藏项目选项，并显示测试输出和登录操作。
+`internal/mcp` 读取用户和项目 `mcp.json`。`List` 合并两者；项目条目覆盖同名的用户条目。项目条目没有 `command`、`url` 或 `type` 时，连接字段来自用户条目。`Add` 拒绝已有名称并写入简单条目。`SetEnabled` 只修改 `enabled`；`Remove` 从所选文件删除条目。写入保留未知顶层键并原子完成。`Login` 为 HTTP 服务器运行 `pi mcp login`，`Test` 运行 `pi mcp list`，`Reload` 向打开的会话发送 `/reload`。`MCPDialog` 允许空工作区，列出用户条目，编辑用户级条目，隐藏项目选项，并显示测试输出和登录操作。项目级读写拒绝 `.pi` 和 `.pi/mcp.json` 的符号链接。
 
 测试：`internal/piconf/piconf_test.go`、`internal/mcp/mcp_test.go`、`internal/jsonx/jsonx_test.go`。
 
@@ -340,15 +340,15 @@ pi 发送 `extension_ui_request` 记录。Go 不经过事件归约，直接作�
 
 `internal/collab` 把会话事件录为 JSONL，把元数据录为 JSON，保存在 `<data>/recordings/`。可以从会话菜单开始和停止录制。事件写入和停止录制在录制锁下更新元数据，因此迟到的事件不能替换最终元数据。如果写入失败或达到 64 MB 上限，PiS 会把错误保存到 `Recording.Error`（并写入磁盘），从 `StopRecording` 返回该错误，并在协作对话框中显示。`Replay` 把录制事件转换为可读的用户、助手、工具和状态步骤。文件权限仅所有者可读写。
 
-`StartShare` 启动本地 HTTP 监听器。默认只监听回环地址；`network: true` 监听所有接口，并显示局域网地址。URL 包含随机令牌路径前缀。页面只读，通过服务器发送事件接收实时流，并为新页面保留最近 500 条事件。慢页面会丢弃一行，不阻塞 pi 事件。用户停止或会话关闭时，分享停止。这是本地分享，不是托管协作服务。
+`StartShare` 启动本地 HTTP 监听器。默认只监听回环地址；`network: true` 监听所有接口，并显示局域网地址。URL 包含随机令牌路径前缀。页面只读，通过服务器发送事件接收实时流，并为新页面保留最近 500 条事件和最多 1 MiB。它先删除较旧事件；单个超过 1 MiB 的事件仍发送给在线页面，但不保留用于重放。慢页面会丢弃一行，不阻塞 pi 事件。用户停止或会话关闭时，分享停止。这是本地分享，不是托管协作服务。
 
 测试：`internal/collab/collab_test.go`。
 
 ## 首次启动和平台检查
 
-`internal/piconf/auth_status.go` 增加 `AuthReady`，运行 `pi auth check --provider <id> --json`，并为旧版 pi 回退到纯文本 `ready` 输出。PiS 从不读取 `auth.json`。首次启动清单在空状态显示打开项目和登录 pi 的步骤，并把关闭状态保存到 `settings.json`。
+`internal/piconf/auth_status.go` 增加 `AuthReady`，运行 `pi auth check --provider <id> --json`，并为旧版 pi 回退到纯文本 `ready` 输出。PiS 从不读取 `auth.json`。首次启动清单在空状态显示打开项目和登录 pi 的步骤，并把关闭状态保存到 `settings.json`。可选功能说明其限制：听写和朗读使用系统语音引擎，不内置模型；未设置签名 secret 时 macOS 构建使用 ad-hoc 签名且不公证；Windows 安装包未签名；代码托管访问需要 `gh` 或 `glab` CLI。
 
-`main.go --self-check` 不打开窗口，运行设置、bridge、会话索引、安全、协作和诊断检查。CI 在 macOS、Windows 和 Linux 上运行它。`scripts/check-pi-version.sh --strict` 在发布前检查固定 pi 版本。`scripts/test-installed-update.sh` 构建已签名的本地更新，并运行已安装更新自检。`scripts/check-i18n.mjs` 检查字面键和条件键覆盖率，校验允许的动态表达式，并检查过期翻译条目。`scripts/check-docs-links.mjs` 检查相对和站点绝对 Markdown 链接目标及锚点。
+`main.go --self-check` 不打开窗口，运行设置、bridge、会话索引、安全、协作和诊断检查。CI 在 macOS、Windows 和 Linux 上运行它。`scripts/check-pi-version.sh --strict` 在发布前检查固定 pi 版本。`scripts/test-installed-update.sh` 构建已签名的本地更新，并运行已安装更新自检。`scripts/check-i18n.mjs` 检查字面键和条件键覆盖率，校验允许的动态表达式，并检查过期翻译条目。`scripts/check-docs-links.mjs` 检查相对和站点绝对 Markdown 链接目标及锚点。它还检查每个 `internal/` Go 包在两个架构页面中都有表格行。
 
 测试：调用 `internal/piconf/auth_status.go` 的测试、`selfcheck.go` 和上面的脚本。
 

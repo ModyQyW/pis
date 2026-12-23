@@ -70,7 +70,7 @@ The script asks for a version. Press Enter to accept the suggested patch version
 Non-interactive:
 
 ```sh
-PIS_VERSION=0.0.22 ./scripts/release.sh
+PIS_VERSION=0.1.0 ./scripts/release.sh
 ```
 
 The script:

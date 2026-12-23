@@ -75,6 +75,7 @@ export function setMockPreferences(p: Preferences): void {
   if (typeof p.guardForce === "boolean") settings.permissions.force = p.guardForce;
   if (typeof p.rules === "string") settings.permissions.rules = p.rules;
   if (p.goalMode) settings.goalMode = p.goalMode;
+  if (p.checkpointMode) settings.checkpointMode = p.checkpointMode;
   if (p.planMode) settings.planMode = p.planMode;
   if (typeof p.checkInterval === "number") settings.checkInterval = p.checkInterval;
   if (typeof p.showUpdateButton === "boolean") settings.showUpdateButton = p.showUpdateButton;
@@ -239,6 +240,7 @@ export function mockBootstrap(): Bootstrap {
     pi,
     plan: { mode: settings.planMode || "pis", installed: [] },
     goal: { mode: settings.goalMode || "pis", installed: [] },
+    checkpoint: { mode: settings.checkpointMode || "pis", installed: [] },
     computer: [],
     browser: [
       {

@@ -51,7 +51,7 @@ bun run dev:web
 | `bun run check` | 运行完整检查门禁 |
 | `bun run check:web` | Vite+ 格式、lint、类型检查 |
 | `bun run check:i18n` | 中文翻译键覆盖率检查 |
-| `bun run check:docs` | 本地 Markdown 链接和锚点检查 |
+| `bun run check:docs` | 本地 Markdown 链接、锚点和内部包覆盖检查 |
 | `bun run test` | 前端 Vitest |
 | `bun run test:bridge` | bridge Bun 测试 |
 | `bun run build` | 构建本机应用 |
@@ -114,7 +114,7 @@ Go 服务的导出方法会被绑定到页面。
 
 1. 在服务结构体上添加导出方法。
 2. 运行 `bun run generate`。
-3. 在 `frontend/src/lib/api.ts` 增加需要的包装。
+3. 把包装方法加到对应的 `frontend/src/lib/api-*.ts` 模块，再在 `frontend/src/lib/api.ts` 中展开。
 4. 运行类型检查和测试。
 
 注意事项：
@@ -145,7 +145,7 @@ Go 服务的导出方法会被绑定到页面。
 
 字段缺失时的默认值要明确。布尔字段无法区分「未设置」和 `false` 时，使用 schema 版本迁移。
 
-当前 schema 版本是 `settings.Version`（10）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
+当前 schema 版本是 `settings.Version`（11）。旧版本的迁移在 `merge` 中；缺失值不能使用普通默认值时，增加迁移。
 
 仓库覆盖项在 `internal/settings/repo.go`，使用工作区的 `.pis/settings.json`。`ResolveSettings` 报告每个字段的来源。外观字段总是合并。安全字段需要项目信任。新增可覆盖字段时，同时修改 `RepoConfig`、`ResolveSettings`、`RepositorySettings` 和测试。
 
@@ -160,18 +160,18 @@ bridge 入口源码在 `internal/bridge/bridge.ts`。辅助模块是 `internal/b
 
 `bridge.go` 从所有内嵌文件的 SHA-256 哈希计算 `Version`。`Ensure` 把文件写入 `pis-bridge-<Version>`，并删除旧的 `pis-bridge-*` 目录。源码变化会产生新版本，不需要手动修改。
 
-bridge 只注册 `pis-*` 名称。不得注册通用工具名或命令名。注意：根目录 `tsconfig.json` 与 `frontend/tsconfig.json` 均未包含 `internal/bridge/*.ts`；0.1.0 前应补齐独立的 bridge `tsconfig`（见[路线图和需求](roadmap.zh.md#仓库与代码结构)）。
+bridge 只注册 `pis-*` 名称。不得注册通用工具名或命令名。`internal/bridge/tsconfig.json` 为 bridge 提供严格的 TypeScript 检查；运行 `bun run check:bridge`（`scripts/check.sh` 和 CI 也会运行）。
 
 ## 修改前端 API
 
-`frontend/src/lib/api.ts` 是页面和 IPC 之间的包装。
+`frontend/src/lib/api.ts` 由 `frontend/src/lib/api-*.ts` 领域模块组合成页面和 IPC 之间的包装层。`frontend/src/lib/api-env.ts` 保存 shell 检测和开发用模拟加载器。
 
 - 浏览器模式使用 mock 数据。
 - mock 数据只能在开发构建中加载。
 - 新增 mock 分支时，必须加 `import.meta.env.DEV` 或 `MOCK` 守卫。
 - 生产构建不能包含 mock 数据。
 
-新增用户可见文字时，用 `t()`。在 `frontend/src/lib/i18n.ts` 增加中文键。不得在模块顶层调用 `t()`。渲染时调用。
+新增用户可见文字时，用 `t()`。在 `frontend/src/lib/i18n-zh.ts` 增加中文键。不得在模块顶层调用 `t()`。渲染时调用。
 
 ## 调试
 

@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,8 +41,6 @@ func (f *fakeRunner) Prompt(context.Context, agent.PromptRequest) (agent.PromptR
 func (f *fakeRunner) Abort(context.Context, string) error { return nil }
 
 func (f *fakeRunner) Close(string) {}
-
-func (f *fakeRunner) Info(string) agent.SessionInfo { return agent.SessionInfo{} }
 
 func TestStoreSeedsBuiltinsOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
@@ -143,7 +142,13 @@ func TestLastAssistantText(t *testing.T) {
 
 func TestHandlerRequiresToken(t *testing.T) {
 	service := New(nil, OpenStore(filepath.Join(t.TempDir(), "agents.json")))
-	server := httptest.NewServer(service.Handler("secret"))
+	workspace := t.TempDir()
+	server := httptest.NewServer(service.Handler(func(token string) (string, string, bool) {
+		if token == "secret" {
+			return "session-1", workspace, true
+		}
+		return "", "", false
+	}))
 	defer server.Close()
 
 	resp, err := http.Get(server.URL + "/run?id=x")
@@ -155,15 +160,104 @@ func TestHandlerRequiresToken(t *testing.T) {
 		t.Fatalf("status = %d", resp.StatusCode)
 	}
 
-	req, _ := http.NewRequest(http.MethodGet, server.URL+"/run?id=x", nil)
-	req.Header.Set("X-Pis-Token", "secret")
-	resp, err = http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	for _, token := range []string{"wrong", "secret"} {
+		req, _ := http.NewRequest(http.MethodGet, server.URL+"/run?id=x", nil)
+		req.Header.Set("X-Pis-Token", token)
+		resp, err = http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		want := http.StatusUnauthorized
+		if token == "secret" {
+			want = http.StatusNotFound
+		}
+		if resp.StatusCode != want {
+			t.Fatalf("%s status = %d, want %d", token, resp.StatusCode, want)
+		}
 	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("status = %d", resp.StatusCode)
+}
+
+func TestHandlerScopesRunsToTokenSession(t *testing.T) {
+	workspace := t.TempDir()
+	other := t.TempDir()
+	runner := &fakeRunner{}
+	service := &Service{
+		runner: runner,
+		store:  OpenStore(filepath.Join(t.TempDir(), "agents.json")),
+		runs:   map[string]*Run{},
+	}
+	server := httptest.NewServer(service.Handler(func(token string) (string, string, bool) {
+		switch token {
+		case "token-a":
+			return "session-a", workspace, true
+		case "token-b":
+			return "session-b", other, true
+		}
+		return "", "", false
+	}))
+	defer server.Close()
+
+	call := func(method, token, path string, body any) (int, map[string]any) {
+		t.Helper()
+		var reader *bytes.Reader
+		if body != nil {
+			data, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reader = bytes.NewReader(data)
+		} else {
+			reader = bytes.NewReader(nil)
+		}
+		req, err := http.NewRequest(method, server.URL+path, reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Pis-Token", token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out := map[string]any{}
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+
+	status, spawned := call(http.MethodPost, "token-a", "/spawn", map[string]any{
+		"agent": "scout",
+		"task":  "look",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("spawn status = %d, body = %v", status, spawned)
+	}
+	runID, _ := spawned["id"].(string)
+	if runID == "" {
+		t.Fatalf("spawn response = %v", spawned)
+	}
+	if len(runner.started) != 1 {
+		t.Fatalf("started = %+v", runner.started)
+	}
+	if runner.started[0].Parent != "session-a" || runner.started[0].Cwd != workspace {
+		t.Fatalf("spawn request = %+v", runner.started[0])
+	}
+	if status, _ := call(http.MethodGet, "token-a", "/run?id="+runID, nil); status != http.StatusOK {
+		t.Fatalf("owner status = %d", status)
+	}
+	for _, request := range []struct {
+		method string
+		path   string
+		body   any
+	}{
+		{http.MethodGet, "/run?id=" + runID, nil},
+		{http.MethodGet, "/output?id=" + runID, nil},
+		{http.MethodPost, "/steer", map[string]any{"id": runID, "message": "stop"}},
+		{http.MethodPost, "/stop", map[string]any{"id": runID}},
+	} {
+		if status, _ := call(request.method, "token-b", request.path, request.body); status != http.StatusNotFound {
+			t.Fatalf("other session %s %s status = %d, want 404", request.method, request.path, status)
+		}
 	}
 }
 

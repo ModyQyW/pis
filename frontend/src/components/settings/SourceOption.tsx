@@ -63,6 +63,11 @@ export const GOAL_LINKS: Record<string, string> = {
   "pi-codex-goal": "https://github.com/fitchmultz/pi-codex-goal",
 };
 
+/** Package documentation for a detected checkpoint extension. */
+export const CHECKPOINT_LINKS: Record<string, string> = {
+  "pi-rewind": "https://pi.dev/packages/pi-rewind",
+};
+
 /** Build the status note for one known external package. */
 export function integrationNote(
   pkg: { installed: boolean; active: boolean } | undefined,

@@ -80,6 +80,80 @@ func TestCheckpointCreateListDiffRestore(t *testing.T) {
 	}
 }
 
+func TestCheckpointWorksFromSubdirectory(t *testing.T) {
+	ctx := context.Background()
+	dir := initCheckpointRepo(t)
+	svc := New()
+	sub := filepath.Join(dir, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(sub, "nested.txt")
+	if err := os.WriteFile(nested, []byte("v1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(ctx, dir, "add", "sub/nested.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(ctx, dir, "commit", "-m", "add nested"); err != nil {
+		t.Fatal(err)
+	}
+	hello := filepath.Join(dir, "hello.txt")
+	if err := os.WriteFile(hello, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nested, []byte("v2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := svc.CreateCheckpoint(ctx, sub, "sess-3", "subdir")
+	if err != nil {
+		t.Fatalf("CreateCheckpoint from subdir: %v", err)
+	}
+	rootInfo, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cpInfo, err := os.Stat(cp.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(rootInfo, cpInfo) {
+		t.Fatalf("checkpoint workspace = %q, want repo root %q", cp.Workspace, dir)
+	}
+	if err := os.WriteFile(hello, []byte("after\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nested, []byte("after\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.ListCheckpoints(ctx, sub, "sess-3")
+	if err != nil {
+		t.Fatalf("ListCheckpoints from subdir: %v", err)
+	}
+	if len(list) != 1 || list[0].Commit != cp.Commit {
+		t.Fatalf("list from subdir = %+v", list)
+	}
+	diff, err := svc.DiffCheckpoint(ctx, sub, cp.Commit)
+	if err != nil {
+		t.Fatalf("DiffCheckpoint from subdir: %v", err)
+	}
+	if !strings.Contains(diff, "+after") {
+		t.Fatalf("diff from subdir did not show the new edit: %q", diff)
+	}
+	if err := svc.RestoreCheckpoint(ctx, sub, cp.Commit); err != nil {
+		t.Fatalf("RestoreCheckpoint from subdir: %v", err)
+	}
+	for path, want := range map[string]string{hello: "before\n", nested: "v2\n"} {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Fatalf("restored %s = %q, want %q", path, got, want)
+		}
+	}
+}
+
 func TestCheckpointRejectsInvalidInputs(t *testing.T) {
 	ctx := context.Background()
 	dir := initCheckpointRepo(t)

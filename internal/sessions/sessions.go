@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -474,7 +475,9 @@ func searchIndexed(idx *Index, cwd, query string, limit int, allowProject bool, 
 			break
 		}
 	}
-	_ = idx.Save()
+	if err := idx.Save(); err != nil {
+		log.Printf("pis: save session index: %v", err)
+	}
 	return hits, nil
 }
 

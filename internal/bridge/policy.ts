@@ -428,13 +428,31 @@ function segmentWords(segment: string): string[] | null {
   let quote: '"' | "'" | null = null;
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment[i]!;
-    if (quote) {
-      if (ch === quote) quote = null;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
       else word += ch;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+        continue;
+      }
+      if (ch === "\\" && i + 1 < segment.length) {
+        i += 1;
+        if (segment[i] !== "\n") word += segment[i];
+        continue;
+      }
+      word += ch;
       continue;
     }
     if (ch === "'" || ch === '"') {
       quote = ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < segment.length) {
+      i += 1;
+      if (segment[i] !== "\n") word += segment[i];
       continue;
     }
     if (/\s/.test(ch)) {
@@ -447,6 +465,44 @@ function segmentWords(segment: string): string[] | null {
   if (quote) return null;
   if (word) words.push(word);
   return words;
+}
+
+/** Text the shell executes with quotes and escapes resolved for pattern checks. */
+export function shellPatternText(command: string): string {
+  let out = "";
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else out += ch;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+        continue;
+      }
+      if (ch === "\\" && i + 1 < command.length) {
+        i += 1;
+        if (command[i] !== "\n") out += command[i];
+        continue;
+      }
+      out += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      i += 1;
+      if (command[i] !== "\n") out += command[i];
+      continue;
+    }
+    out += ch;
+  }
+  return out;
 }
 
 /** The go subcommand, skipping the global -C option and its value. */
@@ -611,8 +667,12 @@ export function planShellRisk(command: string): string | null {
 
 export const DANGEROUS_BASH = [
   { re: /(^|\s)(sudo|doas|su)\b/, label: "privilege escalation" },
-  // Both `-r` and `-R` recurse; `--recursive` spells it out.
-  { re: /\brm\s+(-[^\s]*\s+)*-{1,2}(?:[^\s]*[rfR]|recursive)\b/, label: "recursive file removal" },
+  // Both `-r` and `-R` recurse; `--recursive` spells it out. Options may
+  // follow operands, as in `rm build -rf`.
+  {
+    re: /\brm\b[^\n;|&]*\s-{1,2}(?:[^\s]*[rfR]|recursive)\b/,
+    label: "recursive file removal",
+  },
   // `-f` may come after another flag, as in `git clean -fd` or `git clean -x -f`.
   { re: /\bgit\s+clean\b[^\n]*(--force\b|-[a-zA-Z]*f[a-zA-Z]*\b)/, label: "forced git clean" },
   { re: /\bgit\s+(reset\s+--hard|checkout\s+--|restore\b)/, label: "destructive git command" },
@@ -655,6 +715,15 @@ export const DANGEROUS_BASH = [
   },
   { re: /:\s*\(\s*\)\s*\{/, label: "shell fork bomb" },
 ];
+
+/** Returns the label of the first destructive shell rule matched by command. */
+export function dangerousShellRisk(command: string): string | null {
+  const pattern = shellPatternText(command);
+  for (const rule of DANGEROUS_BASH) {
+    if (rule.re.test(pattern)) return rule.label;
+  }
+  return null;
+}
 
 export const SENSITIVE =
   /(^|\/)(\.env(\..*)?|id_rsa|id_ed25519|\.npmrc|\.pypirc|credentials|secrets|auth\.json|\.git\/config)$/i;

@@ -37,7 +37,7 @@
 1. 在 `styles.css` 中新增 `[data-palette="id"]` 块，包含全部 token：canvas、surface 1–3、fg、subtle、faint、border、border-strong、control、brand、brand-ink、brand-soft、brand-fg、success、warning、danger。
 2. 校验对比度：正文和 11–12 px 标签 4.5:1；图标和控件边界 3:1。明暗两种模式都要检查。
 3. 把 id 加入 `internal/settings/settings.go` 的 `settings.Palette` 和 `Valid()`，以及 `frontend/src/lib/types.ts` 的 `PALETTES`/`Palette`。不要改 `frontend/src/mygo.ts`，它是生成文件，色板 id 保持 `string`。
-4. 在 `frontend/src/lib/i18n.ts` 增加中文名，并更新 mock 设置。
+4. 在 `frontend/src/lib/i18n-zh.ts` 增加中文名，并更新 mock 设置。
 5. 在 `frontend/src/components/settings/AppearanceSection.tsx` 的 `PALETTES` 中增加预览项；卡片通过 `data-palette` 渲染该色板自己的 token。
 6. 运行 `bun run check:web`、`go test ./internal/settings/`；schema 变化时补迁移测试。
 

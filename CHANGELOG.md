@@ -2,6 +2,20 @@
 
 English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.47 (2026-12-23)
+
+- Add an Active sessions list to the sidebar when more than one session is open. Each row shows needs input, working, starting, stopped, or open status and switches to that session.
+- Add Settings → Checkpoints to select the checkpoint source: PiS built-in Git tags, an installed or declared checkpoint package, or off. PiS hides the Checkpoints action when off and inserts `/rewind` for external packages.
+- Show clear limit notes for optional first-run features: dictation and spoken replies use the system speech engine, unsigned builds need a manual Gatekeeper approval, and forge access needs the `gh` or `glab` CLI.
+- Split `internal/app`, `internal/bridge`, and the frontend API and Chinese locale modules into focused files. Embed all bridge helper modules and keep the bridge content hash, i18n coverage, and documentation checks in sync.
+- Check that every `internal/` Go package has a table row in both architecture pages.
+- Update Go and Bun dependencies, enable the dev-only inspector only while serving, use the Vitest `vmThreads` pool, and run bridge and documentation checks without `bunx`/`node`.
+- Scope agent endpoint requests to the calling session and its workspace with per-session bearer tokens and run ownership checks.
+- Resolve checkpoints from the repository root, reject symbolic links in project MCP paths, and bound share replay history to 1 MiB. Git operations use the caller context instead of a fixed timeout.
+- Exclude `.agents/**` from the CI Go formatting check.
+- Add settings version 11 migration coverage and checkpoint package detection tests. Remove the obsolete roadmap and research documents and tighten the developer docs.
+- Known limits: there is no dedicated worktree compare action; review changes from the worktree project. Manual desktop update QA on Windows and Linux remains a known gap; CI runs the runtime self-check and cross-builds, and `scripts/test-installed-update.sh` checks a local signed update.
+
 ## 0.0.46 (2026-12-22)
 
 - Persist recording write failures and the 64 MB size limit error in `Recording.Error`. Return the error from `StopRecording` and show it in the live collaboration dialog.

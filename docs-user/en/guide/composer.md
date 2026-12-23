@@ -32,7 +32,7 @@ Esc in normal mode stays in the composer and does not stop the run.
 
 ## Dictation and spoken replies
 
-Turn on Voice in Settings to use the browser speech engine. Support depends on the webview.
+Turn on Voice in Settings to use the system speech engine through the desktop webview. Support and voices depend on the platform.
 
 - Click the microphone button, or press the dictation shortcut, to start dictation.
 - Speak the prompt. PiS adds the recognized text to the end of the draft.

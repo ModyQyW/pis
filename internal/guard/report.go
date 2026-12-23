@@ -6,6 +6,7 @@ type Report struct {
 	Conflicts    []PackageConflict
 	Plan         []PlanPackage
 	Goal         []GoalPackage
+	Checkpoint   []CheckpointPackage
 	Computer     []SurfacePackage
 	Browser      []SurfacePackage
 	Integrations Integrations
@@ -27,6 +28,7 @@ func Inspect(agentDir, workspace string, trusted bool) Report {
 		Conflicts:    conflictsFrom(infos),
 		Plan:         planPackagesFrom(infos, installedSources(agentDir, workspace, trusted, planPackageRels)),
 		Goal:         goalPackagesFrom(infos, installedSources(agentDir, workspace, trusted, goalPackageRels)),
+		Checkpoint:   checkpointPackagesFrom(infos, installedSources(agentDir, workspace, trusted, checkpointPackageRels)),
 		Computer:     computer,
 		Browser:      browser,
 		Integrations: integrationsFrom(sources, installed),

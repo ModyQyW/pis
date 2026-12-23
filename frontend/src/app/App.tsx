@@ -1,31 +1,4 @@
-import {
-  AlertCircle,
-  Clock,
-  Copy,
-  Eraser,
-  FileUp,
-  FolderOpen,
-  FolderGit2,
-  FolderPlus,
-  GitBranch,
-  HelpCircle,
-  LogIn,
-  Minimize2,
-  PanelLeft,
-  Palette as PaletteIcon,
-  PanelRight,
-  Pencil,
-  Plus,
-  RefreshCw,
-  Scissors,
-  Server,
-  Settings2,
-  Share2,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -42,7 +15,7 @@ import { BrandMark } from "../components/BrandMark";
 import { CollabDialog } from "../components/CollabDialog";
 import { CommandPalette, type PaletteAction } from "../components/CommandPalette";
 import { CompactDialog, type CompactMode } from "../components/CompactDialog";
-import { Composer } from "../components/Composer";
+import { Composer, type ComposerHandle } from "../components/Composer";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { DialogDock } from "../components/DialogDock";
@@ -70,13 +43,18 @@ import { WorktreeDialog } from "../components/WorktreeDialog";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { Button } from "../components/ui/button";
-import { api, insideShell } from "../lib/api";
+import { api } from "../lib/api";
+import { insideShell } from "../lib/api-env";
 import { setLocale, t } from "../lib/i18n";
 import { actionForEvent, effectiveBindings, formatCombo } from "../lib/keybindings";
 import { speakText } from "../lib/voice";
 import { indexEntries, withLive } from "../lib/transcript";
 import type { AuthStatus, Info as TrustInfo, Summary } from "../mygo";
 import { LAST_SESSION_KEY, useChat } from "../store/chat";
+import { checkpointExternalCommand } from "../lib/checkpoint-mode";
+import { insertSlashCommand } from "../lib/composer-command";
+import { buildPaletteActions } from "./palette-actions";
+import { useSessionActions } from "./use-session-actions";
 import type { Attachment } from "../lib/pi-types";
 import {
   paletteOf,
@@ -90,6 +68,13 @@ import {
 const LoginDialog = lazy(() =>
   import("../components/LoginDialog").then((m) => ({ default: m.LoginDialog })),
 );
+
+const OVERLAY_SELECTOR =
+  '[data-slot="dialog-popup"], [role="dialog"][aria-modal="true"], [role="menu"]';
+
+function overlayOpen(): boolean {
+  return document.querySelector(OVERLAY_SELECTOR) !== null;
+}
 
 export function App() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
@@ -647,10 +632,10 @@ export function App() {
           name: summary.cwd.split("/").pop() ?? summary.cwd,
           lastOpened: new Date().toISOString(),
         };
-        if (boot.settings.lastWorkspace !== ws.path) await syncWorkspace(ws);
-        setSelected(ws);
         const choice = await ensureTrust(ws);
         if (!choice.decided) return;
+        if (boot.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) return;
+        setSelected(ws);
         await useChat.getState().openSummary({
           path: summary.path,
           title: summary.title,
@@ -876,11 +861,11 @@ export function App() {
           name: cwd.split("/").pop() ?? cwd,
           lastOpened: new Date().toISOString(),
         } satisfies Workspace);
+      const choice = await ensureTrust(ws);
+      if (!choice.decided) return;
       if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
         return;
       }
-      const choice = await ensureTrust(ws);
-      if (!choice.decided) return;
       setSelected(ws);
       try {
         await useChat.getState().openSummary({
@@ -929,249 +914,34 @@ export function App() {
     if (key) void useChat.getState().stop(key);
   }, []);
 
-  const handleCompact = useCallback(async () => {
-    const id = useChat.getState().activeSession()?.appId;
-    if (!id) {
-      toast(t("No live session to compact"));
-      return;
-    }
-    try {
-      await api.compactSession(id);
-      toast.success(t("Context compacted"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("Compaction failed"));
-    }
-  }, []);
-
-  const handleCompactFocus = useCallback(async (focus: string) => {
-    const id = useChat.getState().activeSession()?.appId;
-    if (!id) {
-      toast(t("No live session to compact"));
-      return;
-    }
-    try {
-      await api.compactSession(id, focus);
-      toast.success(t("Context compacted"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("Compaction failed"));
-      throw err;
-    }
-  }, []);
-
-  const handleHandoff = useCallback(async (focus: string) => {
-    const session = useChat.getState().activeSession();
-    if (!session?.appId) {
-      toast(t("Open a live session first"));
-      return;
-    }
-    try {
-      await api.prompt({
-        sessionId: session.appId,
-        message: focus ? `/pis-handoff ${focus}` : "/pis-handoff",
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-      throw err;
-    }
-  }, []);
-
-  const handleShake = useCallback(async (mode: "elide" | "images" | "thinking") => {
-    const session = useChat.getState().activeSession();
-    if (!session?.appId) {
-      toast(t("Open a live session first"));
-      return;
-    }
-    try {
-      await api.prompt({ sessionId: session.appId, message: `/pis-shake ${mode}` });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-      throw err;
-    }
-  }, []);
-
-  const handlePack = useCallback(async () => {
-    const session = useChat.getState().activeSession();
-    if (!session?.path) {
-      toast(t("Open a saved session before packing"));
-      return;
-    }
-    try {
-      const dest = await api.packSession(session.path);
-      if (dest) toast.success(t("Session packed"), { description: dest });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  const handleRedact = useCallback(async () => {
-    const session = useChat.getState().activeSession();
-    if (!session?.path) {
-      toast(t("Open a saved session before redacting"));
-      return;
-    }
-    try {
-      const dest = await api.redactSession(session.path);
-      toast.success(t("Redacted copy written"), { description: dest });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  const handleClone = useCallback(async () => {
-    const key = useChat.getState().activeKey;
-    if (!key) return;
-    try {
-      await useChat.getState().clone(key);
-      toast.success(t("Branch cloned"));
-      void refreshProjectSessions();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, [refreshProjectSessions]);
-
-  const handleClearContext = useCallback(async () => {
-    const key = useChat.getState().activeKey;
-    if (!key) return;
-    try {
-      await useChat.getState().clearContext(key);
-      toast.success(t("Context cleared"));
-      void refreshProjectSessions();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, [refreshProjectSessions]);
-
-  const handleTogglePin = useCallback(async (path: string, pinned: boolean) => {
-    try {
-      await api.setSessionPinned(path, pinned);
-      setPinnedPaths((current) => {
-        const next = new Set(current);
-        if (pinned) next.add(path);
-        else next.delete(path);
-        return next;
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  const handleNavigate = useCallback(async (entryId: string, summarize: boolean) => {
-    const key = useChat.getState().activeKey;
-    if (!key) return;
-    try {
-      await useChat.getState().navigateTree(key, entryId, summarize);
-      toast.success(t("Moved to that point in the session"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-      throw err;
-    }
-  }, []);
-
-  const handleFork = useCallback(
-    async (entryId: string) => {
-      const key = useChat.getState().activeKey;
-      if (!key) return;
-      try {
-        await useChat.getState().fork(key, entryId);
-        toast.success(t("Forked into a new session"));
-        void refreshProjectSessions();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [refreshProjectSessions],
-  );
-
-  const handleRename = useCallback(
-    async (name: string) => {
-      const key = useChat.getState().activeKey;
-      if (!key) return;
-      try {
-        await useChat.getState().rename(key, name);
-        toast.success(t("Session renamed"));
-        void refreshProjectSessions();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [refreshProjectSessions],
-  );
-
-  const handleExport = useCallback(async () => {
-    const s = useChat.getState().activeSession();
-    if (!s?.path) {
-      toast(t("Open a session before exporting"));
-      return;
-    }
-    try {
-      const path = await api.exportSession(s.path);
-      toast.success(t("Session exported"), { description: path });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  const handleReveal = useCallback(async () => {
-    const s = useChat.getState().activeSession();
-    if (!s?.path) return;
-    try {
-      await api.revealSession(s.path);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  const handleImportSession = useCallback(async () => {
-    if (!selected) {
-      toast(t("Open a project first"));
-      return;
-    }
-    try {
-      const path = await api.importSession(selected.path);
-      if (!path) return;
-      toast.success(t("Session imported"));
-      await refreshProjectSessions();
-      const summary = await api.summarySession(path);
-      await handleOpenSummary(summary);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, [handleOpenSummary, refreshProjectSessions, selected]);
-
-  const handleUnpackSession = useCallback(async () => {
-    if (!selected) {
-      toast(t("Open a project first"));
-      return;
-    }
-    try {
-      const path = await api.unpackSession(selected.path);
-      if (!path) return;
-      toast.success(t("Session unpacked"));
-      await refreshProjectSessions();
-      const summary = await api.summarySession(path);
-      await handleOpenSummary(summary);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, [handleOpenSummary, refreshProjectSessions, selected]);
-
-  const handleCollectSessions = useCallback(async () => {
-    if (!selected) return;
-    try {
-      const moved = await api.collectSessions(selected.path, 30);
-      toast.success(
-        t(moved.length === 1 ? "Archived {count} session" : "Archived {count} sessions", {
-          count: moved.length,
-        }),
-      );
-      await refreshProjectSessions();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, [refreshProjectSessions, selected]);
+  const {
+    handleCompact,
+    handleCompactFocus,
+    handleHandoff,
+    handleShake,
+    handlePack,
+    handleRedact,
+    handleClone,
+    handleClearContext,
+    handleTogglePin,
+    handleNavigate,
+    handleFork,
+    handleRename,
+    handleExport,
+    handleReveal,
+    handleImportSession,
+    handleUnpackSession,
+    handleCollectSessions,
+  } = useSessionActions({
+    selected,
+    refreshProjectSessions,
+    openSummary: handleOpenSummary,
+    setPinnedPaths,
+  });
 
   const runMenu = useCallback(
     (command: MenuCommand["command"]) => {
+      if (overlayOpen()) return;
       switch (command) {
         case "newChat":
           void handleNewChat();
@@ -1236,12 +1006,7 @@ export function App() {
       if (e.isComposing) return;
       if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey) {
         if (e.defaultPrevented) return;
-        if (
-          document.querySelector(
-            '[data-slot="dialog-popup"], [role="dialog"][aria-modal="true"], [role="menu"]',
-          )
-        )
-          return;
+        if (overlayOpen()) return;
         const session = useChat.getState().activeSession();
         if (!session?.dialogs.length && session?.streaming) {
           e.preventDefault();
@@ -1249,6 +1014,7 @@ export function App() {
         }
         return;
       }
+      if (overlayOpen()) return;
       const action = actionForEvent(e, bindings);
       if (!action) return;
       const target = e.target as HTMLElement | null;
@@ -1289,316 +1055,88 @@ export function App() {
     }
   }, []);
 
-  const actions = useMemo<PaletteAction[]>(() => {
-    if (!boot) return [];
-    return [
-      {
-        id: "new",
-        label: "New chat",
-        group: "Session",
-        icon: Plus,
-        shortcut: formatCombo(bindings.newChat),
-        run: () => void handleNewChat(),
-      },
-      {
-        id: "open",
-        label: "Open project…",
-        group: "Workspace",
-        icon: FolderOpen,
-        shortcut: formatCombo(bindings.openProject),
-        run: () => void handleOpenProject(),
-      },
-      {
-        id: "worktrees",
-        label: "Manage worktrees…",
-        group: "Workspace",
-        icon: FolderGit2,
-        run: () => setWorktreeOpen(true),
-      },
-      {
-        id: "checkpoints",
-        label: "Checkpoints…",
-        group: "Session",
-        icon: FolderGit2,
-        run: () => setCheckpointsOpen(true),
-      },
-      {
-        id: "tree",
-        label: "Session tree…",
-        group: "Session",
-        icon: GitBranch,
-        shortcut: formatCombo(bindings.sessionTree),
-        run: () => setTreeOpen(true),
-      },
-      {
-        id: "clone",
-        label: "Clone branch",
-        group: "Session",
-        icon: Copy,
-        run: () => void handleClone(),
-      },
-      {
-        id: "compact",
-        label: "Compact context",
-        group: "Session",
-        icon: Minimize2,
-        shortcut: formatCombo(bindings.compact),
-        run: () => void handleCompact(),
-      },
-      {
-        id: "compact-focus",
-        label: "Compact with focus…",
-        group: "Session",
-        icon: Scissors,
-        run: () => setCompactDialog({ mode: "compact" }),
-      },
-      {
-        id: "handoff",
-        label: "Handoff checkpoint…",
-        group: "Session",
-        icon: Eraser,
-        run: () => setCompactDialog({ mode: "handoff" }),
-      },
-      {
-        id: "shake",
-        label: "Drop bulk output…",
-        group: "Session",
-        icon: FileUp,
-        run: () => setCompactDialog({ mode: "shake" }),
-      },
-      {
-        id: "schedule",
-        label: "Schedule prompt…",
-        group: "Session",
-        icon: Clock,
-        run: () => setScheduleOpen(true),
-      },
-      {
-        id: "pack",
-        label: "Pack session…",
-        group: "Session",
-        icon: Copy,
-        run: () => void handlePack(),
-      },
-      {
-        id: "redact",
-        label: "Redact session copy",
-        group: "Session",
-        icon: Copy,
-        run: () => void handleRedact(),
-      },
-      {
-        id: "import-session",
-        label: "Import session from another agent…",
-        group: "Session",
-        icon: FileUp,
-        run: () => void handleImportSession(),
-      },
-      {
-        id: "unpack-session",
-        label: "Unpack session archive…",
-        group: "Session",
-        icon: FileUp,
-        run: () => void handleUnpackSession(),
-      },
-      {
-        id: "collect-sessions",
-        label: "Archive old sessions",
-        group: "Session",
-        icon: Clock,
-        run: () => setCollectConfirm(true),
-      },
-      {
-        id: "rename",
-        label: "Rename session…",
-        group: "Session",
-        icon: Pencil,
-        run: () => setRenameOpen(true),
-      },
-      {
-        id: "login",
-        label: "Connect a provider…",
-        group: "Providers",
-        icon: LogIn,
-        run: () => setLoginOpen(true),
-      },
-      {
-        id: "mcp",
-        label: "Manage MCP servers…",
-        group: "Providers",
-        icon: Server,
-        run: () => setMCPOpen(true),
-      },
-      {
-        id: "model",
-        label: "Model & thinking…",
-        group: "Preferences",
-        icon: Sparkles,
-        shortcut: formatCombo(bindings.modelPicker),
-        run: () => setModelPickerOpen(true),
-      },
-      {
-        id: "vibe",
-        label: "Vibe team…",
-        group: "Session",
-        icon: Users,
-        run: () => setVibeOpen(true),
-      },
-      {
-        id: "collab",
-        label: "Live collaboration…",
-        group: "Session",
-        icon: Share2,
-        run: () => setCollabOpen(true),
-      },
-      {
-        id: "security",
-        label: "Security scan…",
-        group: "Workspace",
-        icon: ShieldCheck,
-        run: () => setSecurityOpen(true),
-      },
-      {
-        id: "roots",
-        label: "Workspace roots…",
-        group: "Workspace",
-        icon: FolderPlus,
-        run: () => setRootsOpen(true),
-      },
-      {
-        id: "palette-amber",
-        label: "Palette: Amber",
-        group: "Preferences",
-        icon: PaletteIcon,
-        run: () => void choosePalette("amber"),
-      },
-      {
-        id: "palette-graphite",
-        label: "Palette: Graphite",
-        group: "Preferences",
-        icon: PaletteIcon,
-        run: () => void choosePalette("graphite"),
-      },
-      {
-        id: "palette-teal",
-        label: "Palette: Teal",
-        group: "Preferences",
-        icon: PaletteIcon,
-        run: () => void choosePalette("teal"),
-      },
-      {
-        id: "palette-ink",
-        label: "Palette: Ink",
-        group: "Preferences",
-        icon: PaletteIcon,
-        run: () => void choosePalette("ink"),
-      },
-      {
-        id: "settings",
-        label: "Open settings",
-        group: "Preferences",
-        icon: Settings2,
-        shortcut: formatCombo(bindings.settings),
-        run: () => setSettingsOpen(true),
-      },
-      {
-        id: "sidebar",
-        label: "Toggle sidebar",
-        group: "View",
-        icon: PanelLeft,
-        shortcut: formatCombo(bindings.toggleSidebar),
-        run: toggleSidebar,
-      },
-      {
-        id: "changes",
-        label: "Toggle changes panel",
-        group: "View",
-        icon: PanelRight,
-        shortcut: formatCombo(bindings.toggleRight),
-        run: toggleRight,
-      },
-      {
-        id: "preview-url",
-        label: "Preview web page…",
-        group: "View",
-        icon: FileUp,
-        run: () => setWebPreviewOpen(true),
-      },
-      {
-        id: "pi",
-        label: "Check pi installation",
-        group: "Help",
-        icon: RefreshCw,
-        run: async () => {
-          const st = await api.checkPi();
-          toast(
-            st.compatible
-              ? t("pi {version} is ready", { version: st.version ?? "" })
-              : (st.error ?? t("pi was not found")),
-          );
-          await load();
-        },
-      },
-      {
-        id: "pi-docs",
-        label: "Open pi documentation",
-        group: "Help",
-        icon: HelpCircle,
-        run: () => void api.openExternal("https://pi.dev/docs/latest"),
-      },
-      ...(!insideShell
-        ? [
-            {
-              id: "preview-trust",
-              label: "Preview trust dialog",
-              group: "Preview",
-              icon: Settings2,
-              run: () => {
-                setTrustInfo({
-                  path: "/Users/you/Projects/atlas",
-                  requiresTrust: true,
-                  resources: [".pi/settings.json", ".pi/extensions/local-tools.ts", ".pi/skills"],
-                  decision: "undecided",
-                  source: "none",
-                  effective: false,
-                });
-                setTrustOpen(true);
-              },
-            },
-            {
-              id: "preview-approval",
-              label: "Preview approval dock",
-              group: "Preview",
-              icon: ShieldAlert,
-              run: () => {
-                const state = useChat.getState();
-                const active = state.activeKey ? state.sessions[state.activeKey] : undefined;
-                if (!active?.appId) {
-                  toast("Open a chat before previewing an approval.");
-                  return;
-                }
-                void api.previewApproval(active.appId);
-              },
-            },
-          ]
-        : []),
-    ];
-  }, [
-    bindings,
-    boot,
-    load,
-    handleClone,
-    handleCollectSessions,
-    handleCompact,
-    handleImportSession,
-    handleNewChat,
-    handleOpenProject,
-    handlePack,
-    handleRedact,
-    handleUnpackSession,
-    toggleRight,
-    toggleSidebar,
-  ]);
+  const checkpointMode = boot?.checkpoint?.mode ?? "pis";
+  const externalCheckpointCommand = checkpointExternalCommand(checkpointMode);
+  const composerRef = useRef<ComposerHandle>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const composerDraft = active ? active.draft : draft;
+  const setComposerDraft = useCallback(
+    (text: string) => {
+      if (activeKey) useChat.getState().setDraft(activeKey, text);
+      else setDraft(text);
+    },
+    [activeKey],
+  );
+  const insertComposerCommand = useCallback(
+    (command: string) => {
+      if (composerRef.current) {
+        composerRef.current.insertCommand(command);
+        return;
+      }
+      const session = activeKey ? useChat.getState().activeSession() : undefined;
+      setComposerDraft(insertSlashCommand(session?.draft ?? draftRef.current, command));
+    },
+    [activeKey, setComposerDraft],
+  );
+
+  const actions = useMemo<PaletteAction[]>(
+    () =>
+      buildPaletteActions({
+        ready: Boolean(boot),
+        bindings,
+        checkpointMode,
+        insertComposerCommand,
+        load,
+        handleNewChat,
+        handleOpenProject,
+        handleClone,
+        handleCompact,
+        handlePack,
+        handleRedact,
+        handleImportSession,
+        handleUnpackSession,
+        choosePalette,
+        toggleRight,
+        toggleSidebar,
+        setWorktreeOpen,
+        setCheckpointsOpen,
+        setTreeOpen,
+        setCompactDialog,
+        setScheduleOpen,
+        setMCPOpen,
+        setSettingsOpen,
+        setRenameOpen,
+        setModelPickerOpen,
+        setLoginOpen,
+        setTrustOpen,
+        setVibeOpen,
+        setSecurityOpen,
+        setCollabOpen,
+        setRootsOpen,
+        setCollectConfirm,
+        setWebPreviewOpen,
+        setTrustInfo,
+      }),
+    [
+      boot,
+      bindings,
+      checkpointMode,
+      insertComposerCommand,
+      load,
+      handleNewChat,
+      handleOpenProject,
+      handleClone,
+      handleCompact,
+      handlePack,
+      handleRedact,
+      handleImportSession,
+      handleUnpackSession,
+      choosePalette,
+      toggleRight,
+      toggleSidebar,
+    ],
+  );
 
   if (fatal) {
     return (
@@ -1641,12 +1179,6 @@ export function App() {
   const closeNarrowSidebar = () => {
     if (window.matchMedia("(max-width: 900px)").matches) setSidebarOpen(false);
   };
-  const composerDraft = active ? active.draft : draft;
-  const setComposerDraft = (text: string) => {
-    if (activeKey) useChat.getState().setDraft(activeKey, text);
-    else setDraft(text);
-  };
-
   return (
     <div className="relative flex h-full bg-canvas text-fg">
       {sidebarOpen ? (
@@ -1735,7 +1267,16 @@ export function App() {
                 onCompactFocus={() => setCompactDialog({ mode: "compact" })}
                 onClearContext={() => void handleClearContext()}
                 onMoveWorktree={() => setWorktreeOpen(true)}
-                onCheckpoints={() => setCheckpointsOpen(true)}
+                onCheckpoints={
+                  checkpointMode === "off"
+                    ? undefined
+                    : () => {
+                        if (externalCheckpointCommand) {
+                          insertComposerCommand(externalCheckpointCommand);
+                        } else setCheckpointsOpen(true);
+                      }
+                }
+                externalCheckpointCommand={externalCheckpointCommand}
                 onHandoff={() => setCompactDialog({ mode: "handoff" })}
                 onShake={() => setCompactDialog({ mode: "shake" })}
                 onSchedule={() => setScheduleOpen(true)}
@@ -1760,7 +1301,7 @@ export function App() {
             {boot.pi.compatible &&
             !boot.settings.onboardingDismissed &&
             authStatus &&
-            !authStatus.ready ? (
+            (!authStatus.ready || !selected?.path) ? (
               <div className="pt-3">
                 <OnboardingChecklist
                   workspace={selected?.path}
@@ -1890,6 +1431,7 @@ export function App() {
               />
             ) : null}
             <Composer
+              ref={composerRef}
               draft={composerDraft}
               onDraft={setComposerDraft}
               onSubmit={() => void submit()}
@@ -2007,7 +1549,7 @@ export function App() {
         onTheme={(t) => void chooseTheme(t)}
         palette={colorPalette}
         onPalette={(p) => void choosePalette(p)}
-        onReload={() => void load()}
+        onReload={load}
         onMCP={() => {
           setSettingsOpen(false);
           setMCPOpen(true);
@@ -2111,12 +1653,20 @@ export function App() {
         onMoved={async (result) => {
           setWorktreeOpen(false);
           try {
-            const ws = await api.openProject(result.worktree);
-            await load();
-            const oldKey = useChat.getState().activeKey;
+            const ws: Workspace = {
+              path: result.worktree,
+              name:
+                result.branch ||
+                result.worktree.split(/[\\/]/).filter(Boolean).pop() ||
+                result.worktree,
+              lastOpened: new Date().toISOString(),
+            };
             const choice = await ensureTrust(ws);
             if (!choice.decided) return false;
-            setSelected(ws);
+            const opened = await api.openProject(result.worktree);
+            await load();
+            const oldKey = useChat.getState().activeKey;
+            setSelected(opened);
             const summary = await api.summarySession(result.session);
             await useChat.getState().openSummary({
               path: result.session,

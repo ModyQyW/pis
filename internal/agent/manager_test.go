@@ -6,6 +6,31 @@ import (
 	"testing"
 )
 
+func TestSessionByAgentsTokenSeparatesTokens(t *testing.T) {
+	m := NewManager(func(Event) {})
+	defer m.coalesce.Close()
+	m.sessions["a"] = &session{
+		info:        SessionInfo{ID: "a", Cwd: "workspace-a"},
+		toolsToken:  "tools-a",
+		agentsToken: "agents-a",
+	}
+	m.sessions["b"] = &session{
+		info:        SessionInfo{ID: "b", Cwd: "workspace-b"},
+		toolsToken:  "tools-b",
+		agentsToken: "agents-b",
+	}
+	id, cwd, ok := SessionByAgentsToken(m, "agents-b")
+	if !ok || id != "b" || cwd != "workspace-b" {
+		t.Fatalf("SessionByAgentsToken = %q, %q, %v", id, cwd, ok)
+	}
+	if _, _, ok := SessionByAgentsToken(m, "tools-b"); ok {
+		t.Fatal("a tools token resolved as an agents token")
+	}
+	if _, _, ok := SessionByAgentsToken(m, ""); ok {
+		t.Fatal("an empty token resolved")
+	}
+}
+
 func TestCloseAndShutdownBeforeProcessStarts(t *testing.T) {
 	m := NewManager(func(Event) {})
 

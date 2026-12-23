@@ -28,11 +28,12 @@ flowchart LR
 | `internal/app` | Projects, settings, repository settings, trust, notifications, diagnostics, session service, loopback agent endpoint |
 | `internal/auth` | pty terminal for `pi auth login` |
 | `internal/collab` | Session event recordings, replay entries, and token-protected read-only live viewer |
-| `internal/bridge` | Bundled pi extension: approvals, rules, plan mode, goals, budgets, loops, prewalk, advisor, stream rules, compaction, review, agents, memory, LSP/DAP, editing, archive, and SQLite tools. `bridge.go` embeds the main file and its helper modules (`policy.ts`, `rules.ts`, `workspace.ts`, `memory_store.ts`, `agents_client.ts`) and derives the extension version from their content hash. |
+| `internal/bridge` | Bundled pi extension: approvals, rules, plan mode, goals, budgets, loops, prewalk, advisor, stream rules, compaction, review, agents, memory, LSP/DAP, editing, archive, and SQLite tools. `bridge.go` embeds the main file and its helper modules and derives the extension version from their content hash. |
+| `internal/capbuf` | Bounded output buffer that keeps a fixed head and discards overflow without unbounded memory growth |
 | `internal/files` | File list, search, read-only preview for text, media, PDF, Office, archives, SQLite, and web pages |
 | `internal/forge` | PR/MR and issue reads and actions through the signed-in `gh` or `glab` CLI |
 | `internal/gitx` | Git status, diff, staging, commit, revert, worktrees, review diffs |
-| `internal/guard` | Detection of approval, plan, goal, and surface-control packages |
+| `internal/guard` | Detection of approval, plan, goal, checkpoint, and surface-control packages |
 | `internal/jsonx` | JSON with comments reader and regular-file checks |
 | `internal/mcp` | `mcp.json` reads and atomic writes |
 | `internal/memory` | Local append-only JSONL memory log |
@@ -133,9 +134,9 @@ Calls have timeouts. A timeout or a process exit returns an error. On process ex
 
 Git writes, forge calls, LSP, DAP, and agent runs do not enter the pi RPC stream.
 
-- `internal/gitx` runs `git` with a fixed timeout. Commit builds a temporary index when only selected files are committed.
+- `internal/gitx` runs `git` with the caller's context. Commit builds a temporary index when only selected files are committed.
 - `internal/forge` runs the user's `gh` or `glab`. PiS stores no token and reads no forge credentials.
-- `internal/app/agents_api.go` serves agent control on a loopback listener with a per-process random token. The token and URL are passed to the parent pi process, and the bridge's `pis_agent` tool calls the same endpoint.
+- `internal/app/agents_api.go` serves agent control on a loopback listener. Each session gets its own random bearer token; the server resolves the session ID and workspace from that token, and the bridge's `pis_agent` tool calls the same endpoint.
 - App bootstrap calls `guard.Inspect` once for the active workspace. It returns guard, conflict, plan, goal, and surface detection from one package scan.
  - The bridge starts one language server per workspace and one debug adapter per session on demand. It stops them when the workspace closes. The binaries are not bundled.
  - Memory reads and writes go to one JSONL file under the app data folder; the path is passed as `PIS_MEMORY_FILE`.

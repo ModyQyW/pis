@@ -63,6 +63,7 @@ func (s *Service) CreateCheckpoint(ctx context.Context, workspace, sessionID, la
 	if err != nil {
 		return Checkpoint{}, err
 	}
+	dir = repoRoot(ctx, dir)
 	sessSeg, err := sanitizeCheckpointSegment(sessionID)
 	if err != nil {
 		return Checkpoint{}, err
@@ -124,6 +125,7 @@ func (s *Service) ListCheckpoints(ctx context.Context, workspace, sessionID stri
 	if err != nil {
 		return nil, err
 	}
+	dir = repoRoot(ctx, dir)
 	prefix := checkpointRefPrefix("")
 	if strings.TrimSpace(sessionID) != "" {
 		sessSeg, err := sanitizeCheckpointSegment(sessionID)
@@ -187,6 +189,7 @@ func (s *Service) DiffCheckpoint(ctx context.Context, workspace, commit string) 
 	if err != nil {
 		return "", err
 	}
+	dir = repoRoot(ctx, dir)
 	commit = strings.TrimSpace(commit)
 	if !checkpointCommitRe.MatchString(commit) {
 		return "", errors.New("invalid checkpoint commit")
@@ -204,6 +207,7 @@ func (s *Service) RestoreCheckpoint(ctx context.Context, workspace, commit strin
 	if err != nil {
 		return err
 	}
+	dir = repoRoot(ctx, dir)
 	commit = strings.TrimSpace(commit)
 	if !checkpointCommitRe.MatchString(commit) {
 		return errors.New("invalid checkpoint commit")

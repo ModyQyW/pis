@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // File is one changed path.
@@ -101,10 +100,10 @@ func workspaceDir(workspace string) (string, error) {
 	return abs, nil
 }
 
+// run executes git with the caller's context. It adds no deadline so commits,
+// diffs, and restores can finish on large repositories or through slow hooks.
 func run(ctx context.Context, dir string, args ...string) (string, error) {
-	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(cctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	configureProcessGroup(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

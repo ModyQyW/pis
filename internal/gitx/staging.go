@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -215,12 +214,10 @@ func hasHead(ctx context.Context, dir string) bool {
 	return err == nil
 }
 
-// gitInput runs git with optional stdin and extra environment variables. Every
-// call gets an 8s budget unless the caller's context is shorter.
+// gitInput runs git with optional stdin and extra environment variables. The
+// caller's context controls cancellation and deadlines.
 func gitInput(ctx context.Context, dir, input string, env []string, args ...string) (string, error) {
-	cctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(cctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	configureProcessGroup(cmd)
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)

@@ -15,7 +15,7 @@ import (
 )
 
 // Version is the current settings schema version.
-const Version = 10
+const Version = 11
 
 // Theme is the application appearance.
 type Theme string
@@ -449,6 +449,10 @@ type Settings struct {
 	// standing goal, "off", or a detected goal package. An empty value means
 	// "pis".
 	GoalMode string `json:"goalMode,omitempty"`
+	// CheckpointMode selects the checkpoint implementation: "pis" for built-in
+	// Git tag checkpoints, "off" to disable them, or a detected checkpoint
+	// package such as "pi-rewind". An empty value means "pis".
+	CheckpointMode string `json:"checkpointMode,omitempty"`
 	// ComputerDisabled blocks every computer-control tool call in new chats
 	// through the bridge. Off by default, so tools stay available.
 	ComputerDisabled bool `json:"computerDisabled,omitempty"`
@@ -617,6 +621,10 @@ func merge(def, cfg Settings) Settings {
 		// Version 10 adds the opt-in web search tool. Older files keep it off.
 		if cfg.Version < 10 {
 			cfg.WebSearch = false
+		}
+		// Version 11 adds checkpointMode. Older files keep the built-in mode.
+		if cfg.Version < 11 {
+			cfg.CheckpointMode = ""
 		}
 		cfg.Version = Version
 	}

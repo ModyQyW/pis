@@ -845,6 +845,7 @@ export const useChat = create<Store>((set, get) => ({
                 status: "exited",
                 streaming: false,
                 error: ev.error || latest.error,
+                dialogs: [],
               },
             },
           };

@@ -137,5 +137,4 @@ The full list is in the [user guide](https://pis.modyqyw.top/guide/shortcuts).
 
 - [Design system](design-system.md)
 - [Feature implementation](features.md)
-- [Research](research.md)
 - [Testing](testing.md)

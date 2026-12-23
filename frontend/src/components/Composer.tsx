@@ -11,7 +11,8 @@ import {
   Target,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { insertSlashCommand } from "../lib/composer-command";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
 
@@ -33,6 +34,10 @@ import { deleteVimLine, handleVimNormal, type VimMode } from "../lib/vim";
 import { matchesDictationKey, startDictation, type DictationHandle } from "../lib/voice";
 import type { ContextBreakdown } from "../mygo";
 import type { Attachment, CommandInfo } from "../lib/pi-types";
+
+export type ComposerHandle = {
+  insertCommand: (command: string) => void;
+};
 
 export function Composer({
   draft,
@@ -68,6 +73,7 @@ export function Composer({
   voiceEnabled = false,
   dictationKey = "",
   sessionKey,
+  ref,
 }: {
   draft: string;
   onDraft: (text: string) => void;
@@ -106,8 +112,9 @@ export function Composer({
   voiceEnabled?: boolean;
   dictationKey?: string;
   sessionKey?: string;
+  ref?: Ref<ComposerHandle>;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const onDraftRef = useRef(onDraft);
   onDraftRef.current = onDraft;
   const [focused, setFocused] = useState(false);
@@ -244,7 +251,7 @@ export function Composer({
     onDraft(next);
     const pos = token.start + s.insert.length;
     requestAnimationFrame(() => {
-      const el = ref.current;
+      const el = textareaRef.current;
       if (el) {
         el.focus();
         el.setSelectionRange(pos, pos);
@@ -253,21 +260,26 @@ export function Composer({
     });
   };
 
-  const insertCommand = (command: string) => {
-    const next = draft.trim() ? `${draft.replace(/\s+$/, "")} /${command} ` : `/${command} `;
-    onDraft(next);
-    requestAnimationFrame(() => {
-      const el = ref.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(next.length, next.length);
-        setCursor(next.length);
-      }
-    });
-  };
+  const insertCommand = useCallback(
+    (command: string) => {
+      const next = insertSlashCommand(draft, command);
+      onDraftRef.current(next);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(next.length, next.length);
+          setCursor(next.length);
+        }
+      });
+    },
+    [draft],
+  );
+
+  useImperativeHandle(ref, () => ({ insertCommand }), [insertCommand]);
 
   useEffect(() => {
-    const el = ref.current;
+    const el = textareaRef.current;
     if (!el) return;
     el.style.height = "0px";
     el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
@@ -405,7 +417,7 @@ export function Composer({
             </div>
           ) : null}
           <textarea
-            ref={ref}
+            ref={textareaRef}
             value={draft}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.items)
@@ -440,7 +452,7 @@ export function Composer({
                   if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey) {
                     e.preventDefault();
                     e.stopPropagation();
-                    const el = ref.current;
+                    const el = textareaRef.current;
                     const pos = el ? el.selectionStart : draft.length;
                     const nextPos = Math.max(0, pos - 1);
                     setVimState("normal");
@@ -458,7 +470,7 @@ export function Composer({
                     pendingDelete.current = false;
                     return;
                   }
-                  const el = ref.current;
+                  const el = textareaRef.current;
                   if (e.key === "d") {
                     e.preventDefault();
                     if (pendingDelete.current) {
@@ -570,7 +582,7 @@ export function Composer({
             <Tooltip>
               <TooltipTrigger
                 onClick={() => {
-                  const el = ref.current;
+                  const el = textareaRef.current;
                   const at = el ? el.selectionStart : draft.length;
                   const next = `${draft.slice(0, at)}@${draft.slice(at)}`;
                   onDraft(next);

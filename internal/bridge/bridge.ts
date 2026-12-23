@@ -18,12 +18,12 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createAgentsClient } from "./agents_client";
-import { debugAdapterCommand, disposeDap, registerDapTools } from "./dap";
+import { debugAdapterCommand } from "./dap-config";
+import { disposeDap, registerDapTools } from "./dap";
 import { disposeLsp, registerLspTools } from "./lsp";
 import { createMemoryStore, MAX_MEMORIES, type MemoryEntry } from "./memory_store";
 import {
   COMPLETE_TOOL,
-  DANGEROUS_BASH,
   EVAL_COMMAND,
   FD_ACTION,
   FIND_ACTION,
@@ -43,6 +43,7 @@ import {
   SENSITIVE,
   SENSITIVE_NAME,
   TEE_TARGET,
+  dangerousShellRisk,
   isMutatingExtra,
   isNoisePath,
   isPlanTool,
@@ -52,6 +53,7 @@ import {
   planPowerShellRisk,
   planShellRisk,
   shellFlagRisk,
+  shellPatternText,
   shellWordTokens,
   surfaceKind,
 } from "./policy";
@@ -76,7 +78,6 @@ const MEMORY_FILE = process.env.PIS_MEMORY_FILE || "";
 const MEMORY_PROMPT_MAX = 4000;
 const AGENTS_URL = process.env.PIS_AGENTS_URL || "";
 const AGENTS_TOKEN = process.env.PIS_AGENTS_TOKEN || "";
-const PARENT_SESSION = process.env.PIS_SESSION_ID || "";
 const AGENT_DIR = (process.env.PI_CODING_AGENT_DIR || "").replace(/\\/g, "/");
 const ROOTS_FILE = process.env.PIS_ROOTS_FILE || "";
 
@@ -248,6 +249,12 @@ export default function (pi: ExtensionAPI) {
   let savedTools: string[] | null = null;
   const grants = new Set<string>();
 
+  const isPlanFile = (p: string) => {
+    if (!p) return false;
+    const full = resolve(WORKSPACE, expandPath(p));
+    return full === PLAN_FILE && realPath(p) === realPath(PLAN_FILE);
+  };
+
   const pathRisk = (p: string, mode: "read" | "write" | "search") => {
     if (!p) return null;
     const full = resolve(WORKSPACE, expandPath(p));
@@ -260,6 +267,9 @@ export default function (pi: ExtensionAPI) {
     if (SENSITIVE.test(fullNorm) || SENSITIVE.test(realNorm)) {
       return "path looks sensitive (credentials or secrets)";
     }
+    // The session plan file is PiS-controlled user data. On Linux it lives
+    // under ~/.config/pis, which protected-path rules otherwise reject.
+    if (isPlanFile(p)) return null;
     if (mode === "read" || mode === "search") {
       if (
         PROTECTED_READ.test(fullNorm) ||
@@ -275,7 +285,6 @@ export default function (pi: ExtensionAPI) {
     if (PROTECTED_WRITE.test(fullNorm) || PROTECTED_WRITE.test(realNorm)) {
       return "path is protected (repository or agent configuration)";
     }
-    if (mode === "write" && full === PLAN_FILE && real === realPath(PLAN_FILE)) return null;
     if (!insideRoot) {
       return "path is outside the workspace";
     }
@@ -310,17 +319,18 @@ export default function (pi: ExtensionAPI) {
 
   const bashRisk = (command: string) => {
     if (!command.trim()) return null;
-    if (INTERPRETER_INLINE.test(command)) return "inline interpreter code can do anything";
-    if (PYTHON_MODULE.test(command)) return "python module invocation can do anything";
-    if (SCRIPT_INTERPRETER.test(command) || SCRIPT_RUNTIME.test(command)) {
+    const pattern = shellPatternText(command);
+    if (INTERPRETER_INLINE.test(pattern)) return "inline interpreter code can do anything";
+    if (PYTHON_MODULE.test(pattern)) return "python module invocation can do anything";
+    if (SCRIPT_INTERPRETER.test(pattern) || SCRIPT_RUNTIME.test(pattern)) {
       return "script interpreter runs arbitrary code";
     }
-    if (EVAL_COMMAND.test(command)) return "eval runs a constructed command";
-    if (/\$\(|`/.test(command)) return "shell command substitution can run hidden commands";
-    if (/[<>]\(/.test(command)) return "shell process substitution can run hidden commands";
-    if (FIND_ACTION.test(command)) return "find can delete or execute";
-    if (FD_ACTION.test(command)) return "fd can execute a command";
-    if (/\bgit\s+(?:-c|--config-env(?:\b|=))/.test(command)) {
+    if (EVAL_COMMAND.test(pattern)) return "eval runs a constructed command";
+    if (/\$\(|`/.test(pattern)) return "shell command substitution can run hidden commands";
+    if (/[<>]\(/.test(pattern)) return "shell process substitution can run hidden commands";
+    if (FIND_ACTION.test(pattern)) return "find can delete or execute";
+    if (FD_ACTION.test(pattern)) return "fd can execute a command";
+    if (/\bgit\s+(?:-c|--config-env(?:\b|=))/.test(pattern)) {
       return "git config override can run a program";
     }
     const flagRisk = shellFlagRisk(command);
@@ -352,16 +362,15 @@ export default function (pi: ExtensionAPI) {
         }
       }
     }
-    for (const rule of DANGEROUS_BASH) {
-      if (rule.re.test(command)) return `destructive shell command: ${rule.label}`;
-    }
-    if (/\bdd\b[^\n]*\bof=/.test(command)) return "raw disk write";
-    const tee = TEE_TARGET.exec(command);
+    const dangerous = dangerousShellRisk(command);
+    if (dangerous) return `destructive shell command: ${dangerous}`;
+    if (/\bdd\b[^\n]*\bof=/.test(pattern)) return "raw disk write";
+    const tee = TEE_TARGET.exec(pattern);
     if (tee) {
       const risk = shellWriteRisk(tee[1] ?? "");
       if (risk) return `tee writes a file: ${risk}`;
     }
-    for (const match of command.matchAll(REDIRECT_TARGET)) {
+    for (const match of pattern.matchAll(REDIRECT_TARGET)) {
       const risk = shellWriteRisk(match[1] ?? "");
       if (risk) return `redirect writes a file: ${risk}`;
     }
@@ -403,8 +412,18 @@ export default function (pi: ExtensionAPI) {
         }
         continue;
       }
-      if (SENSITIVE.test(full)) return `command touches a sensitive file: ${token}`;
-      if (PROTECTED_WRITE.test(full) || PROTECTED_READ.test(full)) {
+      const real = realPath(token);
+      const fullNorm = full.replace(/\\/g, "/");
+      const realNorm = real.replace(/\\/g, "/");
+      if (SENSITIVE.test(fullNorm) || SENSITIVE.test(realNorm)) {
+        return `command touches a sensitive file: ${token}`;
+      }
+      if (
+        PROTECTED_WRITE.test(fullNorm) ||
+        PROTECTED_WRITE.test(realNorm) ||
+        PROTECTED_READ.test(fullNorm) ||
+        PROTECTED_READ.test(realNorm)
+      ) {
         return `command touches a protected path: ${token}`;
       }
       if (!insideWorkspace(token)) return `command reaches outside the workspace: ${token}`;
@@ -555,12 +574,6 @@ export default function (pi: ExtensionAPI) {
     const current = pi.getActiveTools?.() ?? [];
     const next = current.filter(surfaceAllowed);
     if (next.length !== current.length) pi.setActiveTools?.(next);
-  };
-
-  const isPlanFile = (p: string) => {
-    if (!p) return false;
-    const full = resolve(WORKSPACE, expandPath(p));
-    return full === PLAN_FILE && realPath(p) === realPath(PLAN_FILE);
   };
 
   const planInstructions = () => PLAN_INSTRUCTIONS.replace("{PLAN_FILE}", PLAN_FILE);
@@ -965,7 +978,7 @@ export default function (pi: ExtensionAPI) {
             if (!agent || !task) return toolText("spawn needs agent and task.");
             const run = await agents.request("/spawn", {
               method: "POST",
-              body: { agent, task, parent: PARENT_SESSION },
+              body: { agent, task },
               timeoutMs: 120_000,
             });
             const runId = asText(run.id);

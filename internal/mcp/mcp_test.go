@@ -282,6 +282,44 @@ func TestListWithoutWorkspaceIgnoresLaunchProject(t *testing.T) {
 	}
 }
 
+func TestProjectSymlinksAreRejected(t *testing.T) {
+	agentDir := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+
+	t.Run("pi directory", func(t *testing.T) {
+		workspace := t.TempDir()
+		outside := t.TempDir()
+		if err := os.Symlink(outside, filepath.Join(workspace, ".pi")); err != nil {
+			t.Skipf("symlink not available: %v", err)
+		}
+		if err := Add(workspace, AddRequest{Name: "docs", Command: "tool", Local: true}); err == nil {
+			t.Fatal("write through a symlinked .pi directory succeeded")
+		}
+		if _, err := os.Stat(filepath.Join(outside, "mcp.json")); !os.IsNotExist(err) {
+			t.Fatalf("outside mcp.json was touched: %v", err)
+		}
+	})
+	t.Run("mcp file", func(t *testing.T) {
+		workspace := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(workspace, ".pi"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(t.TempDir(), "mcp.json")
+		if err := os.Symlink(target, filepath.Join(workspace, ".pi", "mcp.json")); err != nil {
+			t.Skipf("symlink not available: %v", err)
+		}
+		if err := Add(workspace, AddRequest{Name: "docs", Command: "tool", Local: true}); err == nil {
+			t.Fatal("write through a symlinked mcp.json succeeded")
+		}
+		if _, err := os.Stat(target); !os.IsNotExist(err) {
+			t.Fatalf("outside target was touched: %v", err)
+		}
+		if _, err := List(workspace); err == nil {
+			t.Fatal("read through a symlinked mcp.json succeeded")
+		}
+	})
+}
+
 func TestWriteKeepsDanglingSymlink(t *testing.T) {
 	agentDir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)

@@ -12,7 +12,13 @@ import { FormSection } from "../ui/form-section";
 import { InfoTip } from "../ui/info-tip";
 import { SectionLabel } from "../ui/section-label";
 import { ConfirmDialog } from "../ConfirmDialog";
-import { GOAL_LINKS, GUARD_LINKS, SourceOption, integrationNote } from "./SourceOption";
+import {
+  CHECKPOINT_LINKS,
+  GOAL_LINKS,
+  GUARD_LINKS,
+  SourceOption,
+  integrationNote,
+} from "./SourceOption";
 import { useSettingsSave } from "./useSettingsSave";
 
 function useDisablePackage(
@@ -640,5 +646,95 @@ export function GoalSection({
         onConfirm={() => void disablePackage()}
       />
     </>
+  );
+}
+
+export function CheckpointsSection({
+  boot,
+  onReload,
+  docsBase,
+}: {
+  boot: Bootstrap;
+  onReload: () => void;
+  docsBase: string;
+}) {
+  const { busy, savePref } = useSettingsSave(onReload);
+  const mode = boot.checkpoint?.mode ?? "pis";
+  const installed = boot.checkpoint?.installed ?? [];
+  const rewind = installed.find((pkg) => pkg.mode === "pi-rewind");
+  return (
+    <FormSection
+      title={tr("Checkpoints")}
+      titleInfo={
+        <InfoTip label={tr("About checkpoints")}>
+          {tr(
+            "A checkpoint saves tracked workspace files so you can compare or restore them. You can use PiS built-in checkpoints, pi-rewind, or turn checkpoints off.",
+          )}
+        </InfoTip>
+      }
+      description={tr("Choose how workspace snapshots and rewind actions work.")}
+    >
+      <SectionLabel>{tr("Checkpoint source")}</SectionLabel>
+      <div className="mt-2 flex flex-col gap-2">
+        <SourceOption
+          title={tr("PiS built-in")}
+          badge={mode === "pis" ? tr("Active") : tr("Available")}
+          selected={mode === "pis"}
+          disabled={busy}
+          note={tr(
+            "Save Git snapshots of tracked files at any time and restore them from the Checkpoints dialog.",
+          )}
+          href={`${docsBase}/guide/settings`}
+          onSelect={() => void savePref({ checkpointMode: "pis" })}
+        />
+        <SourceOption
+          title="pi-rewind"
+          badge={rewind ? tr("Installed") : tr("Not installed")}
+          selected={mode === "pi-rewind"}
+          disabled={busy || !rewind}
+          note={
+            rewind
+              ? tr("Installed · {source}. Uses the /rewind command.", {
+                  source: rewind.source,
+                })
+              : tr("Not installed. Install the package, then reopen Settings.")
+          }
+          href={CHECKPOINT_LINKS["pi-rewind"]}
+          onSelect={() => void savePref({ checkpointMode: "pi-rewind" })}
+        />
+        {installed
+          .filter((pkg) => pkg.mode.startsWith("declared:"))
+          .map((pkg) => (
+            <SourceOption
+              key={pkg.mode}
+              title={pkg.source}
+              badge={tr("Installed")}
+              selected={mode === pkg.mode}
+              disabled={busy}
+              note={tr("Installed · {source}. Uses the /rewind command.", {
+                source: pkg.source,
+              })}
+              href={`${docsBase}/guide/settings`}
+              onSelect={() => void savePref({ checkpointMode: pkg.mode })}
+            />
+          ))}
+        <SourceOption
+          title={tr("Disable checkpoints")}
+          badge={mode === "off" ? tr("Active") : tr("Available")}
+          selected={mode === "off"}
+          disabled={busy}
+          note={tr("Hide the Checkpoints action and add no snapshots.")}
+          onSelect={() => void savePref({ checkpointMode: "off" })}
+        />
+      </div>
+      <p className="mt-2.5 flex items-start gap-2 text-micro leading-5 text-faint">
+        <Info size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <span>
+          {tr(
+            "PiS never disables or edits an installed checkpoint package. Selecting one only changes what the Checkpoints action runs.",
+          )}
+        </span>
+      </p>
+    </FormSection>
   );
 }

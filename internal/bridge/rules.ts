@@ -156,7 +156,8 @@ export function createRules({
     if (!path) return out;
     try {
       const text = readFileSync(path, "utf8");
-      for (const line of text.split("\n")) {
+      // Read newest grants first so the cap drops the oldest entries.
+      for (const line of text.split("\n").reverse()) {
         if (!line.trim()) continue;
         try {
           const grant = JSON.parse(line) as {

@@ -193,6 +193,8 @@ The link contains the access token. Give it only to people who may read the sess
 
 PiS can open multiple sessions. Each session has its own pi process.
 
+When more than one session is open, the sidebar shows an Active sessions list. Each row shows a state: Needs input, Working, Starting pi…, Stopped, or Open. Click a row to switch to that session.
+
 PiS can send a system notification when a background run finishes. The setting is in Settings.
 
 If sessions are running, PiS asks before you quit. Quit and stop stops all sessions.

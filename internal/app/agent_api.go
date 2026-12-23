@@ -57,6 +57,9 @@ func (a *AgentAPI) Start(ctx context.Context, req agent.StartRequest) (agent.Ses
 		}
 		clean.Path = abs
 	}
+	if strings.TrimSpace(clean.Cwd) == "" && clean.Path != "" {
+		clean.Cwd = strings.TrimSpace(agent.SessionCwd(clean.Path))
+	}
 	if cwd := strings.TrimSpace(clean.Cwd); cwd != "" && a.app != nil {
 		info, err := a.app.WorkspaceTrust(cwd)
 		if err != nil {

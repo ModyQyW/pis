@@ -27,6 +27,9 @@ func runFakePi() {
 	if path := os.Getenv("PIS_FAKE_PI_ENV"); path != "" {
 		_ = os.WriteFile(path, []byte(strings.Join(os.Environ(), "\n")+"\n"), 0o600)
 	}
+	if path := os.Getenv("PIS_FAKE_PI_ARGS"); path != "" {
+		_ = os.WriteFile(path, []byte(strings.Join(os.Args, "\n")+"\n"), 0o600)
+	}
 	reader := bufio.NewReader(os.Stdin)
 	for {
 		line, err := reader.ReadBytes('\n')

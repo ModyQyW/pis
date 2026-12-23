@@ -516,7 +516,9 @@ function VoiceSettings({ settings, busy, setBusy, savePref }: SectionProps) {
         label={t("Speak assistant replies")}
       />
       <p className="text-micro leading-5 text-faint">
-        {t("Dictation uses the browser speech engine when it is available.")}
+        {t(
+          "Dictation and spoken replies use the system speech engine through the desktop webview. Support and voices depend on the platform, and PiS bundles no speech model.",
+        )}
       </p>
       <Button variant="primary" size="sm" disabled={busy} onClick={() => void save()}>
         {t("Save voice")}

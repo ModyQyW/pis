@@ -27,10 +27,26 @@ var (
 	bridgeSource string
 	//go:embed lsp.ts
 	lspSource string
+	//go:embed lsp-client.ts
+	lspClientSource string
+	//go:embed lsp-helpers.ts
+	lspHelpersSource string
+	//go:embed lsp-types.ts
+	lspTypesSource string
 	//go:embed dap.ts
 	dapSource string
+	//go:embed dap-channel.ts
+	dapChannelSource string
+	//go:embed dap-config.ts
+	dapConfigSource string
+	//go:embed dap-protocol.ts
+	dapProtocolSource string
+	//go:embed dap-session.ts
+	dapSessionSource string
 	//go:embed workflows.ts
 	workflowsSource string
+	//go:embed workflows-helpers.ts
+	workflowsHelpersSource string
 	//go:embed tools_extra.ts
 	toolsExtraSource string
 	//go:embed tools_web.ts
@@ -48,17 +64,25 @@ var (
 )
 
 var files = map[string]string{
-	entryFile:          bridgeSource,
-	"lsp.ts":           lspSource,
-	"dap.ts":           dapSource,
-	"workflows.ts":     workflowsSource,
-	"tools_extra.ts":   toolsExtraSource,
-	"tools_web.ts":     toolsWebSource,
-	"policy.ts":        policySource,
-	"rules.ts":         rulesSource,
-	"workspace.ts":     workspaceSource,
-	"memory_store.ts":  memoryStoreSource,
-	"agents_client.ts": agentsClientSource,
+	entryFile:              bridgeSource,
+	"lsp.ts":               lspSource,
+	"lsp-client.ts":        lspClientSource,
+	"lsp-helpers.ts":       lspHelpersSource,
+	"lsp-types.ts":         lspTypesSource,
+	"dap.ts":               dapSource,
+	"dap-channel.ts":       dapChannelSource,
+	"dap-config.ts":        dapConfigSource,
+	"dap-protocol.ts":      dapProtocolSource,
+	"dap-session.ts":       dapSessionSource,
+	"workflows.ts":         workflowsSource,
+	"workflows-helpers.ts": workflowsHelpersSource,
+	"tools_extra.ts":       toolsExtraSource,
+	"tools_web.ts":         toolsWebSource,
+	"policy.ts":            policySource,
+	"rules.ts":             rulesSource,
+	"workspace.ts":         workspaceSource,
+	"memory_store.ts":      memoryStoreSource,
+	"agents_client.ts":     agentsClientSource,
 }
 
 // Version is the first 12 hex characters of the SHA-256 digest of the

@@ -597,8 +597,8 @@ A user who already runs pi gets the version that the terminal uses, so the GUI
 and CLI do not mix versions. The bundled copy is a known fallback. `Use
 built-in` is a stored choice, not a side effect of an empty path. The bundle
 remains about 100 MB. Updates still download the full archive because deltas
-are off. A newer bundled version needs a PiS release, or the managed download
-in the roadmap. A signed build that starts the bundled pi is still not tested.
+are off. A newer bundled version needs a PiS release, or a future managed
+download. A signed build that starts the bundled pi is still not tested.
 
 **Alternatives.** Keep the bundled copy first and show a notice when a newer
 installed pi exists (rejected: most users keep the older copy, and the version
@@ -793,12 +793,12 @@ rely on another guard extension (not available to every user).
   - When the user clicks "Send comments to next prompt", the frontend formats the pending comments as a compact Markdown block (file path, line number, quoted snippet, comment text), appends it to the composer draft, and clears the sent comment state only after the send succeeds (preserving drafts on failure per ADR-030).
   - Do not persist diff comments to disk or add a new backend database table in `0.1.0`.
 
-A-03 stays deferred in the 0.1.0 roadmap and has no visible control.
+A-03 ships manual file checkpoints in 0.0.47. The Checkpoints settings section selects the built-in Git tags, an installed or declared checkpoint package, or off. See [Feature implementation](features.md).
 
-- **A-03 (turn checkpoints):**
-  - Do not invent a custom snapshot directory or database. Use Git shadow refs (`refs/pis/checkpoints/<sessionKey>/<turnIndex>`) or keep A-03 strictly scoped to Git repositories with a clear disabled message in non-Git folders.
-  - Creating a checkpoint must never alter `HEAD`, the active branch, or the user's index/staging area. Restore must require an explicit confirmation dialog showing the affected file count.
-  - If A-03 is deferred past `0.1.0`, record that decision in `CHANGELOG.md` and keep the button hidden rather than shipping a stub.
+- **A-03 (file checkpoints):**
+  - Do not invent a custom snapshot directory or database. Store tracked working tree snapshots as annotated Git tags under `refs/pis/checkpoints/<sessionID>/<id>`.
+  - Creating a checkpoint must never alter `HEAD`, the active branch, or the index. Restore must require an explicit confirmation dialog and restore tracked files to the checkpoint. It does not remove untracked files.
+  - When a checkpoint package is selected, the Checkpoints action inserts `/rewind` instead of opening the built-in dialog.
 
 **Consequences.** Zero new databases and zero changes to pi's JSONL format. Draft comments behave like ordinary composer text and work offline. Non-Git directories stay honest about lacking checkpoint support.
 

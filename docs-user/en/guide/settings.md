@@ -272,6 +272,21 @@ The document button opens the package repository, or this page for the built-in 
 
 See [Composer](/guide/composer) for the Goal button.
 
+## Checkpoints
+
+This section selects the checkpoint source.
+
+- **PiS built-in**: PiS saves Git snapshots of tracked files. You can save and restore them from the Checkpoints dialog.
+- **`pi-rewind`**: PiS detects the package. Install it and reopen Settings to select it. The Checkpoints action then runs the `/rewind` command.
+- **Detected packages**: a package declared in pi settings or project settings can also appear here. Select it to run its `/rewind` command.
+- **Disable checkpoints**: PiS hides the Checkpoints action and adds no snapshots.
+
+PiS does not disable or edit an installed checkpoint package. The selection changes only what the Checkpoints action runs. An uninstalled package is disabled.
+
+The document button opens the package repository, or this page for the built-in source.
+
+See [Changes and files](/guide/changes) for the Checkpoints dialog.
+
 ## Prewalk
 
 Prewalk starts a task with a strong model, then switches after the first successful edit. Choose one source:
@@ -322,7 +337,7 @@ If a selected external package is not installed or not loaded by pi, PiS falls b
 
 ## Voice
 
-Voice uses the browser speech engine. Support depends on the webview.
+Voice uses the system speech engine through the desktop webview. Support and voices depend on the platform.
 
 - Turn on Enable dictation and spoken replies.
 - Set an optional dictation shortcut, such as `Mod+Shift+D`.

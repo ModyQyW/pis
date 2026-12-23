@@ -5,16 +5,16 @@ import { toast } from "../../lib/toast";
 import type { Preferences } from "../../mygo";
 
 /**
- * Saves preferences and reloads the bootstrap state. The returned busy state
- * covers only the request and resets after the save finishes.
+ * Saves preferences and waits for the bootstrap reload. The returned busy
+ * state covers both requests and resets after the reload finishes.
  */
-export function useSettingsSave(onReload: () => void) {
+export function useSettingsSave(onReload: () => void | Promise<void>) {
   const [busy, setBusy] = useState(false);
   const savePref = async (pref: Preferences): Promise<boolean> => {
     setBusy(true);
     try {
       await api.setPreferences(pref);
-      onReload();
+      await onReload();
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));

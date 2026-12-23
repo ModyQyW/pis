@@ -32,6 +32,7 @@ if (pidFile) {
 const noRename = process.env.FAKE_LSP_NO_RENAME === "1";
 const outside = process.env.FAKE_LSP_OUTSIDE === "1";
 const pullDiagnostics = process.env.FAKE_LSP_PULL === "1";
+const oversized = process.env.FAKE_LSP_OVERSIZED === "1";
 const crashFile = process.env.FAKE_LSP_CRASH_FILE || "";
 
 let buffer = Buffer.alloc(0);
@@ -152,6 +153,10 @@ function handle(message) {
     return;
   }
   if (message.method === "textDocument/definition") {
+    if (oversized) {
+      process.stdout.write("X".repeat(70000));
+      return;
+    }
     if (crashFile && !existsSync(crashFile)) {
       writeFileSync(crashFile, "crashed");
       process.exit(1);
@@ -257,6 +262,7 @@ beforeEach(() => {
   delete process.env.FAKE_LSP_NO_RENAME;
   delete process.env.FAKE_LSP_OUTSIDE;
   delete process.env.FAKE_LSP_PULL;
+  delete process.env.FAKE_LSP_OVERSIZED;
   process.env.PIS_LSP_SERVERS = JSON.stringify({
     go: {
       extensions: [".go"],
@@ -283,6 +289,7 @@ afterEach(async () => {
   delete process.env.FAKE_LSP_NO_RENAME;
   delete process.env.FAKE_LSP_OUTSIDE;
   delete process.env.FAKE_LSP_PULL;
+  delete process.env.FAKE_LSP_OVERSIZED;
   delete process.env.FAKE_LSP_CRASH_FILE;
   rmSync(root, { recursive: true, force: true });
 });
@@ -345,6 +352,16 @@ describe("lsp tools", () => {
     expect(readFileSync(join(root, "b.go"), "utf8")).toBe(
       "package main\n\nfunc useGreet() { hello() }\n",
     );
+  });
+
+  it("rejects an oversized frame header and stops the server", async () => {
+    process.env.FAKE_LSP_OVERSIZED = "1";
+    const text = await call("pis_lsp_definition", {
+      path: "a.go",
+      line: greetInA.line,
+      column: greetInA.column,
+    });
+    expect(text).toContain("oversized header");
   });
 
   it("rejects an invalid identifier without touching files", async () => {

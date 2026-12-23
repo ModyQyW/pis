@@ -134,6 +134,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     keywords: ["Goal", "pi-goal-x", "pi-codex-goal", "objective", "disable goal"],
   },
   {
+    id: "checkpoints",
+    category: "agents",
+    source: "general",
+    label: "Checkpoints",
+    keywords: ["Checkpoints", "rewind", "pi-rewind", "snapshot", "restore", "disable checkpoints"],
+  },
+  {
     id: "prewalk",
     category: "agents",
     source: "general",

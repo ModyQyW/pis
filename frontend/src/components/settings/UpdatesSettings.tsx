@@ -120,6 +120,11 @@ export function UpdatesSection({ boot, onReload }: { boot: Bootstrap; onReload: 
                 version: update?.current ?? boot.appVersion,
               })}
       </p>
+      <p className="mt-1.5 text-micro leading-5 text-faint">
+        {tr(
+          "macOS builds are ad-hoc signed and not notarized unless repository signing secrets are set. Windows installers are not code-signed.",
+        )}
+      </p>
       {update?.blocked ? (
         <p className="mt-1.5 text-micro leading-5 text-warning">
           {tr("A chat is running. Stop it before you update.")}

@@ -407,4 +407,28 @@ describe("chat store", () => {
     useChat.getState().dismissDialog("dialog-1", "d1");
     expect(useChat.getState().sessions["dialog-1"]?.dialogs).toHaveLength(0);
   });
+
+  it("clears pending dialogs when the session exits", async () => {
+    mocks.startSession.mockResolvedValue(info("exit-1"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    useChat.getState().applyEvent({
+      sessionId: "exit-1",
+      kind: "extension-ui",
+      raw: {
+        type: "extension_ui_request",
+        id: "d1",
+        method: "select",
+        title: "Pick",
+        options: ["A", "B"],
+      },
+    });
+    expect(useChat.getState().sessions["exit-1"]?.dialogs).toHaveLength(1);
+    useChat.getState().applyEvent({
+      sessionId: "exit-1",
+      kind: "status",
+      status: "exited",
+    });
+    expect(useChat.getState().sessions["exit-1"]?.status).toBe("exited");
+    expect(useChat.getState().sessions["exit-1"]?.dialogs).toHaveLength(0);
+  });
 });
