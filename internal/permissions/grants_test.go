@@ -1,8 +1,10 @@
 package permissions
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +54,31 @@ func TestClearGrants(t *testing.T) {
 	}
 	if err := ClearGrants(path); err != nil {
 		t.Fatalf("clear missing file: %v", err)
+	}
+}
+
+func TestReadGrantsKeepsNewestFirst(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "grants.jsonl")
+	var b strings.Builder
+	for i := range MaxGrants + 25 {
+		fmt.Fprintf(&b, "{\"tool\":\"bash\",\"command\":\"cmd-%03d\"}\n", i)
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := ReadGrants(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(grants) != MaxGrants {
+		t.Fatalf("len(grants) = %d, want %d", len(grants), MaxGrants)
+	}
+	wantFirst := fmt.Sprintf("cmd-%03d", MaxGrants+24)
+	if grants[0].Command != wantFirst {
+		t.Fatalf("newest grant = %q, want %q", grants[0].Command, wantFirst)
+	}
+	wantLast := fmt.Sprintf("cmd-%03d", 25)
+	if grants[len(grants)-1].Command != wantLast {
+		t.Fatalf("oldest kept grant = %q, want %q", grants[len(grants)-1].Command, wantLast)
 	}
 }

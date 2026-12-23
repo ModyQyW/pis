@@ -47,6 +47,7 @@ type indexFile struct {
 // and size. A non-empty path persists the cache between launches.
 type Index struct {
 	mu      sync.Mutex
+	saveMu  sync.Mutex
 	path    string
 	entries map[string]indexEntry
 	loaded  bool
@@ -274,6 +275,8 @@ func (idx *Index) Save() error {
 	if idx == nil || idx.path == "" {
 		return nil
 	}
+	idx.saveMu.Lock()
+	defer idx.saveMu.Unlock()
 	idx.mu.Lock()
 	idx.loadLocked()
 	if !idx.dirty {

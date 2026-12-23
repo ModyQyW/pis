@@ -35,8 +35,8 @@ func (s *Service) AuthReady(workspace string) AuthStatus {
 	defer cancel()
 	cfg := settingsSnapshot(s)
 	st := piinfo.Discover(ctx, cfg.PiPath, cfg.PiBundled)
-	if !st.Found {
-		return AuthStatus{Error: "pi was not found"}
+	if err := piStatusError(st); err != nil {
+		return AuthStatus{Error: err.Error()}
 	}
 	snap, err := s.Inspect(workspace)
 	if err != nil && snap.Defaults.Provider == "" {

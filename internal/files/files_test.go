@@ -47,3 +47,16 @@ func TestReadStaysInsideWorkspaceAfterSymlinks(t *testing.T) {
 		t.Fatalf("text = %q", view.Text)
 	}
 }
+
+func TestEmptyWorkspaceRejected(t *testing.T) {
+	svc := New()
+	if _, err := svc.List("", 10); err == nil {
+		t.Fatal("List must reject an empty workspace")
+	}
+	if _, err := svc.Read("", "go.mod", 0); err == nil {
+		t.Fatal("Read must reject an empty workspace")
+	}
+	if _, err := svc.Preview("", "go.mod", 0); err == nil {
+		t.Fatal("Preview must reject an empty workspace")
+	}
+}

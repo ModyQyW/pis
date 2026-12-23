@@ -1,7 +1,7 @@
 package permissions
 
 import (
-	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -52,13 +52,40 @@ func ReadGrants(path string) ([]Grant, error) {
 	}
 	defer file.Close()
 
+	// Read the tail newest-first to match the bridge's grant loader.
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	dropFirst := false
+	if info.Size() > MaxGrantSize {
+		start := info.Size() - MaxGrantSize
+		if _, err := file.Seek(start-1, io.SeekStart); err != nil {
+			return nil, err
+		}
+		var prev [1]byte
+		if _, err := io.ReadFull(file, prev[:]); err != nil {
+			return nil, err
+		}
+		dropFirst = prev[0] != '\n'
+	}
+	data, err := io.ReadAll(io.LimitReader(file, MaxGrantSize))
+	if err != nil {
+		return nil, err
+	}
+	lines := bytes.Split(data, []byte("\n"))
+	if dropFirst && len(lines) > 0 {
+		lines = lines[1:]
+	}
 	out := []Grant{}
 	seen := map[string]bool{}
-	scanner := bufio.NewScanner(io.LimitReader(file, MaxGrantSize))
-	scanner.Buffer(make([]byte, 0, 64<<10), MaxGrantSize+1)
-	for scanner.Scan() {
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := bytes.TrimSpace(lines[i])
+		if len(line) == 0 {
+			continue
+		}
 		var grant Grant
-		if json.Unmarshal(scanner.Bytes(), &grant) != nil {
+		if json.Unmarshal(line, &grant) != nil {
 			continue
 		}
 		grant.Tool = strings.TrimSpace(grant.Tool)
@@ -76,9 +103,6 @@ func ReadGrants(path string) ([]Grant, error) {
 		if len(out) == MaxGrants {
 			break
 		}
-	}
-	if err := scanner.Err(); err != nil && !errors.Is(err, io.EOF) {
-		return out, err
 	}
 	return out, nil
 }

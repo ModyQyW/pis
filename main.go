@@ -227,6 +227,7 @@ func main() {
 		}
 	})
 	var quitting atomic.Bool
+	var quitPrompting atomic.Bool
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
 		if quitting.Load() || e.SessionEnding {
 			return
@@ -236,17 +237,12 @@ func main() {
 			return
 		}
 		e.PreventDefault()
+		if !quitPrompting.CompareAndSwap(false, true) {
+			return
+		}
 		go func() {
-			result, err := mygo.Dialog.Message(mygo.MessageOptions{
-				Type:               mygo.MessageWarning,
-				Title:              "Sessions are running",
-				Message:            fmt.Sprintf("%d session%s still working. Quit and stop the runs?", n, plural(n)),
-				Detail:             "PiS will stop the pi processes. Session files stay on disk and can be resumed.",
-				Buttons:            []string{"Cancel", "Quit and Stop"},
-				DefaultButton:      0,
-				CancelButton:       0,
-				DestructiveButtons: []int{1},
-			})
+			defer quitPrompting.Store(false)
+			result, err := mygo.Dialog.Message(quitPromptOptions(n, app.ActiveLocale()))
 			if err != nil || result.Button != 1 {
 				return
 			}
@@ -328,11 +324,35 @@ func changesUpdateGate(ev agent.Event) bool {
 	return false
 }
 
-func plural(n int) string {
-	if n == 1 {
-		return ""
+// quitPromptOptions builds the localized confirmation dialog shown when the
+// user quits while one or more sessions are running.
+func quitPromptOptions(n int, locale string) mygo.MessageOptions {
+	if locale == "zh" {
+		return mygo.MessageOptions{
+			Type:               mygo.MessageWarning,
+			Title:              "会话正在运行",
+			Message:            fmt.Sprintf("有 %d 个会话仍在运行。是否退出并停止运行？", n),
+			Detail:             "PiS 会停止 pi 进程。会话文件会保留在磁盘上，之后可以恢复。",
+			Buttons:            []string{"取消", "退出并停止"},
+			DefaultButton:      0,
+			CancelButton:       0,
+			DestructiveButtons: []int{1},
+		}
 	}
-	return "s are"
+	msg := fmt.Sprintf("%d sessions are still working. Quit and stop the runs?", n)
+	if n == 1 {
+		msg = "1 session is still working. Quit and stop the run?"
+	}
+	return mygo.MessageOptions{
+		Type:               mygo.MessageWarning,
+		Title:              "Sessions are running",
+		Message:            msg,
+		Detail:             "PiS will stop the pi processes. Session files stay on disk and can be resumed.",
+		Buttons:            []string{"Cancel", "Quit and Stop"},
+		DefaultButton:      0,
+		CancelButton:       0,
+		DestructiveButtons: []int{1},
+	}
 }
 
 // menuAccel returns the native accelerator for a bound action, or the fallback

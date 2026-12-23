@@ -40,21 +40,33 @@ func New() *Service { return &Service{cache: map[string]cacheEntry{}} }
 
 const cacheTTL = 20 * time.Second
 
-// Search returns workspace-relative paths matching query, best first.
-func (s *Service) Search(workspace, query string, limit int) ([]Hit, error) {
+func resolveWorkspace(workspace string) (abs, root string, err error) {
 	if strings.TrimSpace(workspace) == "" {
-		return nil, errors.New("empty workspace")
+		return "", "", errors.New("empty workspace")
 	}
-	if limit <= 0 || limit > 50 {
-		limit = 12
-	}
-	abs, err := filepath.Abs(workspace)
+	abs, err = filepath.Abs(workspace)
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
 	info, err := os.Stat(abs)
 	if err != nil || !info.IsDir() {
-		return nil, errors.New("workspace is not a directory")
+		return "", "", errors.New("workspace is not a directory")
+	}
+	root = abs
+	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
+		root = resolved
+	}
+	return abs, root, nil
+}
+
+// Search returns workspace-relative paths matching query, best first.
+func (s *Service) Search(workspace, query string, limit int) ([]Hit, error) {
+	if limit <= 0 || limit > 50 {
+		limit = 12
+	}
+	abs, _, err := resolveWorkspace(workspace)
+	if err != nil {
+		return nil, err
 	}
 	files, err := s.list(abs)
 	if err != nil {
@@ -288,7 +300,7 @@ func (s *Service) List(workspace string, limit int) ([]Hit, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 300
 	}
-	abs, err := filepath.Abs(workspace)
+	abs, _, err := resolveWorkspace(workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -307,57 +319,82 @@ func (s *Service) List(workspace string, limit int) ([]Hit, error) {
 }
 
 // resolveFile checks that rel names a regular file inside the workspace.
-func resolveFile(workspace, rel string) (clean, full string, info os.FileInfo, err error) {
-	abs, err := filepath.Abs(workspace)
+func resolveFile(workspace, rel string) (root, clean, full string, info os.FileInfo, err error) {
+	abs, root, err := resolveWorkspace(workspace)
 	if err != nil {
-		return "", "", nil, err
-	}
-	root := abs
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		root = resolved
+		return "", "", "", nil, err
 	}
 	if rel == "" || filepath.IsAbs(rel) {
-		return "", "", nil, errors.New("invalid path")
+		return "", "", "", nil, errors.New("invalid path")
 	}
 	clean = filepath.Clean(rel)
 	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-		return "", "", nil, errors.New("path escapes the workspace")
+		return "", "", "", nil, errors.New("path escapes the workspace")
 	}
 	full, err = filepath.EvalSymlinks(filepath.Join(abs, clean))
 	if err != nil {
-		return "", "", nil, errors.New("file not found")
+		return "", "", "", nil, errors.New("file not found")
 	}
 	if !within(root, full) {
-		return "", "", nil, errors.New("path escapes the workspace")
+		return "", "", "", nil, errors.New("path escapes the workspace")
 	}
 	info, err = os.Stat(full)
 	if err != nil || info.IsDir() {
-		return "", "", nil, errors.New("file not found")
+		return "", "", "", nil, errors.New("file not found")
 	}
 	if !info.Mode().IsRegular() {
-		return "", "", nil, errors.New("not a regular file")
+		return "", "", "", nil, errors.New("not a regular file")
 	}
-	return clean, full, info, nil
+	return root, clean, full, info, nil
+}
+
+// openResolvedFile opens a validated file inside root without following a
+// replacement symlink that escapes the workspace, and verifies that the opened
+// descriptor is a regular file.
+func openResolvedFile(root, full string) (*os.File, os.FileInfo, error) {
+	rel, err := filepath.Rel(root, full)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, nil, errors.New("path escapes the workspace")
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer dir.Close()
+	f, err := dir.Open(rel)
+	if err != nil {
+		return nil, nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, nil, err
+	}
+	if !info.Mode().IsRegular() {
+		_ = f.Close()
+		return nil, nil, errors.New("not a regular file")
+	}
+	return f, info, nil
 }
 
 // Read returns a UTF-8 preview, refusing paths outside the workspace.
 func (s *Service) Read(workspace, rel string, maxBytes int) (FileView, error) {
-	clean, full, info, err := resolveFile(workspace, rel)
+	root, clean, full, _, err := resolveFile(workspace, rel)
 	if err != nil {
 		return FileView{}, err
 	}
 	if maxBytes <= 0 || maxBytes > 2<<20 {
 		maxBytes = 512 << 10
 	}
-	view := FileView{Path: clean, Size: info.Size()}
-	if info.Size() > int64(maxBytes) {
-		view.Truncated = true
-	}
-	f, err := os.Open(full)
+	f, info, err := openResolvedFile(root, full)
 	if err != nil {
 		return FileView{}, err
 	}
 	defer f.Close()
+	view := FileView{Path: clean, Size: info.Size()}
+	if info.Size() > int64(maxBytes) {
+		view.Truncated = true
+	}
 	buf := make([]byte, maxBytes)
 	n, err := io.ReadFull(f, buf)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {

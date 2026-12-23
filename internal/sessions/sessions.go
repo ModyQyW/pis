@@ -148,8 +148,8 @@ func SessionDirs(cwd string, allowProject bool) []string {
 }
 
 func settingSessionDir(path string) string {
-	data, err := os.ReadFile(path)
-	if err != nil {
+	data, exists, err := jsonx.ReadFile(path, 256<<10)
+	if err != nil || !exists {
 		return ""
 	}
 	var cfg struct {
@@ -502,13 +502,24 @@ func readTailChain(path string, maxBytes int64) ([]rawEntry, error) {
 	if info.Size() > maxBytes {
 		start = info.Size() - maxBytes
 	}
-	if _, err := f.Seek(start, io.SeekStart); err != nil {
+	partial := false
+	if start > 0 {
+		// Check the preceding byte so a window aligned to a line start does not
+		// drop the first complete record.
+		if _, err := f.Seek(start-1, io.SeekStart); err != nil {
+			return nil, err
+		}
+		var prev [1]byte
+		if _, err := io.ReadFull(f, prev[:]); err != nil {
+			return nil, err
+		}
+		partial = prev[0] != '\n'
+	} else if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
 	reader := bufio.NewReaderSize(f, 64*1024)
 	byID := map[string]rawEntry{}
 	var leaf string
-	partial := start > 0
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {

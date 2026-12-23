@@ -34,9 +34,10 @@ type processOptions struct {
 }
 
 type process struct {
-	cmd     *exec.Cmd
-	stdin   io.WriteCloser
-	writeMu sync.Mutex
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdinOnce sync.Once
+	writeMu   sync.Mutex
 
 	pendingMu sync.Mutex
 	pending   map[string]chan Response
@@ -89,6 +90,7 @@ func startProcess(opts processOptions) (*process, error) {
 		opts:    opts,
 	}
 	if err := cmd.Start(); err != nil {
+		p.closeStdin()
 		_ = outR.Close()
 		_ = outW.Close()
 		_ = errR.Close()
@@ -258,6 +260,7 @@ func (p *process) wait(outR, errR *os.File) {
 		<-drained
 	}
 	p.once.Do(func() {
+		p.closeStdin()
 		p.waitErr = err
 		close(p.done)
 		p.pendingMu.Lock()
@@ -381,10 +384,18 @@ func (p *process) StderrTail() string {
 	return strings.Join(p.stderrTail, "\n")
 }
 
+func (p *process) closeStdin() {
+	p.stdinOnce.Do(func() {
+		if p.stdin != nil {
+			_ = p.stdin.Close()
+		}
+	})
+}
+
 // close asks pi to shut down through stdin EOF, then kills it after a grace
 // period. Closing stdin is pi's orderly shutdown signal.
 func (p *process) close() {
-	_ = p.stdin.Close()
+	p.closeStdin()
 	select {
 	case <-p.done:
 		return

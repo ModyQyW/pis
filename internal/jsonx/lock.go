@@ -28,7 +28,11 @@ func WithFileLock(path string, fn func() error) error {
 			return fmt.Errorf("lock %s: %w", filepath.Base(path), err)
 		}
 		if info, statErr := os.Stat(lock); statErr == nil && time.Since(info.ModTime()) > 30*time.Second {
-			_ = os.RemoveAll(lock)
+			// Rename the stale directory before removal so only one waiter removes that path.
+			stale := fmt.Sprintf("%s.stale.%d.%d", lock, os.Getpid(), time.Now().UnixNano())
+			if os.Rename(lock, stale) == nil {
+				_ = os.RemoveAll(stale)
+			}
 			continue
 		}
 		if time.Now().After(deadline) {

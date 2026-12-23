@@ -18,7 +18,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -54,12 +53,12 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 	if i := strings.Index(rel, "!"); i > 0 {
 		archiveRel, member, hasMember = rel[:i], rel[i+1:], true
 	}
-	clean, full, info, err := resolveFile(workspace, rel)
+	root, clean, full, info, err := resolveFile(workspace, rel)
 	if err == nil {
 		// An exact file name wins over the archive-member syntax.
 		hasMember = false
 	} else if hasMember {
-		clean, full, info, err = resolveFile(workspace, archiveRel)
+		root, clean, full, info, err = resolveFile(workspace, archiveRel)
 		if err != nil {
 			return FileView{}, err
 		}
@@ -74,26 +73,26 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 		ext = ".tar.bz2"
 	}
 	if hasMember {
-		return previewMember(clean, full, member, maxBytes)
+		return previewMember(root, clean, full, member, maxBytes)
 	}
 	if mime, ok := mimeTypes[ext]; ok {
-		return previewMedia(clean, full, info.Size(), ext, mime)
+		return previewMedia(root, clean, full, ext, mime)
 	}
 	switch ext {
 	case ".ipynb":
-		return previewNotebook(clean, full, info.Size(), maxBytes)
+		return previewNotebook(root, clean, full, maxBytes)
 	case ".docx", ".pptx", ".xlsx", ".epub":
-		return previewOffice(clean, full, info.Size(), ext, maxBytes)
+		return previewOffice(root, clean, full, ext, maxBytes)
 	case ".pdf":
 		return previewPDF(clean, full, info.Size(), maxBytes)
 	case ".zip", ".jar", ".war", ".ear", ".whl", ".apk":
-		return previewArchive(clean, full, info.Size(), "zip", maxBytes)
+		return previewArchive(root, clean, full, "zip", maxBytes)
 	case ".tar":
-		return previewArchive(clean, full, info.Size(), "tar", maxBytes)
+		return previewArchive(root, clean, full, "tar", maxBytes)
 	case ".tar.gz", ".tgz":
-		return previewArchive(clean, full, info.Size(), "targz", maxBytes)
+		return previewArchive(root, clean, full, "targz", maxBytes)
 	case ".tar.bz2", ".tbz2":
-		return previewArchive(clean, full, info.Size(), "tarbz2", maxBytes)
+		return previewArchive(root, clean, full, "tarbz2", maxBytes)
 	case ".sqlite", ".sqlite3", ".db", ".db3":
 		return previewSQLite(clean, full, info.Size())
 	}
@@ -105,22 +104,33 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 	return view, nil
 }
 
-func previewMedia(path, full string, size int64, ext, mime string) (FileView, error) {
-	view := FileView{Path: path, Size: size, MIMEType: mime, Kind: "image"}
+func previewMedia(root, path, full, ext, mime string) (FileView, error) {
+	f, info, err := openResolvedFile(root, full)
+	if err != nil {
+		return FileView{}, err
+	}
+	defer f.Close()
+	view := FileView{Path: path, Size: info.Size(), MIMEType: mime, Kind: "image"}
 	base := strings.TrimPrefix(ext, ".")
 	if base == "mp4" || base == "webm" || base == "mov" || base == "m4v" {
 		view.Kind = "video"
 	} else if base == "mp3" || base == "wav" || base == "m4a" || base == "ogg" || base == "flac" {
 		view.Kind = "audio"
 	}
-	if size > mediaLimit {
+	if info.Size() > mediaLimit {
 		view.Truncated = true
 		view.Notice = "media-too-large"
 		return view, nil
 	}
-	data, err := os.ReadFile(full)
+	data, err := io.ReadAll(io.LimitReader(f, mediaLimit+1))
 	if err != nil {
 		return FileView{}, err
+	}
+	if int64(len(data)) > mediaLimit {
+		view.Size = int64(len(data))
+		view.Truncated = true
+		view.Notice = "media-too-large"
+		return view, nil
 	}
 	view.DataURL = "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
 	return view, nil
@@ -147,15 +157,15 @@ func cellSource(raw json.RawMessage) string {
 
 const maxNotebookBytes = 64 << 20
 
-func previewNotebook(path, full string, size int64, maxBytes int) (FileView, error) {
-	if size > maxNotebookBytes {
-		return FileView{}, fmt.Errorf("notebook is too large to preview (limit %d MB)", maxNotebookBytes>>20)
-	}
-	f, err := os.Open(full)
+func previewNotebook(root, path, full string, maxBytes int) (FileView, error) {
+	f, info, err := openResolvedFile(root, full)
 	if err != nil {
 		return FileView{}, err
 	}
 	defer f.Close()
+	if info.Size() > maxNotebookBytes {
+		return FileView{}, fmt.Errorf("notebook is too large to preview (limit %d MB)", maxNotebookBytes>>20)
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxNotebookBytes+1))
 	if err != nil {
 		return FileView{}, err
@@ -174,17 +184,22 @@ func previewNotebook(path, full string, size int64, maxBytes int) (FileView, err
 			break
 		}
 	}
-	view := FileView{Path: path, Size: size, Kind: "notebook"}
+	view := FileView{Path: path, Size: info.Size(), Kind: "notebook"}
 	view.Text, view.Truncated = clipText(b.String(), maxBytes)
 	return view, nil
 }
 
-func previewOffice(path, full string, size int64, ext string, maxBytes int) (FileView, error) {
-	reader, err := zip.OpenReader(full)
+func previewOffice(root, path, full, ext string, maxBytes int) (FileView, error) {
+	f, info, err := openResolvedFile(root, full)
 	if err != nil {
 		return FileView{}, fmt.Errorf("open %s: %w", ext, err)
 	}
-	defer reader.Close()
+	defer f.Close()
+	size := info.Size()
+	reader, err := zip.NewReader(f, size)
+	if err != nil {
+		return FileView{}, fmt.Errorf("open %s: %w", ext, err)
+	}
 	if len(reader.File) > maxArchiveEntriesScan {
 		return FileView{}, fmt.Errorf("%s contains too many entries (%d)", ext, len(reader.File))
 	}
@@ -529,28 +544,27 @@ func previewPDF(path, full string, size int64, maxBytes int) (FileView, error) {
 	return view, nil
 }
 
-func previewArchive(path, full string, size int64, kind string, maxBytes int) (FileView, error) {
-	view := FileView{Path: path, Size: size, Kind: "archive"}
+func previewArchive(root, path, full, kind string, maxBytes int) (FileView, error) {
+	f, info, err := openResolvedFile(root, full)
+	if err != nil {
+		return FileView{}, err
+	}
+	defer f.Close()
+	view := FileView{Path: path, Size: info.Size(), Kind: "archive"}
 	switch kind {
 	case "zip":
-		r, err := zip.OpenReader(full)
+		r, err := zip.NewReader(f, info.Size())
 		if err != nil {
 			return FileView{}, fmt.Errorf("open zip: %w", err)
 		}
-		defer r.Close()
-		for _, f := range r.File {
-			view.Entries = append(view.Entries, ArchiveEntry{Name: f.Name, Size: int64(f.UncompressedSize64)})
+		for _, entry := range r.File {
+			view.Entries = append(view.Entries, ArchiveEntry{Name: entry.Name, Size: int64(entry.UncompressedSize64)})
 			if len(view.Entries) >= 500 {
 				view.Truncated = true
 				break
 			}
 		}
 	default:
-		f, err := os.Open(full)
-		if err != nil {
-			return FileView{}, err
-		}
-		defer f.Close()
 		var reader io.Reader = f
 		if kind == "targz" {
 			gz, err := gzip.NewReader(f)
@@ -590,7 +604,7 @@ func previewArchive(path, full string, size int64, kind string, maxBytes int) (F
 	return view, nil
 }
 
-func previewMember(path, full, member string, maxBytes int) (FileView, error) {
+func previewMember(root, path, full, member string, maxBytes int) (FileView, error) {
 	if member == "" || strings.HasPrefix(member, "/") || strings.Contains(member, "!") {
 		return FileView{}, errors.New("invalid archive member")
 	}
@@ -599,55 +613,53 @@ func previewMember(path, full, member string, maxBytes int) (FileView, error) {
 			return FileView{}, errors.New("invalid archive member")
 		}
 	}
+	f, info, err := openResolvedFile(root, full)
+	if err != nil {
+		return FileView{}, err
+	}
+	defer f.Close()
 	lower := strings.ToLower(path)
 	var data []byte
-	var err error
 	if strings.HasSuffix(lower, ".zip") || strings.HasSuffix(lower, ".jar") || strings.HasSuffix(lower, ".war") ||
 		strings.HasSuffix(lower, ".ear") || strings.HasSuffix(lower, ".whl") || strings.HasSuffix(lower, ".apk") {
-		var r *zip.ReadCloser
-		r, err = zip.OpenReader(full)
+		var r *zip.Reader
+		r, err = zip.NewReader(f, info.Size())
 		if err == nil {
-			defer r.Close()
-			data, err = readZipFile(&r.Reader, member, maxBytes+1)
+			data, err = readZipFile(r, member, maxBytes+1)
 		}
 	} else {
-		var f *os.File
-		f, err = os.Open(full)
-		if err == nil {
-			defer f.Close()
-			var reader io.Reader = f
-			if strings.HasSuffix(lower, ".gz") || strings.HasSuffix(lower, ".tgz") {
-				var gz *gzip.Reader
-				gz, err = gzip.NewReader(f)
-				if err == nil {
-					defer gz.Close()
-					reader = io.LimitReader(gz, maxArchiveDecompressed+1)
-				}
-			} else if strings.HasSuffix(lower, ".bz2") || strings.HasSuffix(lower, ".tbz2") {
-				reader = io.LimitReader(bzip2.NewReader(f), maxArchiveDecompressed+1)
-			}
+		var reader io.Reader = f
+		if strings.HasSuffix(lower, ".gz") || strings.HasSuffix(lower, ".tgz") {
+			var gz *gzip.Reader
+			gz, err = gzip.NewReader(f)
 			if err == nil {
-				tarReader := tar.NewReader(reader)
-				seenHeaders := 0
-				for {
-					seenHeaders++
-					if seenHeaders > maxArchiveEntriesScan {
-						err = errors.New("archive contains too many entries")
-						break
-					}
-					header, nextErr := tarReader.Next()
-					if nextErr == io.EOF {
-						err = errors.New("archive member not found")
-						break
-					}
-					if nextErr != nil {
-						err = nextErr
-						break
-					}
-					if header.Name == member {
-						data, err = io.ReadAll(io.LimitReader(tarReader, int64(maxBytes)+1))
-						break
-					}
+				defer gz.Close()
+				reader = io.LimitReader(gz, maxArchiveDecompressed+1)
+			}
+		} else if strings.HasSuffix(lower, ".bz2") || strings.HasSuffix(lower, ".tbz2") {
+			reader = io.LimitReader(bzip2.NewReader(f), maxArchiveDecompressed+1)
+		}
+		if err == nil {
+			tarReader := tar.NewReader(reader)
+			seenHeaders := 0
+			for {
+				seenHeaders++
+				if seenHeaders > maxArchiveEntriesScan {
+					err = errors.New("archive contains too many entries")
+					break
+				}
+				header, nextErr := tarReader.Next()
+				if nextErr == io.EOF {
+					err = errors.New("archive member not found")
+					break
+				}
+				if nextErr != nil {
+					err = nextErr
+					break
+				}
+				if header.Name == member {
+					data, err = io.ReadAll(io.LimitReader(tarReader, int64(maxBytes)+1))
+					break
 				}
 			}
 		}

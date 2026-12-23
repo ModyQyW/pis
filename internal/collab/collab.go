@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -285,9 +286,10 @@ func (s *Service) StopRecording(sessionID string) (Recording, error) {
 	s.mu.Lock()
 	s.meta[rec.ID] = rec
 	s.mu.Unlock()
+	metaErr := s.writeMeta(rec)
 	active.mu.Unlock()
-	if err := s.writeMeta(rec); err != nil {
-		return rec, err
+	if metaErr != nil {
+		return rec, metaErr
 	}
 	if writeErr != nil {
 		return rec, fmt.Errorf("recording stopped early: %w", writeErr)
@@ -329,7 +331,6 @@ func (s *Service) Observe(ev agent.Event) {
 	if active != nil {
 		line, err := json.Marshal(RecordedEvent{At: time.Now().UTC(), Event: ev})
 		if err == nil {
-			var failedMeta *Recording
 			active.mu.Lock()
 			if active.file != nil && active.writeErr == nil {
 				payload := append(line, '\n')
@@ -343,8 +344,9 @@ func (s *Service) Observe(ev agent.Event) {
 				}
 				if active.writeErr != nil {
 					active.meta.Error = active.writeErr.Error()
-					metaCopy := active.meta
-					failedMeta = &metaCopy
+					if metaErr := s.writeMeta(active.meta); metaErr != nil {
+						log.Printf("pis: collab recording metadata: %v", metaErr)
+					}
 				}
 				rec := active.meta
 				s.mu.Lock()
@@ -352,9 +354,6 @@ func (s *Service) Observe(ev agent.Event) {
 				s.mu.Unlock()
 			}
 			active.mu.Unlock()
-			if failedMeta != nil {
-				_ = s.writeMeta(*failedMeta)
-			}
 		}
 	}
 	if share != nil {

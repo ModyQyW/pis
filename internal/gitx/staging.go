@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -370,23 +371,16 @@ func checkPatchPath(token string) error {
 	return nil
 }
 
-// tempIndex reserves a path for GIT_INDEX_FILE and returns the environment and
-// a cleanup that removes it.
+// tempIndex reserves a path inside a private directory for GIT_INDEX_FILE and
+// returns the environment and a cleanup that removes the directory.
 func tempIndex() ([]string, func(), error) {
-	file, err := os.CreateTemp("", "pis-index-")
+	dir, err := os.MkdirTemp("", "pis-index-")
 	if err != nil {
 		return nil, nil, err
 	}
-	name := file.Name()
-	if err := file.Close(); err != nil {
-		os.Remove(name)
-		return nil, nil, err
-	}
 	// git read-tree needs to create the index itself; an empty file is invalid.
-	if err := os.Remove(name); err != nil {
-		return nil, nil, err
-	}
-	return []string{"GIT_INDEX_FILE=" + name}, func() { os.Remove(name) }, nil
+	name := filepath.Join(dir, "index")
+	return []string{"GIT_INDEX_FILE=" + name}, func() { _ = os.RemoveAll(dir) }, nil
 }
 
 // commitResult reads the short hash and the stat summary of HEAD.

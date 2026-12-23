@@ -78,10 +78,13 @@ func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout tim
 	env = append(env, "PIS=1")
 	agentDir := sessions.AgentDir()
 	tempDir := ""
+	hadAuth := false
 	if trusted {
 		if agentDir == "" {
 			return "", errors.New("pi agent directory is unavailable")
 		}
+		_, authStatErr := os.Stat(filepath.Join(agentDir, "mcp-auth.json"))
+		hadAuth = authStatErr == nil
 		var err error
 		tempDir, err = prepareTrustedAgentDir(agentDir, workspace)
 		if err != nil {
@@ -98,7 +101,7 @@ func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout tim
 	runErr := cmd.Run()
 	var syncErr error
 	if tempDir != "" {
-		syncErr = syncMCPAuth(tempDir, agentDir)
+		syncErr = syncMCPAuth(tempDir, agentDir, hadAuth && runErr == nil)
 	}
 	out := strings.TrimSpace(stdout.WithMarker())
 	if runErr != nil {
@@ -161,11 +164,15 @@ func prepareTrustedAgentDir(agentDir, workspace string) (string, error) {
 			continue
 		}
 		dst := filepath.Join(tempDir, name)
-		if err := os.Link(src, dst); err == nil {
-			continue
-		}
-		if err := os.Symlink(src, dst); err == nil {
-			continue
+		// Copy credential files instead of hardlinking so temp mutations or
+		// logout deletions stay isolated until synced explicitly.
+		if name != "mcp-auth.json" && name != "auth.json" {
+			if err := os.Link(src, dst); err == nil {
+				continue
+			}
+			if err := os.Symlink(src, dst); err == nil {
+				continue
+			}
 		}
 		data, err := os.ReadFile(src)
 		if err != nil {
@@ -178,15 +185,20 @@ func prepareTrustedAgentDir(agentDir, workspace string) (string, error) {
 	return tempDir, nil
 }
 
-func syncMCPAuth(tempDir, agentDir string) error {
+func syncMCPAuth(tempDir, agentDir string, propagateDelete bool) error {
+	dst := filepath.Join(agentDir, "mcp-auth.json")
 	data, err := os.ReadFile(filepath.Join(tempDir, "mcp-auth.json"))
 	if errors.Is(err, os.ErrNotExist) {
+		if propagateDelete {
+			if rmErr := os.Remove(dst); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				return rmErr
+			}
+		}
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	dst := filepath.Join(agentDir, "mcp-auth.json")
 	if current, err := os.ReadFile(dst); err == nil && bytes.Equal(current, data) {
 		return nil
 	}

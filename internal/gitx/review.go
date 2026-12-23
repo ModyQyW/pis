@@ -56,8 +56,12 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 			}
 			out = staged + unstaged
 		}
-		extra := untrackedPatches(ctx, dir)
-		return finishReview("Working tree", out+extra), nil
+		extra, extraTruncated := untrackedPatches(ctx, dir)
+		res := finishReview("Working tree", out+extra)
+		if extraTruncated {
+			res.Truncated = true
+		}
+		return res, nil
 	case "commit":
 		value = strings.TrimSpace(value)
 		if !reviewRef.MatchString(value) {
@@ -95,18 +99,20 @@ func (s *Service) ReviewDiff(ctx context.Context, workspace, kind, value, head s
 
 // untrackedPatches renders new files as diffs. git diff --no-index exits 1
 // whenever the files differ, so the exit code is ignored on purpose.
-func untrackedPatches(ctx context.Context, dir string) string {
+func untrackedPatches(ctx context.Context, dir string) (string, bool) {
 	out, err := run(ctx, dir, "ls-files", "--others", "--exclude-standard", "-z")
 	if err != nil {
-		return ""
+		return "", false
 	}
 	var buf strings.Builder
 	count := 0
+	truncated := false
 	for _, path := range strings.Split(out, "\x00") {
 		if path == "" {
 			continue
 		}
-		if count >= 50 || buf.Len() > maxReviewBytes {
+		if count >= 50 || buf.Len() >= maxReviewBytes {
+			truncated = true
 			break
 		}
 		cmd := exec.CommandContext(ctx, "git", "-C", dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path)
@@ -115,6 +121,9 @@ func untrackedPatches(ctx context.Context, dir string) string {
 		cmd.Stdout = stdout
 		cmd.Stderr = nil
 		_ = cmd.Run()
+		if stdout.Truncated() {
+			truncated = true
+		}
 		if stdout.Len() == 0 {
 			continue
 		}
@@ -124,7 +133,7 @@ func untrackedPatches(ctx context.Context, dir string) string {
 		}
 		count++
 	}
-	return buf.String()
+	return buf.String(), truncated
 }
 
 func finishReview(label, diff string) ReviewDiff {
