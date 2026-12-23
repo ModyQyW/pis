@@ -121,9 +121,8 @@ export function handleVimNormal(
       return { handled: true, mode: "normal", draft, cursor: clamp(next) };
     }
     const before = draft.slice(0, cursor).replace(/\s+$/, "");
-    const prevSpace = before.lastIndexOf(" ");
-    const prevNewline = before.lastIndexOf("\n");
-    const idx = Math.max(0, prevSpace, prevNewline) + 1;
+    const match = /\S+$/.exec(before);
+    const idx = match ? match.index : 0;
     return { handled: true, mode: "normal", draft, cursor: idx };
   }
   if (pressed === "Escape") {

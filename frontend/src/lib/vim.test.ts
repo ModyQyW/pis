@@ -31,6 +31,9 @@ describe("handleVimNormal", () => {
     expect(handleVimNormal(key("w"), "one two three", 3, 3).cursor).toBe(4);
     expect(handleVimNormal(key("w"), "one   two", 0, 0).cursor).toBe(6);
     expect(handleVimNormal(key("b"), "one two three", 8, 8).cursor).toBe(4);
+    expect(handleVimNormal(key("b"), "one two three", 4, 4).cursor).toBe(0);
+    expect(handleVimNormal(key("b"), "one two", 0, 0).cursor).toBe(0);
+    expect(handleVimNormal(key("b"), "   hello", 6, 6).cursor).toBe(3);
   });
 
   it("deletes with x and D and ignores plain characters without changing text", () => {

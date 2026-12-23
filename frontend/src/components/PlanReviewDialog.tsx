@@ -157,6 +157,8 @@ export function PlanReviewDialog({
                     comments: comments.trim(),
                   });
                   onOpenChange(false);
+                } catch {
+                  // The action handler reports the error toast; keep the dialog open.
                 } finally {
                   setBusy(false);
                 }
@@ -178,6 +180,8 @@ export function PlanReviewDialog({
                     mode,
                   });
                   onOpenChange(false);
+                } catch {
+                  // The action handler reports the error toast; keep the dialog open.
                 } finally {
                   setBusy(false);
                 }

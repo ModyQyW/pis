@@ -51,6 +51,8 @@ export function CompactDialog({
       else if (mode === "handoff") await onHandoff(focus.trim());
       else await onShake(shake);
       onOpenChange(false);
+    } catch {
+      // The action handler reports the error toast; keep the dialog open.
     } finally {
       setBusy(false);
     }

@@ -180,6 +180,7 @@ export function useSessionActions({
         void refreshProjectSessions();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : String(err));
+        throw err;
       }
     },
     [refreshProjectSessions],

@@ -7,6 +7,7 @@ export type SelectOption = { value: string; label: string };
 
 /** A single-select dropdown styled with the shared control tokens. */
 export function Select({
+  id,
   value,
   options,
   onValueChange,
@@ -14,6 +15,7 @@ export function Select({
   disabled,
   className,
 }: {
+  id?: string;
   value: string;
   options: SelectOption[];
   onValueChange: (value: string) => void;
@@ -31,6 +33,7 @@ export function Select({
       disabled={disabled}
     >
       <SelectPrimitive.Trigger
+        id={id}
         aria-label={ariaLabel}
         className={cn(
           "flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-control bg-canvas px-2 text-label text-fg select-none focus-visible:border-brand focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] disabled:opacity-60",

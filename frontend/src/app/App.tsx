@@ -1,137 +1,75 @@
 import { AlertCircle } from "lucide-react";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { Toaster, toast } from "../lib/toast";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "../lib/toast";
 
 import { BrandMark } from "../components/BrandMark";
-import { CollabDialog } from "../components/CollabDialog";
-import { CommandPalette, type PaletteAction } from "../components/CommandPalette";
-import { CompactDialog, type CompactMode } from "../components/CompactDialog";
+import type { PaletteAction } from "../components/CommandPalette";
+import type { CompactMode } from "../components/CompactDialog";
 import { Composer, type ComposerHandle } from "../components/Composer";
-import { ConfirmDialog } from "../components/ConfirmDialog";
-import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { DialogDock } from "../components/DialogDock";
 import { EmptyState } from "../components/EmptyState";
 import { ExtensionStatusRail } from "../components/ExtensionStatusRail";
-import { FilePreviewDialog } from "../components/FilePreviewDialog";
-import { MCPDialog } from "../components/MCPDialog";
-import { ModelPickerDialog } from "../components/ModelPickerDialog";
-import { PiConfigDialog } from "../components/PiConfigDialog";
-import { PlanReviewDialog } from "../components/PlanReviewDialog";
-import { RenameDialog } from "../components/RenameDialog";
+import { OnboardingChecklist } from "../components/OnboardingChecklist";
 import { RightPanel } from "../components/RightPanel";
 import { SessionActions } from "../components/SessionActions";
 import { SessionTranscript } from "../components/SessionTranscript";
-import { ScheduleDialog } from "../components/ScheduleDialog";
-import { SecurityDialog } from "../components/SecurityDialog";
-import { SessionTreeDialog } from "../components/SessionTreeDialog";
-import { SettingsDialog } from "../components/SettingsDialog";
-import { TrustDialog } from "../components/TrustDialog";
-import { VibeDialog } from "../components/VibeDialog";
-import { WebPreviewDialog } from "../components/WebPreviewDialog";
-import { WorkspaceRootsDialog } from "../components/WorkspaceRootsDialog";
-import { CheckpointsDialog } from "../components/CheckpointsDialog";
-import { WorktreeDialog } from "../components/WorktreeDialog";
 import { Sidebar } from "../components/Sidebar";
 import { TopBar } from "../components/TopBar";
 import { Button } from "../components/ui/button";
 import { api } from "../lib/api";
 import { insideShell } from "../lib/api-env";
-import { codeFontStack, textFontStack } from "../lib/fonts";
-import { setLocale, t } from "../lib/i18n";
-import { actionForEvent, effectiveBindings, formatCombo } from "../lib/keybindings";
-import { speakText } from "../lib/voice";
-import { indexEntries, withLive } from "../lib/transcript";
-import type { AuthStatus, Info as TrustInfo, Summary } from "../mygo";
-import { LAST_SESSION_KEY, useChat } from "../store/chat";
 import { checkpointExternalCommand } from "../lib/checkpoint-mode";
 import { insertSlashCommand } from "../lib/composer-command";
-import { buildPaletteActions } from "./palette-actions";
-import { useSessionActions } from "./use-session-actions";
+import { t } from "../lib/i18n";
+import { effectiveBindings, formatCombo } from "../lib/keybindings";
 import type { Attachment } from "../lib/pi-types";
-import {
-  paletteOf,
-  type Bootstrap,
-  type MenuCommand,
-  type Palette,
-  type Theme,
-  type Workspace,
-} from "../lib/types";
-
-const LoginDialog = lazy(() =>
-  import("../components/LoginDialog").then((m) => ({ default: m.LoginDialog })),
-);
-
-const OVERLAY_SELECTOR =
-  '[data-slot="dialog-popup"], [role="dialog"][aria-modal="true"], [role="menu"]';
-
-function overlayOpen(): boolean {
-  return document.querySelector(OVERLAY_SELECTOR) !== null;
-}
+import { indexEntries, withLive } from "../lib/transcript";
+import type { Bootstrap, Workspace } from "../lib/types";
+import { useChat } from "../store/chat";
+import { AppDialogs, type PlanApproval } from "./AppDialogs";
+import { buildPaletteActions } from "./palette-actions";
+import { useAppearance } from "./use-appearance";
+import { useExternalLinks } from "./use-external-links";
+import { useProjectSessions } from "./use-project-sessions";
+import { useSessionActions } from "./use-session-actions";
+import { useShellCommands } from "./use-shell-commands";
+import { useTranscriptEffects } from "./use-transcript-effects";
+import { useWorkspaceLifecycle, useWorkspaceSelection } from "./use-workspace-lifecycle";
 
 export function App() {
   const [boot, setBoot] = useState<Bootstrap | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Workspace | null>(null);
-  const [projectSessions, setProjectSessions] = useState<Record<string, Summary[]>>({});
-  const [sessionHasMore, setSessionHasMore] = useState<Record<string, boolean>>({});
-  const [vibeOpen, setVibeOpen] = useState(false);
-  const [collabOpen, setCollabOpen] = useState(false);
-  const [securityOpen, setSecurityOpen] = useState(false);
-  const [rootsOpen, setRootsOpen] = useState(false);
-  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
-  const [authChecking, setAuthChecking] = useState(false);
   const [draft, setDraft] = useState("");
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
-  const [theme, setTheme] = useState<Theme>("system");
-  const [colorPalette, setColorPalette] = useState<Palette>("amber");
-  const [effectiveSendOnEnter, setEffectiveSendOnEnter] = useState<boolean | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(
     () => typeof window === "undefined" || !window.matchMedia("(max-width: 900px)").matches,
   );
   const [rightOpen, setRightOpen] = useState(false);
+
+  const [vibeOpen, setVibeOpen] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
+  const [securityOpen, setSecurityOpen] = useState(false);
+  const [rootsOpen, setRootsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [mcpOpen, setMCPOpen] = useState(false);
   const [piConfigOpen, setPiConfigOpen] = useState(false);
   const [piConfigHash, setPiConfigHash] = useState("");
-  const [updateReady, setUpdateReady] = useState(false);
-  const [updateBlocked, setUpdateBlocked] = useState(false);
-  const [restartingUpdate, setRestartingUpdate] = useState(false);
-  const piConfigChecked = useRef(false);
   const [worktreeOpen, setWorktreeOpen] = useState(false);
   const [checkpointsOpen, setCheckpointsOpen] = useState(false);
   const [treeOpen, setTreeOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [trustOpen, setTrustOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
   const [deleteTargets, setDeleteTargets] = useState<string[]>([]);
-  const [deleting, setDeleting] = useState(false);
   const [projectDelete, setProjectDelete] = useState<Workspace | null>(null);
-  const [pinnedPaths, setPinnedPaths] = useState<Set<string>>(new Set());
-  const [planApproval, setPlanApproval] = useState<{
-    id: string;
-    sessionKey: string;
-    plan: string;
-  } | null>(null);
+  const [planApproval, setPlanApproval] = useState<PlanApproval | null>(null);
   const [compactDialog, setCompactDialog] = useState<{ mode: CompactMode } | null>(null);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [webPreviewOpen, setWebPreviewOpen] = useState(false);
   const [collectConfirm, setCollectConfirm] = useState(false);
-  const [trustInfo, setTrustInfo] = useState<TrustInfo | null>(null);
-  const trustResolver = useRef<((choice: { decided: boolean; trusted: boolean }) => void) | null>(
-    null,
-  );
+
   const toggleSidebar = useCallback(() => {
     setSidebarOpen((open) => !open);
     if (window.matchMedia("(max-width: 900px)").matches) setRightOpen(false);
@@ -141,50 +79,40 @@ export function App() {
     if (window.matchMedia("(max-width: 900px)").matches) setSidebarOpen(false);
   }, []);
 
-  const sessions = useChat((s) => s.sessions);
   const activeKey = useChat((s) => s.activeKey);
-  const active = activeKey ? (sessions[activeKey] ?? null) : null;
+  const active = useChat((s) => (s.activeKey ? (s.sessions[s.activeKey] ?? null) : null));
+  // Subscribe to compact signatures so streaming deltas do not rebuild Sidebar nodes.
+  const sessionMetaSignature = useChat((s) =>
+    Object.values(s.sessions)
+      .map(
+        (session) =>
+          `${session.key}\0${session.cwd}\0${session.path ?? ""}\0${session.name}\0${session.status}\0${session.streaming ? 1 : 0}\0${session.dialogs.length}`,
+      )
+      .join("\n"),
+  );
+  const sessionRunSignature = useChat((s) =>
+    Object.values(s.sessions)
+      .map(
+        (session) =>
+          `${session.key}:${session.streaming ? 1 : 0}:${session.status}:${session.error ? 1 : 0}`,
+      )
+      .join("\n"),
+  );
   const bindings = useMemo(
     () => effectiveBindings(boot?.settings.keybindings),
     [boot?.settings.keybindings],
   );
-  const displayWorkspace = useMemo(() => {
-    if (!active?.cwd) return selected;
-    return (
-      boot?.recents.find((r) => r.path === active.cwd) ??
-      (selected?.path === active.cwd
-        ? selected
-        : {
-            path: active.cwd,
-            name: active.cwd.split("/").pop() ?? active.cwd,
-            lastOpened: new Date().toISOString(),
-          })
-    );
-  }, [active?.cwd, boot?.recents, selected]);
-  useEffect(() => {
-    const cwd = active?.cwd;
-    if (!cwd) return;
-    setSelected((current) => {
-      if (current?.path === cwd) return current;
-      return (
-        boot?.recents.find((project) => project.path === cwd) ?? {
-          path: cwd,
-          name: cwd.split("/").pop() ?? cwd,
-          lastOpened: new Date().toISOString(),
-        }
-      );
-    });
-  }, [active?.cwd, boot?.recents]);
-  const selectWorkspace = useCallback((ws: Workspace) => {
-    const open = Object.values(useChat.getState().sessions).find(
-      (session) => session.cwd === ws.path,
-    );
-    useChat.getState().setActive(open?.key ?? null);
-    setSelected(ws);
-  }, []);
-  const openSessions = useMemo(() => Object.values(sessions), [sessions]);
-  // Streaming text changes only the live tail. The recorded entries compile
-  // once per change to entries or tool runs, not once per delta.
+  const { selected, setSelected, displayWorkspace, selectWorkspace } = useWorkspaceSelection({
+    boot,
+    activeCwd: active?.cwd,
+  });
+
+  const openSessions = useMemo(
+    () => Object.values(useChat.getState().sessions),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sessionMetaSignature],
+  );
+  // Compile recorded entries once per entry or run change, not per streaming delta.
   const transcript = useMemo(
     () => (active ? indexEntries(active.entries, active.runs) : null),
     [active?.entries, active?.runs],
@@ -194,105 +122,34 @@ export function App() {
       transcript && active ? withLive(transcript, active.live, active.runs, active.truncated) : [],
     [transcript, active?.live, active?.runs, active?.truncated],
   );
-  const spokenRef = useRef<{ session: string; id: string } | null>(null);
-  useEffect(() => {
-    const voice = boot?.settings.voice;
-    if (
-      !voice?.enabled ||
-      !voice.speakReplies ||
-      !active ||
-      active.status === "loading" ||
-      active.streaming
-    )
-      return;
-    let last: Extract<(typeof items)[number], { kind: "assistant" }> | null = null;
-    for (let i = items.length - 1; i >= 0; i -= 1) {
-      const item = items[i];
-      if (item?.kind === "assistant") {
-        last = item;
-        break;
-      }
-    }
-    if (!spokenRef.current || spokenRef.current.session !== activeKey) {
-      spokenRef.current = { session: activeKey ?? "", id: last?.id ?? "" };
-      return;
-    }
-    if (!last || spokenRef.current.id === last.id) return;
-    const text = last.blocks
-      .filter(
-        (block): block is Extract<(typeof last.blocks)[number], { kind: "text" }> =>
-          block.kind === "text",
-      )
-      .map((block) => block.text)
-      .join("\n");
-    if (!text.trim()) return;
-    spokenRef.current = { session: activeKey ?? "", id: last.id };
-    speakText(text, voice.voice);
-  }, [active, activeKey, boot?.settings.voice, items]);
 
-  // A completed plan is a hard boundary: PiS asks before anything runs it. It
-  // asks once per plan: a cancelled prompt must not return on the next event,
-  // and a plan that is already in the transcript when a chat opens is history.
-  const completedPlan = useMemo(() => {
-    // A paired tool result lives inside the assistant item's blocks; only an
-    // unpaired one becomes a top-level tool item.
-    const consider = (block: { name: string; id: string; result?: { details?: unknown } }) => {
-      if (block.name !== "plan_mode_complete") return null;
-      const details = block.result?.details;
-      if (!details || typeof details !== "object" || !("plan" in details)) return null;
-      const plan = details.plan;
-      return typeof plan === "string" && plan.trim()
-        ? { id: `${activeKey}:${block.id}`, plan }
-        : null;
-    };
-    for (let i = items.length - 1; i >= 0; i -= 1) {
-      const item = items[i];
-      if (!item) continue;
-      if (item.kind === "tool") {
-        const found = consider(item.tool);
-        if (found) return found;
-        continue;
-      }
-      if (item.kind !== "assistant") continue;
-      for (let j = item.blocks.length - 1; j >= 0; j -= 1) {
-        const block = item.blocks[j];
-        if (block?.kind !== "tool") continue;
-        const found = consider(block);
-        if (found) return found;
-      }
-    }
-    return null;
-  }, [items, activeKey]);
+  useTranscriptEffects({
+    voice: boot?.settings.voice,
+    activeKey,
+    activeStatus: active?.status,
+    streaming: Boolean(active?.streaming),
+    transcript,
+    items,
+    setPlanApproval,
+  });
 
-  const askedPlans = useRef<Set<string>>(new Set());
-  // A plan that finished before this visit is history, not a new decision:
-  // mark it as seen when the chat changes, so returning to a chat does not
-  // re-open a prompt the user already answered. Declared before the prompt
-  // effect because effects run in order and both fire on a chat switch.
-  useEffect(() => {
-    if (completedPlan) askedPlans.current.add(completedPlan.id);
-    // Runs on chat switch only; a new plan in the same chat still prompts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey]);
-  useEffect(() => {
-    if (!completedPlan) return;
-    if (askedPlans.current.has(completedPlan.id)) return;
-    askedPlans.current.add(completedPlan.id);
-    if (activeKey) {
-      setPlanApproval({
-        id: completedPlan.id,
-        sessionKey: activeKey,
-        plan: completedPlan.plan,
-      });
-    }
-  }, [completedPlan, activeKey]);
+  const {
+    theme,
+    colorPalette,
+    effectiveSendOnEnter,
+    applyBootstrapAppearance,
+    chooseTheme,
+    choosePalette,
+  } = useAppearance({
+    boot,
+    workspacePath: displayWorkspace?.path,
+  });
 
   const load = useCallback(async () => {
     try {
       const next = await api.bootstrap();
       setBoot(next);
-      setTheme(next.settings.theme);
-      setColorPalette(paletteOf(next.settings.palette));
+      applyBootstrapAppearance(next);
       setSelected((current) => {
         if (current) {
           return next.recents.find((r) => r.path === current.path) ?? current;
@@ -307,391 +164,38 @@ export function App() {
     } catch (err) {
       setFatal(err instanceof Error ? err.message : String(err));
     }
-  }, []);
+  }, [applyBootstrapAppearance]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const syncWorkspace = useCallback(
-    async (ws: Workspace) => {
-      try {
-        await api.openProject(ws.path);
-        await load();
-        return true;
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-        return false;
-      }
-    },
-    [load],
-  );
-
   useEffect(() => {
-    let alive = true;
-    void api
-      .sessionPinned()
-      .then((paths) => {
-        if (alive) setPinnedPaths(new Set(paths));
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    // The locale comes from Go, which resolves "auto" against the system.
-    if (boot) setLocale(boot.locale);
     if (boot) setPiConfigHash(boot.settings.piConfigHash ?? "");
-  }, [boot?.locale, boot?.settings.piConfigHash, boot]);
-
-  useEffect(() => {
-    const path = displayWorkspace?.path;
-    if (!path) {
-      setEffectiveSendOnEnter(null);
-      return;
-    }
-    let alive = true;
-    void api
-      .effectiveSettings(path)
-      .then((resolved) => {
-        if (!alive) return;
-        setTheme(resolved.settings.theme);
-        setColorPalette(paletteOf(resolved.settings.palette));
-        setLocale(resolved.locale || boot?.locale || "en");
-        setEffectiveSendOnEnter(resolved.settings.sendOnEnter);
-      })
-      .catch(() => {
-        if (!alive || !boot) return;
-        setTheme(boot.settings.theme);
-        setColorPalette(paletteOf(boot.settings.palette));
-        setLocale(boot.locale);
-        setEffectiveSendOnEnter(null);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [displayWorkspace?.path, boot]);
-
-  // Review pi's configuration once per app session when it changed since the
-  // last confirmation. This reads only; the dialog writes after a user action.
-  useEffect(() => {
-    if (!boot || !insideShell || boot.pi.checking || !boot.pi.compatible) return;
-    if (piConfigChecked.current) return;
-    piConfigChecked.current = true;
-    void api
-      .piConfigInspect(selected?.path ?? "")
-      .then((snap) => {
-        // An empty configuration has nothing to review; do not interrupt.
-        const empty =
-          !snap.defaults.provider &&
-          !snap.defaults.model &&
-          !snap.defaults.thinking &&
-          snap.providers.length === 0 &&
-          snap.skills.length === 0 &&
-          snap.extensions.length === 0 &&
-          snap.packages.length === 0 &&
-          snap.mcp.every((server) => server.source !== "user");
-        if (!empty && snap.fingerprint !== (boot.settings.piConfigHash ?? "")) {
-          setPiConfigOpen(true);
-        }
-      })
-      .catch(() => {});
-  }, [boot, selected?.path]);
-
-  useLayoutEffect(() => {
-    if (!boot) return;
-    const root = document.documentElement;
-    root.style.setProperty("--font-sans", textFontStack(boot.settings.textFontFamily));
-    root.style.setProperty("--font-mono", codeFontStack(boot.settings.codeFontFamily));
-    root.style.setProperty("--text-body", `${boot.settings.textFontSize}px`);
-    root.style.setProperty("--text-body-lg", `${boot.settings.textFontSize + 0.5}px`);
-    root.style.setProperty("--code-font-size", `${boot.settings.codeFontSize}px`);
-    root.style.setProperty("--ui-scale", String(boot.settings.uiFontSize / 14));
   }, [boot]);
 
-  // Development-only deep link: `mygo dev` can open a real session for QA.
-  const restoredLast = useRef(false);
-  useEffect(() => {
-    if (!boot || !insideShell) return;
-    const params = new URLSearchParams(window.location.search);
-    const path = params.get("session");
-    const prompt = params.get("prompt");
-    if (!path && !prompt) return;
-    if (path) restoredLast.current = true;
-    history.replaceState(null, "", window.location.pathname);
-    if (!path) return;
-    void (async () => {
-      const summary = await api.summarySession(path);
-      if (!summary.path) return;
-      const ws = boot.recents.find((r) => r.path === summary.cwd) ?? {
-        path: summary.cwd,
-        name: summary.cwd.split("/").pop() ?? summary.cwd,
-        lastOpened: new Date().toISOString(),
-      };
-      if (boot.settings.lastWorkspace !== ws.path) await syncWorkspace(ws);
-      setSelected(ws);
-      await useChat.getState().openSummary({
-        path: summary.path,
-        title: summary.title,
-        cwd: summary.cwd,
-        trusted: false,
-      });
-      if (prompt) {
-        const key = useChat.getState().activeKey;
-        if (key) await useChat.getState().sendProgrammatic(key, prompt);
-      }
-    })().catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
-  }, [boot, syncWorkspace]);
+  useExternalLinks();
 
-  useEffect(() => {
-    return api.onAgentEvent((ev) => useChat.getState().applyEvent(ev));
-  }, []);
+  const {
+    projectSessions,
+    sessionHasMore,
+    pinnedPaths,
+    setPinnedPaths,
+    refreshProjectSessions,
+    loadMoreSessions,
+    trustInfo,
+    setTrustInfo,
+    trustOpen,
+    setTrustOpen,
+    ensureTrust,
+    settleTrust,
+    chooseTrust,
+    authStatus,
+    authChecking,
+    checkAuth,
+  } = useProjectSessions({ boot, selected });
 
-  // A staged update shows a top-bar button. The updater plugin can finish a
-  // background download after the page started, so listen for the change too.
-  useEffect(() => {
-    if (!boot) return;
-    let alive = true;
-    const apply = (status: { ready: boolean; blocked: boolean } | null) => {
-      if (!alive) return;
-      setUpdateReady(status?.ready ?? false);
-      setUpdateBlocked(status?.blocked ?? false);
-    };
-    void api
-      .updateStatus()
-      .then(apply)
-      .catch(() => {});
-    return api.onUpdateStatus((status) => apply(status));
-  }, [boot]);
-
-  const restartToUpdate = async () => {
-    if (restartingUpdate || updateBlocked) return;
-    setRestartingUpdate(true);
-    try {
-      await api.restartToUpdate();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRestartingUpdate(false);
-    }
-  };
-
-  const sessionRequest = useRef(0);
-  const busySessions = useRef<Record<string, boolean>>({});
-  useEffect(() => {
-    const enabled = Boolean(boot?.settings.notifications);
-    const next: Record<string, boolean> = {};
-    for (const session of Object.values(sessions)) {
-      const busy = session.streaming;
-      next[session.key] = busy;
-      const wasBusy = busySessions.current[session.key];
-      if (enabled && wasBusy && !busy && session.status === "ready" && !document.hasFocus()) {
-        void api
-          .notify(
-            session.key,
-            session.name || "PiS",
-            session.error ? t("Run failed") : t("Run finished"),
-          )
-          .catch(() => {});
-      }
-    }
-    busySessions.current = next;
-  }, [sessions, boot?.settings.notifications]);
-
-  useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      if (event.defaultPrevented) return;
-      const anchor = (event.target as Element | null)?.closest?.("a[href]");
-      if (!anchor) return;
-      const href = anchor.getAttribute("href");
-      if (!href) return;
-      if (/^(https?:|mailto:)/i.test(href)) {
-        event.preventDefault();
-        void api
-          .openExternal(href)
-          .catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
-      } else if (!anchor.hasAttribute("download") && !href.startsWith("#")) {
-        // Relative, data:, javascript: and other scheme links must not replace
-        // the app page. Downloads and in-page fragments are allowed.
-        event.preventDefault();
-      }
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, []);
-
-  useEffect(() => {
-    if (!boot) return;
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      const dark = theme === "dark" || (theme === "system" && media.matches);
-      document.documentElement.classList.toggle("dark", dark);
-      document.documentElement.style.colorScheme =
-        theme === "light" ? "light" : theme === "dark" ? "dark" : "light dark";
-    };
-    apply();
-    if (theme !== "system") return;
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, [theme, boot]);
-
-  useEffect(() => {
-    if (!boot) return;
-    document.documentElement.dataset.palette = colorPalette;
-  }, [colorPalette, boot]);
-
-  const refreshProjectSessions = useCallback(async () => {
-    const paths = new Set((boot?.recents ?? []).map((project) => project.path));
-    if (selected?.path) paths.add(selected.path);
-    if (paths.size === 0) {
-      setProjectSessions({});
-      setSessionHasMore({});
-      return;
-    }
-    const request = ++sessionRequest.current;
-    const entries = await Promise.all(
-      [...paths].map(async (path) => {
-        try {
-          const page = await api.listSessionsPage(path, 0, 80);
-          return [path, page] as const;
-        } catch {
-          return [path, { items: [] as Summary[], hasMore: false }] as const;
-        }
-      }),
-    );
-    if (request === sessionRequest.current) {
-      setProjectSessions(Object.fromEntries(entries.map(([path, page]) => [path, page.items])));
-      setSessionHasMore(Object.fromEntries(entries.map(([path, page]) => [path, page.hasMore])));
-    }
-  }, [boot?.recents, selected?.path]);
-
-  const loadMoreSessions = useCallback(
-    async (path: string) => {
-      const existing = projectSessions[path] ?? [];
-      const page = await api.listSessionsPage(path, existing.length, 50);
-      setProjectSessions((current) => {
-        const known = new Set((current[path] ?? []).map((item) => item.path));
-        return {
-          ...current,
-          [path]: [...(current[path] ?? []), ...page.items.filter((item) => !known.has(item.path))],
-        };
-      });
-      setSessionHasMore((current) => ({ ...current, [path]: page.hasMore }));
-    },
-    [projectSessions],
-  );
-
-  const openSessionPaths = useMemo(
-    () =>
-      Object.values(sessions)
-        .map((session) => session.path)
-        .filter((path): path is string => Boolean(path))
-        .sort((a, b) => a.localeCompare(b))
-        .join("\n"),
-    [sessions],
-  );
-
-  useEffect(() => {
-    void refreshProjectSessions();
-  }, [refreshProjectSessions]);
-
-  useEffect(() => {
-    if (openSessionPaths) void refreshProjectSessions();
-  }, [openSessionPaths, refreshProjectSessions]);
-
-  const ensureTrust = useCallback(async (ws: Workspace | null) => {
-    if (!ws) return { decided: true, trusted: false };
-    try {
-      const info = await api.workspaceTrust(ws.path);
-      if (!info.requiresTrust) return { decided: true, trusted: true };
-      if (info.decision === "trusted") return { decided: true, trusted: true };
-      if (info.decision === "untrusted") return { decided: true, trusted: false };
-      return await new Promise<{ decided: boolean; trusted: boolean }>((resolve) => {
-        // Only one dialog exists. A pending request is answered first, so its
-        // caller stops instead of waiting for a dialog that is already gone.
-        trustResolver.current?.({ decided: false, trusted: false });
-        trustResolver.current = resolve;
-        setTrustInfo(info);
-        setTrustOpen(true);
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-      return { decided: false, trusted: false };
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!boot || !insideShell || restoredLast.current) return;
-    // The launch restore runs once. Enabling the setting later must not open
-    // an old chat immediately.
-    restoredLast.current = true;
-    if (!boot.settings.resumeAfterUpdate) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("session")) return;
-    let last = "";
-    try {
-      last = localStorage.getItem(LAST_SESSION_KEY) ?? "";
-    } catch {
-      return;
-    }
-    if (!last) return;
-    void (async () => {
-      try {
-        const summary = await api.summarySession(last);
-        if (!summary.path) return;
-        const ws: Workspace = boot.recents.find((r) => r.path === summary.cwd) ?? {
-          path: summary.cwd,
-          name: summary.cwd.split("/").pop() ?? summary.cwd,
-          lastOpened: new Date().toISOString(),
-        };
-        const choice = await ensureTrust(ws);
-        if (!choice.decided) return;
-        if (boot.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) return;
-        setSelected(ws);
-        await useChat.getState().openSummary({
-          path: summary.path,
-          title: summary.title,
-          cwd: summary.cwd,
-          trusted: choice.trusted,
-        });
-        void refreshProjectSessions();
-      } catch {
-        try {
-          localStorage.removeItem(LAST_SESSION_KEY);
-        } catch {
-          // ignore
-        }
-      }
-    })();
-  }, [boot, ensureTrust, refreshProjectSessions, syncWorkspace]);
-
-  const checkAuth = useCallback(async () => {
-    if (!boot?.pi.compatible) {
-      setAuthStatus(null);
-      return;
-    }
-    setAuthChecking(true);
-    try {
-      setAuthStatus(await api.authReady(selected?.path ?? ""));
-    } catch (err) {
-      setAuthStatus({
-        ready: false,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      setAuthChecking(false);
-    }
-  }, [boot?.pi.compatible, selected?.path]);
-
-  useEffect(() => {
-    if (!boot || boot.settings.onboardingDismissed) return;
-    void checkAuth();
-  }, [boot?.settings.onboardingDismissed, boot?.pi.compatible, selected?.path, checkAuth]);
-
-  // A login that succeeds reloads the model list. The callback is stable, so
-  // the dialog's IPC listeners stay subscribed while a chat streams.
+  // Keep the callback stable so LoginDialog IPC listeners stay subscribed during streaming.
   const loginDone = useCallback(() => {
     void load();
     void checkAuth();
@@ -704,229 +208,31 @@ export function App() {
     }
   }, [checkAuth, load]);
 
-  const settleTrust = useCallback((choice: { decided: boolean; trusted: boolean }) => {
-    const resolve = trustResolver.current;
-    trustResolver.current = null;
-    setTrustOpen(false);
-    setTrustInfo(null);
-    resolve?.(choice);
-  }, []);
-
-  const chooseTrust = useCallback(
-    async (trustedChoice: boolean) => {
-      const info = trustInfo;
-      if (info) {
-        try {
-          await api.setTrust(info.path, trustedChoice ? "trusted" : "untrusted");
-          toast.success(
-            trustedChoice ? t("Project trusted for new sessions") : t("Project set to untrusted"),
-          );
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : String(err));
-        }
-      }
-      settleTrust({ decided: true, trusted: trustedChoice });
-    },
-    [settleTrust, trustInfo],
-  );
-
-  const piReady = useCallback(() => {
-    if (boot?.pi.compatible) return true;
-    toast.error(t("pi is not ready"), {
-      description: boot?.pi.error ?? t("Open Settings to locate a supported pi."),
-    });
-    return false;
-  }, [boot?.pi.compatible, boot?.pi.error]);
-
-  const startChat = useCallback(
-    async (ws: Workspace, preserveDraft = false) => {
-      const choice = await ensureTrust(ws);
-      if (!choice.decided) return null;
-      if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
-        return null;
-      }
-      setSelected(ws);
-      let key: string | null;
-      try {
-        key = await useChat.getState().startNew({ cwd: ws.path, trusted: choice.trusted });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-        return null;
-      }
-      if (!key) return null;
-      if (!preserveDraft) {
-        if (draft) useChat.getState().setDraft(key, draft);
-        setDraft("");
-      }
-      if (pendingAttachments.length > 0) {
-        for (const attachment of pendingAttachments) {
-          useChat.getState().addAttachment(key, attachment);
-        }
-        setPendingAttachments([]);
-      }
-      void refreshProjectSessions();
-      return key;
-    },
-    [
-      boot?.settings.lastWorkspace,
-      draft,
-      ensureTrust,
-      pendingAttachments,
-      refreshProjectSessions,
-      syncWorkspace,
-    ],
-  );
-
-  const ensureSession = useCallback(async () => {
-    const existing = useChat.getState().activeKey;
-    if (existing) {
-      const session = useChat.getState().sessions[existing];
-      if (session?.appId) return existing;
-      if (session?.status === "loading") return null;
-      await useChat.getState().close(existing);
-    }
-    if (!piReady()) return null;
-    if (!selected) {
-      toast.error(t("Open a project first"));
-      return null;
-    }
-    await startChat(selected, true);
-    return useChat.getState().activeKey ?? null;
-  }, [piReady, selected, startChat]);
-
-  const handleNewChatIn = useCallback(
-    async (ws: Workspace) => {
-      if (!piReady()) return;
-      await startChat(ws);
-    },
-    [piReady, startChat],
-  );
-
-  const handleRemoveProject = useCallback(
-    async (ws: Workspace) => {
-      try {
-        const live = Object.values(useChat.getState().sessions).filter(
-          (session) => session.cwd === ws.path,
-        );
-        await Promise.all(live.map((session) => useChat.getState().close(session.key)));
-        try {
-          const last = localStorage.getItem(LAST_SESSION_KEY);
-          if (last) {
-            const summary = await api.summarySession(last);
-            if (summary.path && summary.cwd === ws.path) localStorage.removeItem(LAST_SESSION_KEY);
-          }
-        } catch {
-          // The restore path drops sessions it cannot read.
-        }
-        await api.removeRecent(ws.path);
-        setSelected((current) => (current?.path === ws.path ? null : current));
-        await load();
-        toast.success(t("Removed {name}", { name: ws.name }));
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [load],
-  );
-
-  const handleOpenProject = useCallback(async () => {
-    try {
-      const ws = await api.chooseProject();
-      if (!ws) return;
-      toast.success(t("Opened {name}", { name: ws.name }));
-      await load();
-      selectWorkspace(ws);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, [load, selectWorkspace]);
-
-  const handleNewChat = useCallback(async () => {
-    if (!piReady()) return;
-    if (!selected) {
-      await handleOpenProject();
-      return;
-    }
-    await startChat(selected);
-  }, [handleOpenProject, piReady, selected, startChat]);
-
-  const handleOpenPath = useCallback(
-    async (path: string) => {
-      try {
-        const ws = await api.openProject(path);
-        toast.success(t("Opened {name}", { name: ws.name }));
-        await load();
-        selectWorkspace(ws);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [load, selectWorkspace],
-  );
-
-  const handleOpenSummary = useCallback(
-    async (summary: Summary) => {
-      if (!selected) return;
-      const cwd = summary.cwd || selected.path;
-      const ws =
-        boot?.recents.find((item) => item.path === cwd) ??
-        ({
-          path: cwd,
-          name: cwd.split("/").pop() ?? cwd,
-          lastOpened: new Date().toISOString(),
-        } satisfies Workspace);
-      const choice = await ensureTrust(ws);
-      if (!choice.decided) return;
-      if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
-        return;
-      }
-      setSelected(ws);
-      try {
-        await useChat.getState().openSummary({
-          path: summary.path,
-          title: summary.title,
-          cwd,
-          trusted: choice.trusted,
-        });
-        setPendingAttachments([]);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [boot?.recents, boot?.settings.lastWorkspace, selected, ensureTrust, syncWorkspace],
-  );
-
-  const submit = useCallback(async () => {
-    const text = active ? active.draft : draft;
-    const hasAttachments = active ? active.attachments.length > 0 : pendingAttachments.length > 0;
-    if (!text.trim() && !hasAttachments) return;
-    if (!piReady()) return;
-    if (!selected) {
-      toast.error(t("Open a project first"));
-      return;
-    }
-    let key = useChat.getState().activeKey;
-    if (!key || !useChat.getState().sessions[key]?.appId) {
-      key = await ensureSession();
-      if (!key) return;
-      if (!useChat.getState().sessions[key]?.appId) return;
-      if (text) useChat.getState().setDraft(key, text);
-      if (!active) setDraft("");
-    }
-    const sent = await useChat.getState().send(key, text);
-    if (sent) {
-      setPendingAttachments([]);
-    } else {
-      const failure = useChat.getState().sessions[key]?.error;
-      if (failure) toast.error(failure);
-    }
-    void refreshProjectSessions();
-  }, [active, boot, draft, ensureSession, pendingAttachments, refreshProjectSessions, selected]);
-
-  const stop = useCallback(() => {
-    const key = useChat.getState().activeKey;
-    if (key) void useChat.getState().stop(key);
-  }, []);
+  const {
+    syncWorkspace,
+    ensureSession,
+    handleNewChatIn,
+    handleRemoveProject,
+    handleOpenProject,
+    handleNewChat,
+    handleOpenPath,
+    handleOpenSummary,
+    submit,
+    stop,
+  } = useWorkspaceLifecycle({
+    boot,
+    selected,
+    setSelected,
+    load,
+    selectWorkspace,
+    ensureTrust,
+    refreshProjectSessions,
+    active,
+    draft,
+    setDraft,
+    pendingAttachments,
+    setPendingAttachments,
+  });
 
   const {
     handleCompact,
@@ -953,121 +259,28 @@ export function App() {
     setPinnedPaths,
   });
 
-  const runMenu = useCallback(
-    (command: MenuCommand["command"]) => {
-      if (overlayOpen()) return;
-      switch (command) {
-        case "newChat":
-          void handleNewChat();
-          break;
-        case "openProject":
-          void handleOpenProject();
-          break;
-        case "settings":
-          setSettingsOpen(true);
-          break;
-        case "commandPalette":
-          setPaletteOpen(true);
-          break;
-        case "toggleSidebar":
-          toggleSidebar();
-          break;
-        case "toggleChanges":
-          toggleRight();
-          break;
-        case "stop":
-          stop();
-          break;
-        case "closeSession":
-          if (activeKey) void useChat.getState().close(activeKey);
-          break;
-        case "compact":
-          void handleCompact();
-          break;
-        case "sessionTree":
-          setTreeOpen(true);
-          break;
-        case "renameSession":
-          setRenameOpen(true);
-          break;
-        case "exportHtml":
-          void handleExport();
-          break;
-        case "revealSession":
-          void handleReveal();
-          break;
-        case "modelPicker":
-          setModelPickerOpen(true);
-          break;
-        default:
-          toast(t("Unhandled menu command: {command}", { command }));
-      }
-    },
-    [activeKey, handleCompact, handleExport, handleNewChat, handleOpenProject, handleReveal, stop],
-  );
-
-  useEffect(() => {
-    const offMenu = api.onMenuCommand((p) => runMenu(p.command));
-    const offPi = api.onPiStatus((pi) => setBoot((b) => (b ? { ...b, pi } : b)));
-    return () => {
-      offMenu();
-      offPi();
-    };
-  }, [runMenu]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.isComposing) return;
-      if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (e.defaultPrevented) return;
-        if (overlayOpen()) return;
-        const session = useChat.getState().activeSession();
-        if (!session?.dialogs.length && session?.streaming) {
-          e.preventDefault();
-          stop();
-        }
-        return;
-      }
-      if (overlayOpen()) return;
-      const action = actionForEvent(e, bindings);
-      if (!action) return;
-      const target = e.target as HTMLElement | null;
-      const editable =
-        target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
-      if (editable && !e.metaKey && !e.ctrlKey && !e.altKey) return;
-      e.preventDefault();
-      if (action === "commandPalette") setPaletteOpen(true);
-      else if (action === "toggleSidebar") toggleSidebar();
-      else if (action === "toggleRight") toggleRight();
-      else if (action === "sessionTree") setTreeOpen(true);
-      else if (action === "compact") void handleCompact();
-      else if (action === "modelPicker") setModelPickerOpen(true);
-      else if (action === "settings") setSettingsOpen(true);
-      else if (action === "newChat") void handleNewChat();
-      else if (action === "openProject") void handleOpenProject();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [bindings, handleNewChat, handleOpenProject, handleCompact, stop, toggleRight, toggleSidebar]);
-
-  const chooseTheme = useCallback(async (next: Theme) => {
-    setTheme(next);
-    try {
-      await api.setTheme(next);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
-
-  const choosePalette = useCallback(async (next: Palette) => {
-    setColorPalette(next);
-    try {
-      await api.setPreferences({ palette: next });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  }, []);
+  const { updateReady, updateBlocked, restartToUpdate } = useShellCommands({
+    boot,
+    setBoot,
+    bindings,
+    activeKey,
+    selectedPath: selected?.path,
+    sessionRunSignature,
+    handleNewChat,
+    handleOpenProject,
+    handleCompact,
+    handleExport,
+    handleReveal,
+    stop,
+    toggleSidebar,
+    toggleRight,
+    setSettingsOpen,
+    setPaletteOpen,
+    setTreeOpen,
+    setRenameOpen,
+    setModelPickerOpen,
+    setPiConfigOpen,
+  });
 
   const checkpointMode = boot?.checkpoint?.mode ?? "pis";
   const externalCheckpointCommand = checkpointExternalCommand(checkpointMode);
@@ -1149,6 +362,8 @@ export function App() {
       choosePalette,
       toggleRight,
       toggleSidebar,
+      setTrustInfo,
+      setTrustOpen,
     ],
   );
 
@@ -1193,6 +408,7 @@ export function App() {
   const closeNarrowSidebar = () => {
     if (window.matchMedia("(max-width: 900px)").matches) setSidebarOpen(false);
   };
+
   return (
     <div className="relative flex h-full bg-canvas text-fg">
       {sidebarOpen ? (
@@ -1549,399 +765,81 @@ export function App() {
         </div>
       </main>
 
-      <CommandPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
-        actions={actions}
-        workspace={displayWorkspace?.path}
-        onOpenSession={(summary) => void handleOpenSummary(summary)}
-      />
-      <SettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
+      <AppDialogs
         boot={boot}
+        active={active}
+        displayWorkspace={displayWorkspace}
+        actions={actions}
         theme={theme}
-        onTheme={(t) => void chooseTheme(t)}
-        palette={colorPalette}
-        onPalette={(p) => void choosePalette(p)}
-        onReload={load}
-        onMCP={() => {
-          setSettingsOpen(false);
-          setMCPOpen(true);
-        }}
-        onLogin={() => {
-          setSettingsOpen(false);
-          setLoginOpen(true);
-        }}
-        workspace={displayWorkspace?.path}
-        confirmedHash={piConfigHash}
-        onConfirmed={setPiConfigHash}
-        onManageRoots={() => {
-          setSettingsOpen(false);
-          setRootsOpen(true);
-        }}
+        colorPalette={colorPalette}
+        piConfigHash={piConfigHash}
+        setPiConfigHash={setPiConfigHash}
+        paletteOpen={paletteOpen}
+        setPaletteOpen={setPaletteOpen}
+        settingsOpen={settingsOpen}
+        setSettingsOpen={setSettingsOpen}
+        vibeOpen={vibeOpen}
+        setVibeOpen={setVibeOpen}
+        collabOpen={collabOpen}
+        setCollabOpen={setCollabOpen}
+        securityOpen={securityOpen}
+        setSecurityOpen={setSecurityOpen}
+        rootsOpen={rootsOpen}
+        setRootsOpen={setRootsOpen}
+        piConfigOpen={piConfigOpen}
+        setPiConfigOpen={setPiConfigOpen}
+        mcpOpen={mcpOpen}
+        setMCPOpen={setMCPOpen}
+        previewUrl={previewUrl}
+        setPreviewUrl={setPreviewUrl}
+        webPreviewOpen={webPreviewOpen}
+        setWebPreviewOpen={setWebPreviewOpen}
+        collectConfirm={collectConfirm}
+        setCollectConfirm={setCollectConfirm}
+        checkpointsOpen={checkpointsOpen}
+        setCheckpointsOpen={setCheckpointsOpen}
+        worktreeOpen={worktreeOpen}
+        setWorktreeOpen={setWorktreeOpen}
+        loginOpen={loginOpen}
+        setLoginOpen={setLoginOpen}
+        deleteTargets={deleteTargets}
+        setDeleteTargets={setDeleteTargets}
+        projectDelete={projectDelete}
+        setProjectDelete={setProjectDelete}
+        planApproval={planApproval}
+        setPlanApproval={setPlanApproval}
+        compactDialog={compactDialog}
+        setCompactDialog={setCompactDialog}
+        scheduleOpen={scheduleOpen}
+        setScheduleOpen={setScheduleOpen}
+        treeOpen={treeOpen}
+        setTreeOpen={setTreeOpen}
+        trustInfo={trustInfo}
+        trustOpen={trustOpen}
+        settleTrust={settleTrust}
+        chooseTrust={chooseTrust}
+        ensureTrust={ensureTrust}
+        modelPickerOpen={modelPickerOpen}
+        setModelPickerOpen={setModelPickerOpen}
+        renameOpen={renameOpen}
+        setRenameOpen={setRenameOpen}
+        setSelected={setSelected}
+        load={load}
+        refreshProjectSessions={refreshProjectSessions}
+        chooseTheme={chooseTheme}
+        choosePalette={choosePalette}
+        loginDone={loginDone}
+        handleOpenSummary={handleOpenSummary}
+        handleOpenPath={handleOpenPath}
+        handleRemoveProject={handleRemoveProject}
+        handleCollectSessions={handleCollectSessions}
+        handleCompactFocus={handleCompactFocus}
+        handleHandoff={handleHandoff}
+        handleShake={handleShake}
+        handleNavigate={handleNavigate}
+        handleClone={handleClone}
+        handleRename={handleRename}
       />
-      <VibeDialog open={vibeOpen} onOpenChange={setVibeOpen} workspace={displayWorkspace?.path} />
-      <CollabDialog
-        open={collabOpen}
-        onOpenChange={setCollabOpen}
-        sessionId={active?.appId}
-        sessionTitle={active?.name}
-        workspace={active?.cwd ?? displayWorkspace?.path}
-      />
-      <SecurityDialog
-        open={securityOpen}
-        onOpenChange={setSecurityOpen}
-        workspace={displayWorkspace?.path}
-      />
-      <WorkspaceRootsDialog
-        open={rootsOpen}
-        onOpenChange={setRootsOpen}
-        workspace={displayWorkspace?.path}
-        sessionId={active?.appId}
-        onChanged={() => void load()}
-      />
-      <PiConfigDialog
-        open={piConfigOpen}
-        onOpenChange={setPiConfigOpen}
-        onReload={() => void load()}
-        workspace={displayWorkspace?.path}
-        confirmedHash={piConfigHash}
-        onConfirmed={setPiConfigHash}
-        onOpenMCP={() => {
-          setPiConfigOpen(false);
-          setMCPOpen(true);
-        }}
-        onLogin={() => {
-          setPiConfigOpen(false);
-          setLoginOpen(true);
-        }}
-      />
-      <MCPDialog
-        open={mcpOpen}
-        onOpenChange={setMCPOpen}
-        workspace={displayWorkspace?.path}
-        sessionId={active?.appId}
-      />
-      <FilePreviewDialog
-        open={previewUrl !== null}
-        onOpenChange={(next) => {
-          if (!next) setPreviewUrl(null);
-        }}
-        workspace=""
-        path={previewUrl ?? ""}
-      />
-      <WebPreviewDialog
-        open={webPreviewOpen}
-        onOpenChange={setWebPreviewOpen}
-        onPreview={setPreviewUrl}
-      />
-      <ConfirmDialog
-        open={collectConfirm}
-        onOpenChange={setCollectConfirm}
-        title={t("Archive old sessions?")}
-        message={t(
-          "Sessions older than 30 days move to the archive folder. The newest five sessions and open sessions stay in place.",
-        )}
-        confirmLabel={t("Archive sessions")}
-        onConfirm={async () => {
-          setCollectConfirm(false);
-          await handleCollectSessions();
-        }}
-      />
-      <CheckpointsDialog
-        open={checkpointsOpen}
-        onOpenChange={setCheckpointsOpen}
-        workspace={displayWorkspace?.path}
-        sessionId={active?.appId}
-      />
-      <WorktreeDialog
-        open={worktreeOpen}
-        onOpenChange={setWorktreeOpen}
-        workspace={displayWorkspace?.path}
-        onOpen={(path) => {
-          setWorktreeOpen(false);
-          void handleOpenPath(path);
-        }}
-        sessionPath={active?.path}
-        sessionWorkspace={active?.cwd}
-        onMoved={async (result) => {
-          setWorktreeOpen(false);
-          try {
-            const ws: Workspace = {
-              path: result.worktree,
-              name:
-                result.branch ||
-                result.worktree.split(/[\\/]/).filter(Boolean).pop() ||
-                result.worktree,
-              lastOpened: new Date().toISOString(),
-            };
-            const choice = await ensureTrust(ws);
-            if (!choice.decided) return false;
-            const opened = await api.openProject(result.worktree);
-            await load();
-            const oldKey = useChat.getState().activeKey;
-            setSelected(opened);
-            const summary = await api.summarySession(result.session);
-            await useChat.getState().openSummary({
-              path: result.session,
-              title: summary.title || t("Worktree session"),
-              cwd: result.worktree,
-              trusted: choice.trusted,
-            });
-            if (oldKey) {
-              await useChat
-                .getState()
-                .close(oldKey)
-                .catch(() => {});
-            }
-            await refreshProjectSessions();
-            return true;
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : String(err));
-            return false;
-          }
-        }}
-      />
-      <Suspense fallback={null}>
-        <LoginDialog
-          open={loginOpen}
-          onOpenChange={setLoginOpen}
-          codeFontSize={boot.settings.codeFontSize}
-          onDone={loginDone}
-        />
-      </Suspense>
-      <ConfirmDialog
-        open={deleteTargets.length > 0}
-        onOpenChange={(next) => {
-          if (!next && deleting) return;
-          if (!next) setDeleteTargets([]);
-        }}
-        busy={deleting}
-        title={
-          deleteTargets.length > 1
-            ? t("Delete {count} sessions?", { count: deleteTargets.length })
-            : t("Delete this session?")
-        }
-        message={
-          deleteTargets.length > 1
-            ? t("The session files move to the Trash. Your project files are untouched.")
-            : t("The session file moves to the Trash. Your project files are untouched.")
-        }
-        confirmLabel={t("Move to Trash")}
-        danger
-        onConfirm={async () => {
-          if (deleting) return;
-          setDeleting(true);
-          const targets = [...deleteTargets];
-          let deleted = 0;
-          let closedUnsaved = 0;
-          let failed = 0;
-          let firstError = "";
-          try {
-            const live = Object.values(useChat.getState().sessions).filter(
-              (item) => item.path && targets.includes(item.path),
-            );
-            await Promise.all(
-              live.map(async (item) => {
-                try {
-                  await useChat.getState().close(item.key);
-                } catch (err) {
-                  if (!firstError) firstError = err instanceof Error ? err.message : String(err);
-                }
-              }),
-            );
-            for (const path of targets) {
-              try {
-                await api.deleteSession(path);
-                deleted++;
-              } catch (err) {
-                const msg = err instanceof Error ? err.message : String(err);
-                if (msg.includes("not a pi session file")) {
-                  // Unsaved new chats have no JSONL file on disk yet; treat as closed.
-                  closedUnsaved++;
-                  continue;
-                }
-                failed++;
-                if (!firstError) firstError = msg;
-              }
-            }
-            if (failed > 0) {
-              toast.error(
-                t(
-                  failed === 1 ? "Session was not deleted." : "{count} sessions were not deleted.",
-                  { count: failed },
-                ),
-                firstError ? { description: firstError } : undefined,
-              );
-            }
-            if (deleted > 0) {
-              toast.success(
-                t(deleted === 1 ? "Session moved to Trash" : "{count} sessions moved to Trash", {
-                  count: deleted,
-                }),
-              );
-            } else if (closedUnsaved > 0) {
-              toast.success(t("New chat closed."));
-            }
-          } finally {
-            setDeleting(false);
-            setDeleteTargets([]);
-            void refreshProjectSessions();
-          }
-        }}
-      />
-      <ConfirmDialog
-        open={projectDelete !== null}
-        onOpenChange={(next) => {
-          if (!next) setProjectDelete(null);
-        }}
-        title={t("Remove this project?")}
-        message={t(
-          "{name} disappears from the sidebar and its open chats close. Files on disk stay untouched.",
-          { name: projectDelete?.name ?? "" },
-        )}
-        confirmLabel={t("Remove project")}
-        danger
-        onConfirm={async () => {
-          const target = projectDelete;
-          setProjectDelete(null);
-          if (target) await handleRemoveProject(target);
-        }}
-      />
-      <PlanReviewDialog
-        open={planApproval !== null}
-        onOpenChange={(next) => {
-          if (!next) setPlanApproval(null);
-        }}
-        plan={planApproval?.plan ?? ""}
-        sessionId={
-          planApproval ? useChat.getState().sessions[planApproval.sessionKey]?.appId : undefined
-        }
-        onImplement={async ({ plan, comments, model, mode }) => {
-          const target = planApproval;
-          if (!target) return;
-          const key = target.sessionKey;
-          if (!key) return;
-          const session = useChat.getState().sessions[key];
-          try {
-            const body = comments
-              ? `Implement the plan below. Comments:\n${comments}\n\n${plan}`
-              : `Implement the plan below:\n\n${plan}`;
-            if (mode === "fresh") {
-              if (!session?.cwd) throw new Error("The planning session has no workspace");
-              const trust = await api.workspaceTrust(session.cwd);
-              const freshKey = await useChat.getState().startNew({
-                cwd: session.cwd,
-                trusted: trust.effective,
-              });
-              if (!freshKey) throw new Error("Could not start the implementation session");
-              if (model) {
-                await api.setModel(freshKey, model.provider, model.id);
-              } else if (session.model) {
-                await api.setModel(freshKey, session.model.provider, session.model.id);
-                if (session.thinking) await api.setThinking(freshKey, session.thinking);
-              }
-              const sent = await useChat.getState().sendProgrammatic(freshKey, body);
-              if (!sent) throw new Error("Could not send the plan to the new session");
-              setPlanApproval(null);
-              return;
-            }
-            if (session?.appId && model) {
-              await api.setModel(session.appId, model.provider, model.id);
-            }
-            // Leave plan mode first: the guard blocks writes while it is on.
-            if (session?.appId && session.statuses["pis:plan"] === "plan") {
-              await api.prompt({ sessionId: session.appId, message: "/pis-plan off" });
-            }
-            if (mode === "compact" && session?.appId) {
-              await api.compactSession(session.appId);
-            }
-            const sent = await useChat.getState().sendProgrammatic(key, body);
-            if (!sent)
-              throw new Error(useChat.getState().sessions[key]?.error ?? "Could not send the plan");
-            setPlanApproval(null);
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : String(err));
-            throw err;
-          }
-        }}
-        onRefine={async ({ plan, comments }) => {
-          const target = planApproval;
-          if (!target) return;
-          const key = target.sessionKey;
-          if (!key) return;
-          try {
-            const body = `Refine the plan below. Comments:\n${comments}\n\n${plan}`;
-            const sent = await useChat.getState().sendProgrammatic(key, body);
-            if (!sent)
-              throw new Error(useChat.getState().sessions[key]?.error ?? "Could not send the plan");
-            setPlanApproval(null);
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : String(err));
-            throw err;
-          }
-        }}
-      />
-      <CompactDialog
-        open={compactDialog !== null}
-        onOpenChange={(next) => {
-          if (!next) setCompactDialog(null);
-        }}
-        mode={compactDialog?.mode ?? "compact"}
-        onCompact={handleCompactFocus}
-        onHandoff={handleHandoff}
-        onShake={handleShake}
-      />
-      <ScheduleDialog
-        open={scheduleOpen}
-        onOpenChange={setScheduleOpen}
-        sessionFile={active?.path}
-        workspace={active?.cwd ?? selected?.path ?? ""}
-      />
-      <SessionTreeDialog
-        open={treeOpen}
-        onOpenChange={setTreeOpen}
-        sessionId={active?.appId}
-        onNavigate={handleNavigate}
-        onClone={handleClone}
-      />
-      <TrustDialog
-        info={trustInfo}
-        open={trustOpen}
-        onOpenChange={(open) => {
-          if (!open) settleTrust({ decided: false, trusted: false });
-        }}
-        onChoose={(trusted) => void chooseTrust(trusted)}
-      />
-      <ModelPickerDialog
-        open={modelPickerOpen}
-        onOpenChange={setModelPickerOpen}
-        session={active}
-        onChooseModel={async (model) => {
-          const key = useChat.getState().activeKey;
-          if (key) await useChat.getState().chooseModel(key, model);
-        }}
-        onChooseThinking={async (level) => {
-          const key = useChat.getState().activeKey;
-          if (key) await useChat.getState().chooseThinking(key, level);
-        }}
-        onToggleAutoCompaction={async (enabled) => {
-          const key = useChat.getState().activeKey;
-          if (key) await useChat.getState().setAutoCompaction(key, enabled);
-        }}
-        onRefresh={async () => {
-          const key = useChat.getState().activeKey;
-          if (key) await useChat.getState().refreshModels(key);
-        }}
-      />
-      <RenameDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        initial={active?.name ?? ""}
-        onSave={handleRename}
-      />
-      <Toaster />
     </div>
   );
 }

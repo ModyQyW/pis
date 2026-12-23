@@ -1,5 +1,12 @@
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from "react";
 import { cn } from "../../lib/cn";
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
 const controlClass =
   "w-full rounded-md border border-control bg-canvas px-2.5 text-body text-fg transition-colors placeholder:text-faint focus:border-brand focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] disabled:opacity-60";
@@ -17,12 +24,23 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const autoId = useId();
+  let targetId = htmlFor;
+  let content = children;
+  if (!targetId && isValidElement<{ id?: string }>(children)) {
+    if (children.props.id) {
+      targetId = children.props.id;
+    } else {
+      targetId = autoId;
+      content = cloneElement(children, { id: autoId });
+    }
+  }
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <label htmlFor={htmlFor} className="text-label font-medium text-subtle">
+      <label htmlFor={targetId} className="text-label font-medium text-subtle">
         {label}
       </label>
-      {children}
+      {content}
       {hint ? <p className="text-micro leading-5 text-faint">{hint}</p> : null}
     </div>
   );

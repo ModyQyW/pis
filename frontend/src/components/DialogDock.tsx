@@ -158,7 +158,12 @@ export function DialogDock({
                     onChange={(e) => setText(e.target.value)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.nativeEvent.isComposing) submitText();
+                      if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        respond({ cancelled: true });
+                      }
                     }}
+                    aria-label={t("Answer extension request")}
                     placeholder={t("Or type your own answer…")}
                     className="h-8 min-w-0 flex-1 rounded-md border border-control bg-canvas px-2.5 text-label focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] placeholder:text-faint focus:border-brand"
                   />
@@ -183,7 +188,12 @@ export function DialogDock({
                     e.preventDefault();
                     submitText();
                   }
+                  if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    respond({ cancelled: true });
+                  }
                 }}
+                aria-label={t("Answer extension request")}
                 placeholder={dialog.placeholder ?? ""}
                 rows={dialog.method === "editor" ? 6 : 3}
                 autoFocus

@@ -1571,4 +1571,7 @@ export const zh: Record<string, string> = {
     "你更改了 pi 可执行文件路径，但没有点击「使用此路径」。新路径未保存。",
   "Keep editing": "继续编辑",
   Serif: "衬线字体",
+  "Close toast": "关闭提示",
+  "Answer extension request": "回复扩展请求",
+  "Could not attach {name}: {reason}": "无法附加 {name}：{reason}",
 };

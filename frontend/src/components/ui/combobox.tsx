@@ -12,6 +12,7 @@ export type ComboboxOption = {
 
 /** A single-select combobox. Type in the field to filter the list. */
 export function Combobox({
+  id,
   value,
   options,
   onValueChange,
@@ -24,6 +25,7 @@ export function Combobox({
   popupStart,
   onOpenChange,
 }: {
+  id?: string;
   value: ComboboxOption | null;
   options: ComboboxOption[];
   onValueChange: (option: ComboboxOption) => void;
@@ -59,6 +61,7 @@ export function Combobox({
     >
       <div className={cn("relative", className)}>
         <ComboboxPrimitive.Input
+          id={id}
           ref={inputRef}
           aria-label={ariaLabel}
           placeholder={placeholder}

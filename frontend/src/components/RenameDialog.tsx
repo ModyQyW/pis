@@ -36,6 +36,8 @@ export function RenameDialog({
     try {
       await onSave(name);
       onOpenChange(false);
+    } catch {
+      // The action handler reports the error toast; keep the dialog open.
     } finally {
       setBusy(false);
     }

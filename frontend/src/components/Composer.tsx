@@ -321,47 +321,56 @@ export function Composer({
   const readFiles = async (files: FileList | File[]) => {
     for (const file of Array.from(files)) {
       const id = crypto.randomUUID();
-      if (file.type.startsWith("image/")) {
-        if (file.size > 10 * 1024 * 1024) {
-          toast.error(t("{name} is larger than 10 MB", { name: file.name }));
-          continue;
-        }
-        const dataUrl = await new Promise<string>((resolve, reject) => {
+      try {
+        if (file.type.startsWith("image/")) {
+          if (file.size > 10 * 1024 * 1024) {
+            toast.error(t("{name} is larger than 10 MB", { name: file.name }));
+            continue;
+          }
+          const { promise, resolve, reject } = Promise.withResolvers<string>();
           const reader = new FileReader();
           reader.onload = () => {
             if (typeof reader.result === "string") resolve(reader.result);
             else reject(new Error("image read did not return a data URL"));
           };
-          reader.onerror = () => reject(reader.error);
+          reader.onerror = () => reject(reader.error ?? new Error("could not read image"));
           reader.readAsDataURL(file);
-        });
-        const comma = dataUrl.indexOf(",");
-        onAddAttachment?.({
-          id,
-          kind: "image",
-          name: file.name || "pasted image",
-          mimeType: file.type,
-          data: dataUrl.slice(comma + 1),
-          size: file.size,
-        });
-      } else {
-        if (file.size > 512 * 1024) {
-          toast.error(t("{name} is larger than 512 KB", { name: file.name }));
-          continue;
+          const dataUrl = await promise;
+          const comma = dataUrl.indexOf(",");
+          onAddAttachment?.({
+            id,
+            kind: "image",
+            name: file.name || "pasted image",
+            mimeType: file.type,
+            data: dataUrl.slice(comma + 1),
+            size: file.size,
+          });
+        } else {
+          if (file.size > 512 * 1024) {
+            toast.error(t("{name} is larger than 512 KB", { name: file.name }));
+            continue;
+          }
+          const text = await file.text();
+          if (text.includes("\u0000")) {
+            toast.error(t("{name} looks binary", { name: file.name }));
+            continue;
+          }
+          onAddAttachment?.({
+            id,
+            kind: "text",
+            name: file.name,
+            mimeType: file.type || "text/plain",
+            text,
+            size: file.size,
+          });
         }
-        const text = await file.text();
-        if (text.includes("\u0000")) {
-          toast.error(t("{name} looks binary", { name: file.name }));
-          continue;
-        }
-        onAddAttachment?.({
-          id,
-          kind: "text",
-          name: file.name,
-          mimeType: file.type || "text/plain",
-          text,
-          size: file.size,
-        });
+      } catch (err) {
+        toast.error(
+          t("Could not attach {name}: {reason}", {
+            name: file.name || "file",
+            reason: err instanceof Error ? err.message : String(err),
+          }),
+        );
       }
     }
   };

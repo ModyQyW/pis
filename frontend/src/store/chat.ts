@@ -1,7 +1,7 @@
 import { toast } from "../lib/toast";
 import { create } from "zustand";
 
-import type { ContextBreakdown, Entry, Event, Model } from "../mygo";
+import type { ContextBreakdown, Entry, Event, Model, SessionInfo } from "../mygo";
 import { api } from "../lib/api";
 import {
   normalizeUsage,
@@ -111,7 +111,12 @@ export const LAST_SESSION_KEY = "pis:last-session";
 // events are dropped instead of piling up in `orphan`.
 const closedSessions = new Set<string>();
 const respondingDialogs = new Set<string>();
+const inFlightStarts = new Map<string, { promise: Promise<SessionInfo>; trusted: boolean }>();
+const refreshSequences = new Map<string, number>();
+const draftTimers = new Map<string, number>();
+const pendingDrafts = new Map<string, string>();
 const MAX_CLOSED_SESSIONS = 200;
+const DRAFT_SAVE_DELAY_MS = 300;
 
 function markClosed(id: string) {
   closedSessions.add(id);
@@ -125,20 +130,65 @@ function draftKey(session: ChatSession): string {
 }
 
 function loadDraft(session: ChatSession): string {
+  const storageKey = draftKey(session);
+  if (pendingDrafts.has(storageKey)) return pendingDrafts.get(storageKey) ?? "";
   try {
-    return localStorage.getItem(draftKey(session)) ?? "";
+    return localStorage.getItem(storageKey) ?? "";
   } catch {
     return "";
   }
 }
 
-function saveDraft(session: ChatSession, text: string) {
+function writeDraftNow(storageKey: string, text: string) {
   try {
-    if (text.trim()) localStorage.setItem(draftKey(session), text.slice(0, 200_000));
-    else localStorage.removeItem(draftKey(session));
+    if (text.trim()) localStorage.setItem(storageKey, text.slice(0, 200_000));
+    else localStorage.removeItem(storageKey);
   } catch {
     // Drafts are a convenience; a full quota must not break sending.
   }
+}
+
+function flushDraft(storageKey: string) {
+  const timer = draftTimers.get(storageKey);
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    draftTimers.delete(storageKey);
+  }
+  if (!pendingDrafts.has(storageKey)) return;
+  const text = pendingDrafts.get(storageKey) ?? "";
+  pendingDrafts.delete(storageKey);
+  writeDraftNow(storageKey, text);
+}
+
+function flushAllDrafts() {
+  for (const storageKey of draftTimers.keys()) {
+    flushDraft(storageKey);
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", flushAllDrafts);
+}
+
+function saveDraft(session: ChatSession, text: string) {
+  const storageKey = draftKey(session);
+  pendingDrafts.set(storageKey, text);
+  clearTimeout(draftTimers.get(storageKey));
+  const timer = setTimeout(() => {
+    draftTimers.delete(storageKey);
+    const latest = pendingDrafts.get(storageKey);
+    pendingDrafts.delete(storageKey);
+    if (latest !== undefined) writeDraftNow(storageKey, latest);
+  }, DRAFT_SAVE_DELAY_MS) as unknown as number;
+  draftTimers.set(storageKey, timer);
+}
+
+function clearSavedDraft(session: ChatSession) {
+  const storageKey = draftKey(session);
+  clearTimeout(draftTimers.get(storageKey));
+  draftTimers.delete(storageKey);
+  pendingDrafts.delete(storageKey);
+  writeDraftNow(storageKey, "");
 }
 
 function emptySession(input: {
@@ -204,9 +254,37 @@ export const useChat = create<Store>((set, get) => ({
       activeKey: tempKey,
     }));
 
-    // Fast transcript first; pi starts in parallel.
-    const readPromise = api.readSession(path).catch(() => null);
-    const startPromise = api.startSession({ path, cwd, trusted });
+    // Fast transcript first; pi starts in parallel. Deduplicate concurrent
+    // starts for the same path so close-then-reopen reuses the live start.
+    let readFailed = false;
+    const readPromise = api.readSession(path).catch(() => {
+      readFailed = true;
+      return null;
+    });
+    let inFlight = inFlightStarts.get(path);
+    if (inFlight && inFlight.trusted !== trusted) {
+      // Wait for the superseded start with the old trust flag before starting a new process.
+      const prev = await inFlight.promise.catch(() => null);
+      if (prev?.id) {
+        const stillLive = Object.values(get().sessions).some((s) => s.appId === prev.id);
+        if (!stillLive) await api.closeSession(prev.id).catch(() => {});
+      }
+      inFlight = inFlightStarts.get(path);
+    }
+    let startPromise = inFlight && inFlight.trusted === trusted ? inFlight.promise : undefined;
+    if (!startPromise) {
+      const entry = {
+        trusted,
+        promise: Promise.resolve() as unknown as Promise<SessionInfo>,
+      };
+      startPromise = api.startSession({ path, cwd, trusted }).finally(() => {
+        if (inFlightStarts.get(path) === entry) {
+          inFlightStarts.delete(path);
+        }
+      });
+      entry.promise = startPromise;
+      inFlightStarts.set(path, entry);
+    }
     void readPromise.then((tr) => {
       if (!tr) return;
       set((state) => {
@@ -229,7 +307,10 @@ export const useChat = create<Store>((set, get) => ({
 
     try {
       const info = await startPromise;
-      const transcript = await readPromise;
+      let transcript = await readPromise;
+      if (!transcript && readFailed) {
+        transcript = await api.readSession(info.file || path).catch(() => null);
+      }
       let kept = false;
       set((state) => {
         const s = state.sessions[tempKey];
@@ -275,7 +356,10 @@ export const useChat = create<Store>((set, get) => ({
       if (!kept) {
         useDiffComments.getState().clearSession(tempKey);
         const stillOpen = Object.values(get().sessions).some(
-          (s) => s.appId === info.id || s.path === path || (info.file && s.path === info.file),
+          (s) =>
+            s.appId === info.id ||
+            (s.status === "loading" &&
+              (s.path === path || (Boolean(info.file) && s.path === info.file))),
         );
         if (!stillOpen) closeLateStart(info.id);
         return;
@@ -315,7 +399,7 @@ export const useChat = create<Store>((set, get) => ({
   },
 
   async startNew({ cwd, trusted }) {
-    const tempKey = `new:${now()}`;
+    const tempKey = `new:${crypto.randomUUID()}`;
     const previousActive = get().activeKey;
     set((state) => ({
       sessions: {
@@ -402,6 +486,8 @@ export const useChat = create<Store>((set, get) => ({
   async close(key) {
     const s = get().sessions[key];
     if (!s) return;
+    flushDraft(draftKey(s));
+    refreshSequences.delete(key);
     useDiffComments.getState().clearSession(key);
     if (s.appId) {
       markClosed(s.appId);
@@ -447,12 +533,8 @@ export const useChat = create<Store>((set, get) => ({
       set((state) => {
         const cur = state.sessions[key];
         if (!cur) return state;
-        try {
-          localStorage.removeItem(draftKey(cur));
-          localStorage.setItem(LAST_SESSION_KEY, cur.path ?? "");
-        } catch {
-          // ignore storage failures
-        }
+        clearSavedDraft(cur);
+        if (cur.path) rememberSessionPath(cur.path);
         return {
           sessions: {
             ...state.sessions,
@@ -559,7 +641,10 @@ export const useChat = create<Store>((set, get) => ({
   async refreshTranscript(key, leafId) {
     const s = get().sessions[key];
     if (!s?.path) return;
+    const seq = (refreshSequences.get(key) ?? 0) + 1;
+    refreshSequences.set(key, seq);
     const tr = await api.readSessionAt(s.path, leafId ?? "");
+    if (refreshSequences.get(key) !== seq) return;
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
@@ -572,7 +657,7 @@ export const useChat = create<Store>((set, get) => ({
             truncated: tr.truncated,
             name: cur.name || tr.name,
             context: tr.context,
-            live: null,
+            live: cur.streaming ? cur.live : null,
           },
         },
       };
@@ -595,7 +680,9 @@ export const useChat = create<Store>((set, get) => ({
     const s = get().sessions[key];
     if (!s?.appId) return;
     const info = await api.forkSession(s.appId, entryId);
-    const tr = await api.readSession(info.file);
+    const file = info.file || s.path;
+    if (file) rememberSessionPath(file);
+    const tr = await api.readSession(file ?? info.file);
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
@@ -604,7 +691,7 @@ export const useChat = create<Store>((set, get) => ({
           ...state.sessions,
           [key]: {
             ...cur,
-            path: info.file,
+            path: info.file || cur.path,
             name: info.name || "Forked chat",
             model: info.model,
             entries: tr.entries,
@@ -622,7 +709,9 @@ export const useChat = create<Store>((set, get) => ({
     const s = get().sessions[key];
     if (!s?.appId) return;
     const info = await api.cloneSession(s.appId);
-    const tr = await api.readSession(info.file);
+    const file = info.file || s.path;
+    if (file) rememberSessionPath(file);
+    const tr = await api.readSession(file ?? info.file);
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
@@ -631,7 +720,7 @@ export const useChat = create<Store>((set, get) => ({
           ...state.sessions,
           [key]: {
             ...cur,
-            path: info.file,
+            path: info.file || cur.path,
             name: info.name || cur.name,
             model: info.model,
             entries: tr.entries,
