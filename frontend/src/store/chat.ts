@@ -1,57 +1,37 @@
 import { toast } from "../lib/toast";
 import { create } from "zustand";
 
-import type { ContextBreakdown, Entry, Event, Model, SessionInfo } from "../mygo";
+import type { Event, Model, SessionInfo } from "../mygo";
 import { api } from "../lib/api";
-import {
-  normalizeUsage,
-  type Attachment,
-  type CommandInfo,
-  type ExtensionDialog,
-  type ExtensionUIRequest,
-  type ExtensionUIResponse,
-  type PiEvent,
-  type SessionStats,
+import type {
+  Attachment,
+  CommandInfo,
+  ExtensionUIRequest,
+  ExtensionUIResponse,
+  PiEvent,
+  SessionStats,
 } from "../lib/pi-types";
-import type { LiveAssistant, ToolRunView } from "../lib/transcript";
+import {
+  clearSavedDraft,
+  draftKey,
+  flushDraft,
+  LAST_SESSION_KEY,
+  loadDraft,
+  rememberSessionPath,
+  saveDraft,
+} from "./chat-drafts";
+import {
+  applyExtensionUI,
+  emptySession,
+  reduceEvent,
+  updateLive,
+  type ChatSession,
+  type SessionStatus,
+} from "./chat-events";
 import { useDiffComments } from "./diff-comments";
 
-export type SessionStatus = "loading" | "ready" | "error" | "exited";
-
-export type ChatSession = {
-  key: string;
-  appId?: string;
-  path?: string;
-  cwd: string;
-  name: string;
-  entries: Entry[];
-  /** The transcript file was longer than the read limit; entries are a prefix. */
-  truncated?: boolean;
-  live: LiveAssistant | null;
-  runs: Record<string, ToolRunView>;
-  streaming: boolean;
-  compacting: boolean;
-  status: SessionStatus;
-  error?: string;
-  model?: Model | null;
-  models: Model[];
-  thinking?: string;
-  thinkingLevels: string[];
-  autoCompaction: boolean;
-  draft: string;
-  stats?: SessionStats;
-  context?: ContextBreakdown;
-  commands: CommandInfo[];
-  queues: { steering: string[]; followUp: string[] };
-  retry?: { attempt: number; maxAttempts: number; message?: string };
-  attachments: Attachment[];
-  dialogs: ExtensionDialog[];
-  statuses: Record<string, string>;
-  widgets: Record<string, string[]>;
-  extensionTitle?: string;
-  startedAt: number;
-  removedAttachmentIds?: string[];
-};
+export { LAST_SESSION_KEY };
+export type { ChatSession, SessionStatus };
 
 type Store = {
   sessions: Record<string, ChatSession>;
@@ -101,127 +81,19 @@ type Store = {
   activeSession: () => ChatSession | null;
 };
 
-const now = () => Date.now();
-
-const DRAFT_PREFIX = "pis:draft:";
-/** LAST_SESSION_KEY is the chat the app reopened at the next launch. */
-export const LAST_SESSION_KEY = "pis:last-session";
-
 // Session ids are unique per pi process. Once a session is closed, late
 // events are dropped instead of piling up in `orphan`.
 const closedSessions = new Set<string>();
 const respondingDialogs = new Set<string>();
 const inFlightStarts = new Map<string, { promise: Promise<SessionInfo>; trusted: boolean }>();
 const refreshSequences = new Map<string, number>();
-const draftTimers = new Map<string, number>();
-const pendingDrafts = new Map<string, string>();
 const MAX_CLOSED_SESSIONS = 200;
-const DRAFT_SAVE_DELAY_MS = 300;
 
 function markClosed(id: string) {
   closedSessions.add(id);
   if (closedSessions.size <= MAX_CLOSED_SESSIONS) return;
   const oldest = closedSessions.values().next().value;
   if (oldest) closedSessions.delete(oldest);
-}
-
-function draftKey(session: ChatSession): string {
-  return DRAFT_PREFIX + (session.path || session.appId || session.key);
-}
-
-function loadDraft(session: ChatSession): string {
-  const storageKey = draftKey(session);
-  if (pendingDrafts.has(storageKey)) return pendingDrafts.get(storageKey) ?? "";
-  try {
-    return localStorage.getItem(storageKey) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function writeDraftNow(storageKey: string, text: string) {
-  try {
-    if (text.trim()) localStorage.setItem(storageKey, text.slice(0, 200_000));
-    else localStorage.removeItem(storageKey);
-  } catch {
-    // Drafts are a convenience; a full quota must not break sending.
-  }
-}
-
-function flushDraft(storageKey: string) {
-  const timer = draftTimers.get(storageKey);
-  if (timer !== undefined) {
-    clearTimeout(timer);
-    draftTimers.delete(storageKey);
-  }
-  if (!pendingDrafts.has(storageKey)) return;
-  const text = pendingDrafts.get(storageKey) ?? "";
-  pendingDrafts.delete(storageKey);
-  writeDraftNow(storageKey, text);
-}
-
-function flushAllDrafts() {
-  for (const storageKey of draftTimers.keys()) {
-    flushDraft(storageKey);
-  }
-}
-
-if (typeof window !== "undefined") {
-  window.addEventListener("beforeunload", flushAllDrafts);
-}
-
-function saveDraft(session: ChatSession, text: string) {
-  const storageKey = draftKey(session);
-  pendingDrafts.set(storageKey, text);
-  clearTimeout(draftTimers.get(storageKey));
-  const timer = setTimeout(() => {
-    draftTimers.delete(storageKey);
-    const latest = pendingDrafts.get(storageKey);
-    pendingDrafts.delete(storageKey);
-    if (latest !== undefined) writeDraftNow(storageKey, latest);
-  }, DRAFT_SAVE_DELAY_MS) as unknown as number;
-  draftTimers.set(storageKey, timer);
-}
-
-function clearSavedDraft(session: ChatSession) {
-  const storageKey = draftKey(session);
-  clearTimeout(draftTimers.get(storageKey));
-  draftTimers.delete(storageKey);
-  pendingDrafts.delete(storageKey);
-  writeDraftNow(storageKey, "");
-}
-
-function emptySession(input: {
-  key: string;
-  cwd: string;
-  name: string;
-  path?: string;
-}): ChatSession {
-  const session: ChatSession = {
-    key: input.key,
-    cwd: input.cwd,
-    name: input.name,
-    path: input.path,
-    entries: [],
-    live: null,
-    runs: {},
-    streaming: false,
-    compacting: false,
-    status: "loading",
-    draft: "",
-    models: [],
-    thinkingLevels: [],
-    autoCompaction: true,
-    commands: [],
-    queues: { steering: [], followUp: [] },
-    attachments: [],
-    dialogs: [],
-    statuses: {},
-    widgets: {},
-    startedAt: now(),
-  };
-  session.draft = loadDraft(session);
-  return session;
 }
 
 export const useChat = create<Store>((set, get) => ({
@@ -312,6 +184,7 @@ export const useChat = create<Store>((set, get) => ({
         transcript = await api.readSession(info.file || path).catch(() => null);
       }
       let kept = false;
+      let replayed: Event[] = [];
       set((state) => {
         const s = state.sessions[tempKey];
         if (!s) return state;
@@ -337,22 +210,25 @@ export const useChat = create<Store>((set, get) => ({
           status: "ready",
         };
         next[info.id] = session;
-        try {
-          if (session.path) localStorage.setItem(LAST_SESSION_KEY, session.path);
-        } catch {
-          // ignore
-        }
+        if (session.path) rememberSessionPath(session.path);
         const orphan = state.orphan[info.id];
         if (orphan && orphan.length) {
-          // Replay events emitted before the app id was known.
-          delete state.orphan[info.id];
-          for (const ev of orphan) queueMicrotask(() => get().applyEvent(ev));
+          replayed = orphan;
+          const nextOrphan = { ...state.orphan };
+          delete nextOrphan[info.id];
+          return {
+            sessions: next,
+            orphan: nextOrphan,
+            activeKey: state.activeKey === tempKey ? info.id : state.activeKey,
+          };
         }
         return {
           sessions: next,
           activeKey: state.activeKey === tempKey ? info.id : state.activeKey,
         };
       });
+      // Replay events emitted before the app id was known.
+      for (const ev of replayed) queueMicrotask(() => get().applyEvent(ev));
       if (!kept) {
         useDiffComments.getState().clearSession(tempKey);
         const stillOpen = Object.values(get().sessions).some(
@@ -411,6 +287,7 @@ export const useChat = create<Store>((set, get) => ({
     try {
       const info = await api.startSession({ cwd, trusted });
       let kept = false;
+      let replayed: Event[] = [];
       set((state) => {
         const s = state.sessions[tempKey];
         if (!s) return state;
@@ -435,14 +312,21 @@ export const useChat = create<Store>((set, get) => ({
         };
         const orphan = state.orphan[info.id];
         if (orphan && orphan.length) {
-          delete state.orphan[info.id];
-          for (const ev of orphan) queueMicrotask(() => get().applyEvent(ev));
+          replayed = orphan;
+          const nextOrphan = { ...state.orphan };
+          delete nextOrphan[info.id];
+          return {
+            sessions: next,
+            orphan: nextOrphan,
+            activeKey: state.activeKey === tempKey ? info.id : state.activeKey,
+          };
         }
         return {
           sessions: next,
           activeKey: state.activeKey === tempKey ? info.id : state.activeKey,
         };
       });
+      for (const ev of replayed) queueMicrotask(() => get().applyEvent(ev));
       if (!kept) {
         useDiffComments.getState().clearSession(tempKey);
         closeLateStart(info.id);
@@ -900,7 +784,7 @@ export const useChat = create<Store>((set, get) => ({
   applyEvent(ev) {
     if (closedSessions.has(ev.sessionId)) return;
     const state = get();
-    let key = Object.keys(state.sessions).find((k) => state.sessions[k]?.appId === ev.sessionId);
+    const key = Object.keys(state.sessions).find((k) => state.sessions[k]?.appId === ev.sessionId);
     if (!key) {
       // Only a start in flight can make an unknown id known. Other unknown
       // ids are PiS-owned subagent sessions; their events belong to the
@@ -978,7 +862,13 @@ export const useChat = create<Store>((set, get) => ({
     if (ev.kind === "extension-ui") {
       const req = ev.raw as ExtensionUIRequest | undefined;
       if (!req || !req.id || !req.method) return;
-      applyExtensionUI(key, cur, req);
+      set((s) => {
+        const latest = s.sessions[key];
+        if (!latest) return s;
+        const next = applyExtensionUI(latest, req);
+        if (next === latest) return s;
+        return { sessions: { ...s.sessions, [key]: next } };
+      });
       return;
     }
     if (ev.kind === "error") {
@@ -1007,388 +897,6 @@ export const useChat = create<Store>((set, get) => ({
   },
 }));
 
-function updateLive(
-  cur: ChatSession,
-  kind: "text" | "thinking",
-  index: number,
-  delta: string,
-): LiveAssistant {
-  const live: LiveAssistant = cur.live
-    ? { ...cur.live, blocks: [...cur.live.blocks] }
-    : { blocks: [], startedAt: now(), model: cur.model?.id, provider: cur.model?.provider };
-  const block = live.blocks[index];
-  if (kind === "thinking") {
-    if (!block || block.kind !== "thinking") {
-      live.blocks[index] = { kind: "thinking", text: delta };
-    } else {
-      live.blocks[index] = { ...block, text: block.text + delta };
-    }
-  } else {
-    if (!block || block.kind !== "text") {
-      live.blocks[index] = { kind: "text", text: delta };
-    } else {
-      live.blocks[index] = { ...block, text: block.text + delta };
-    }
-  }
-  return live;
-}
-
-function ensureLive(cur: ChatSession): LiveAssistant {
-  return (
-    cur.live ?? {
-      blocks: [],
-      startedAt: now(),
-      model: cur.model?.id,
-      provider: cur.model?.provider,
-    }
-  );
-}
-
-function reduceEvent(cur: ChatSession, event: PiEvent): ChatSession {
-  switch (event.type) {
-    case "agent_start":
-    case "turn_start":
-      return { ...cur, streaming: true, error: undefined };
-    case "agent_settled":
-      return { ...cur, streaming: false, retry: undefined };
-    case "message_start": {
-      const msg = event.message;
-      if (msg.role === "assistant") {
-        const live = ensureLive(cur);
-        return {
-          ...cur,
-          live: {
-            ...live,
-            model: msg.model ?? live.model,
-            provider: msg.provider ?? live.provider,
-            usage: msg.usage ?? live.usage,
-          },
-        };
-      }
-      return cur;
-    }
-    case "message_end": {
-      const msg = event.message;
-      const normalized =
-        msg.role === "assistant" ? { ...msg, usage: normalizeUsage(msg.usage) } : msg;
-      const entry: Entry = {
-        id: `live-${msg.timestamp ?? now()}-${cur.entries.length}`,
-        type: "message",
-        message: normalized,
-        role: msg.role,
-        timestamp:
-          typeof msg.timestamp === "number" && Number.isFinite(msg.timestamp)
-            ? new Date(msg.timestamp).toISOString()
-            : new Date(now()).toISOString(),
-      };
-      if (msg.role === "assistant") {
-        const usage = normalizeUsage(msg.usage);
-        return {
-          ...cur,
-          entries: [...cur.entries, entry],
-          live: null,
-          streaming:
-            msg.stopReason === "stop" || msg.stopReason === "toolUse" ? cur.streaming : false,
-          stats: usage
-            ? {
-                ...cur.stats,
-                tokens: usage,
-                cost: usage.cost?.total ?? 0,
-              }
-            : cur.stats,
-          error: msg.stopReason === "error" ? (msg.errorMessage ?? "model error") : cur.error,
-        };
-      }
-      if (msg.role === "user") {
-        return { ...cur, entries: [...cur.entries, entry], streaming: true };
-      }
-      return { ...cur, entries: [...cur.entries, entry] };
-    }
-    case "message_update": {
-      const chunk = event.assistantMessageEvent;
-      const live = ensureLive(cur);
-      const next: LiveAssistant = {
-        ...live,
-        blocks: [...live.blocks],
-        usage: normalizeUsage(event.usage) ?? live.usage,
-      };
-      const index = chunk.contentIndex ?? 0;
-      switch (chunk.type) {
-        case "text_start":
-          next.blocks[index] = { kind: "text", text: "" };
-          break;
-        case "thinking_start":
-          next.blocks[index] = { kind: "thinking", text: "" };
-          break;
-        case "text_end":
-          next.blocks[index] = { kind: "text", text: chunk.content ?? textOf(next.blocks[index]) };
-          break;
-        case "thinking_end":
-          next.blocks[index] = {
-            kind: "thinking",
-            text: chunk.content ?? textOf(next.blocks[index]),
-          };
-          break;
-        case "toolcall_start": {
-          if (chunk.id && chunk.toolName) {
-            next.blocks[index] = {
-              kind: "tool",
-              id: chunk.id,
-              name: chunk.toolName,
-              args: {},
-              run: cur.runs[chunk.id],
-            };
-          }
-          break;
-        }
-        case "toolcall_end": {
-          if (chunk.toolCall) {
-            next.blocks[index] = {
-              kind: "tool",
-              id: chunk.toolCall.id,
-              name: chunk.toolCall.name,
-              args: chunk.toolCall.arguments,
-              run: cur.runs[chunk.toolCall.id],
-            };
-          }
-          break;
-        }
-        default:
-          break;
-      }
-      return { ...cur, live: next };
-    }
-    case "tool_execution_start": {
-      const runs = {
-        ...cur.runs,
-        [event.toolCallId]: {
-          id: event.toolCallId,
-          name: event.toolName,
-          args: event.args ?? {},
-          text: "",
-          running: true,
-        },
-      };
-      return { ...cur, runs, streaming: true };
-    }
-    case "tool_execution_update": {
-      const prev = cur.runs[event.toolCallId];
-      const text = partialText(event.partialResult);
-      return {
-        ...cur,
-        runs: {
-          ...cur.runs,
-          [event.toolCallId]: {
-            id: event.toolCallId,
-            name: event.toolName,
-            args: event.args ?? prev?.args ?? {},
-            text: text || prev?.text || "",
-            running: true,
-          },
-        },
-      };
-    }
-    case "tool_execution_end": {
-      const prev = cur.runs[event.toolCallId];
-      const text = partialText(event.result) || prev?.text || "";
-      return {
-        ...cur,
-        runs: {
-          ...cur.runs,
-          [event.toolCallId]: {
-            id: event.toolCallId,
-            name: event.toolName,
-            args: prev?.args ?? {},
-            text,
-            isError: event.isError,
-            running: false,
-            durationMs: event.durationMs,
-          },
-        },
-      };
-    }
-    case "entry_appended": {
-      const entry = event.entry;
-      if (!entry || entry.type !== "custom_message") return cur;
-      const extra = entry as Entry & { content?: unknown; details?: unknown; display?: boolean };
-      if (extra.display === false) return cur;
-      if (cur.entries.some((item) => item.id === entry.id)) return cur;
-      return {
-        ...cur,
-        entries: [
-          ...cur.entries,
-          { ...entry, message: entry.message ?? extra.content, data: entry.data ?? extra.details },
-        ],
-      };
-    }
-    case "queue_update":
-      return { ...cur, queues: { steering: event.steering ?? [], followUp: event.followUp ?? [] } };
-    case "session_info_changed":
-      return { ...cur, name: event.name || cur.name };
-    case "thinking_level_changed":
-      return { ...cur, thinking: event.level };
-    case "compaction_start":
-      return { ...cur, compacting: true };
-    case "compaction_end": {
-      if (event.result) {
-        const entry: Entry = {
-          id: `compaction-${now()}`,
-          type: "compaction",
-          summary: event.result.summary,
-          tokensBefore: event.result.tokensBefore,
-          firstKeptEntryId: event.result.firstKeptEntryId,
-        };
-        return { ...cur, compacting: false, entries: [...cur.entries, entry] };
-      }
-      return {
-        ...cur,
-        compacting: false,
-        error: event.errorMessage || (event.aborted ? "compaction aborted" : cur.error),
-      };
-    }
-    case "auto_retry_start":
-      return {
-        ...cur,
-        retry: {
-          attempt: event.attempt,
-          maxAttempts: event.maxAttempts,
-          message: event.errorMessage,
-        },
-      };
-    case "auto_retry_end":
-      return {
-        ...cur,
-        retry: undefined,
-        error: event.success ? undefined : (event.finalError ?? cur.error),
-      };
-    case "model_select":
-      return event.model ? { ...cur, model: event.model } : cur;
-    case "error":
-      return { ...cur, error: event.error || cur.error };
-    case "extension_error":
-      return {
-        ...cur,
-        error: `${event.extensionPath ?? "extension"}: ${event.error ?? "error"}`,
-      };
-    default:
-      return cur;
-  }
-}
-
-function textOf(block: import("../lib/transcript").AssistantBlock | undefined): string {
-  if (!block) return "";
-  if (block.kind === "text" || block.kind === "thinking") return block.text;
-  return "";
-}
-
-function partialText(result: unknown): string {
-  if (!result || typeof result !== "object") return "";
-  const content = (result as { content?: unknown }).content;
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((block) => {
-      if (block && typeof block === "object" && (block as { type?: string }).type === "text") {
-        return String((block as { text?: string }).text ?? "");
-      }
-      return "";
-    })
-    .filter(Boolean)
-    .join("\n");
-}
-
-function applyExtensionUI(key: string, cur: ChatSession, req: ExtensionUIRequest) {
-  if (req.method === "notify") {
-    const text = req.message ?? "";
-    if (req.notifyType === "error") toast.error(text);
-    else if (req.notifyType === "warning") toast.warning(text);
-    else toast(text);
-    return;
-  }
-  if (req.method === "setStatus") {
-    useChat.setState((state) => {
-      const latest = state.sessions[key];
-      if (!latest) return state;
-      const statuses = { ...latest.statuses };
-      if (req.statusKey) {
-        if (req.statusText) statuses[req.statusKey] = req.statusText;
-        else delete statuses[req.statusKey];
-      }
-      return { sessions: { ...state.sessions, [key]: { ...latest, statuses } } };
-    });
-    return;
-  }
-  if (req.method === "setWidget") {
-    useChat.setState((state) => {
-      const latest = state.sessions[key];
-      if (!latest) return state;
-      const widgets = { ...latest.widgets };
-      if (req.widgetKey) {
-        if (req.widgetLines && req.widgetLines.length) widgets[req.widgetKey] = req.widgetLines;
-        else delete widgets[req.widgetKey];
-      }
-      return { sessions: { ...state.sessions, [key]: { ...latest, widgets } } };
-    });
-    return;
-  }
-  if (req.method === "setTitle") {
-    useChat.setState((state) => {
-      const latest = state.sessions[key];
-      if (!latest) return state;
-      return { sessions: { ...state.sessions, [key]: { ...latest, extensionTitle: req.title } } };
-    });
-    return;
-  }
-  if (req.method === "set_editor_text") {
-    useChat.setState((state) => {
-      const latest = state.sessions[key];
-      if (!latest) return state;
-      return { sessions: { ...state.sessions, [key]: { ...latest, draft: req.text ?? "" } } };
-    });
-    return;
-  }
-  if (
-    req.method === "select" ||
-    req.method === "confirm" ||
-    req.method === "input" ||
-    req.method === "editor" ||
-    req.method === "custom"
-  ) {
-    const dialog = req as ExtensionDialog;
-    if (cur.dialogs.some((d) => d.id === dialog.id)) return;
-    useChat.setState((state) => {
-      const latest = state.sessions[key];
-      if (!latest) return state;
-      return {
-        sessions: {
-          ...state.sessions,
-          [key]: { ...latest, dialogs: [...latest.dialogs, dialog] },
-        },
-      };
-    });
-    return;
-  }
-  // Custom extension components have no RPC renderer. Map any request that
-  // carries text, options, or input into the dock as an explicit fallback.
-  if (req.title || req.message || req.options?.length || req.placeholder || req.prefill) {
-    const dialog: ExtensionDialog = {
-      ...req,
-      method: "custom",
-      fallbackMethod: req.method,
-    };
-    if (cur.dialogs.some((d) => d.id === dialog.id)) return;
-    useChat.setState((state) => {
-      const latest = state.sessions[key];
-      if (!latest) return state;
-      return {
-        sessions: {
-          ...state.sessions,
-          [key]: { ...latest, dialogs: [...latest.dialogs, dialog] },
-        },
-      };
-    });
-  }
-}
-
 // A start that finishes after the user closed the tab must not leave an
 // invisible pi process or a growing orphan queue.
 function closeLateStart(appId: string) {
@@ -1401,14 +909,6 @@ function closeLateStart(appId: string) {
     return { orphan };
   });
   void api.closeSession(appId).catch(() => {});
-}
-
-function rememberSessionPath(path: string) {
-  try {
-    if (path) localStorage.setItem(LAST_SESSION_KEY, path);
-  } catch {
-    // Ignore storage failures.
-  }
 }
 
 function refreshStats(
