@@ -132,7 +132,7 @@ Build matrix:
 
 The three platforms build in series. Every platform updates the same `SHA256SUMS`. Concurrent uploads overwrite each other and cause 404 responses.
 
-The workflow creates a draft only. It does not publish the release.
+The workflow creates a draft only. It does not publish the release. `scripts/release.sh` retries transient `gh` network errors with bounded backoff and re-checks workflow status if `gh run watch` drops its stream.
 
 ## Local build
 

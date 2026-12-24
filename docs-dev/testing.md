@@ -47,7 +47,7 @@ go run . --self-check
 
 ## Frontend unit tests
 
-The config is `frontend/vitest.config.ts`. The environment is jsdom. Tests are in `frontend/src/**/*.test.ts`:
+The config is `frontend/vitest.config.ts`. The environment is jsdom. Tests are in `frontend/src/**/*.test.{ts,tsx}`:
 
 - `store/chat.test.ts`: draft restore after a failed send, close during start, late events after close, dialog dismiss.
 - `lib/transcript.test.ts`: tool pairing, orphan tool results, live blocks, compaction, extension messages.
@@ -61,8 +61,10 @@ The config is `frontend/vitest.config.ts`. The environment is jsdom. Tests are i
 - `lib/session-selection.test.ts`: pruning bulk-delete selection.
 - `lib/focus-ring.test.ts`: no `outline-none` with focus-visible outline classes in `.tsx`.
 - `lib/keybindings.test.ts` and `lib/vim.test.ts`: shortcut matching and Vim prompt mode.
+- `app/workspace-hooks.test.tsx`: trust prompts, session list refresh and paging, and workspace session start lifecycle.
+- `components/ui/field-controls.test.tsx`: `Field` label association and `Select`/`Combobox` keyboard navigation.
 
-Test at the behavior boundary, mock IPC, and cover failure and data-loss paths. There is no component DOM test framework; check interaction-heavy UI in a browser by hand.
+Test at the behavior boundary, mock IPC, and cover failure and data-loss paths. Check full layout and visual rendering in a browser by hand.
 
 ## Bridge tests
 
@@ -75,7 +77,7 @@ Test at the behavior boundary, mock IPC, and cover failure and data-loss paths. 
 - Computer and browser surface tools, review mode, memory tools, and the `pis_agent` tool.
 - Structural editing tools: conflict blocks, notebook cells, AST edit, archive members, and read-only SQLite.
 
-`internal/bridge/lsp.test.ts` and `dap.test.ts` use fake language servers and debug adapters. `bun run test:bridge` runs them with the main bridge tests.
+`internal/bridge/shell-parse.test.ts` runs property checks on shell quoting, escapes, comments, and `git` risk parsing. `internal/bridge/lsp.test.ts` and `dap.test.ts` use fake language servers and debug adapters. `bun run test:bridge` runs all bridge tests.
 
 ## Go tests
 
@@ -91,7 +93,7 @@ Coverage by package:
 - `auth`: pty input, output, UTF-8 handling, and exit.
 - `bridge`: versioned extension files and source checks.
 - `collab`: recording metadata, replay steps, token-protected viewer, and loopback or network share, including concurrent event and stop updates.
-- `files`: file ranking, symlink boundaries, FIFO rejection, media, PDF, Office, archive, SQLite, and web preview.
+- `files`: file ranking, symlink boundaries, FIFO rejection, media, PDF, Office, archive, SQLite, web preview, and `testing.F` fuzz targets (`FuzzResolveFileConfinement`, `FuzzPreviewFormats`).
 - `forge`: fake `gh` and `glab` executables for detect, list, view, checks, diff, checkout, create, update, and errors.
 - `gitx`: status, rename stats, diff, revert, literal pathspecs, worktree lifecycle, staging, hunk patches, review targets, external-diff isolation, named-pipe rejection, temporary-index commit.
 - `guard`: approval, plan, goal, surface, and declared-tool package detection, single-scan report, plus conflict disable.
@@ -103,7 +105,7 @@ Coverage by package:
 - `piinfo`: version parsing, supported range, discovery order.
 - `sandbox`: macOS profile rules and a real `/bin/sh` write inside and outside the project, plus Linux bubblewrap argument construction.
 - `security`: local scan patterns, secret masking in all excerpts, scope boundaries, saved findings, dismiss metadata, and JSON, SARIF, and Markdown export.
-- `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, symlink-safe path checks, pack bounds and named-pipe rejection, unpack, redact, import, and collect.
+- `sessions`: active branch, nested subagent exclusion, newest-window search, read budget, paging, persistent index, summary cache refresh, symlink-safe path checks, pack bounds and named-pipe rejection, unpack, redact, import, collect, and `FuzzSessionJSONL`.
 - `settings`: defaults, damaged file backup, migration, validation, failed write isolation, roles, presets, spend, trust clearing on schema version 7, version 8 workflow settings, version 9 onboarding, version 10 web search, version 11 checkpoint mode, version 12 font families and text size, external source selectors, and surface switches, stream rule validation, keybinding validation, and repository config merge with untrusted security-field blocking.
 - `shellpath`: login shell PATH lookup.
 - `trust`: resource detection, repository config trust requirement, ancestor `.agents/skills`, user global skill exclusion, pi trust record, re-prompt after the resource set changes.

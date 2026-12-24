@@ -161,7 +161,7 @@ pi 的文本输出按 token 发送。直接转发会造成大量 React 更新。
 
 ## 前端状态
 
-`frontend/src/store/chat.ts` 保存每个会话的状态：
+`frontend/src/store/chat.ts` 管理会话状态和 RPC 生命周期，拆分出 `chat-drafts.ts`（草稿防抖持久化与上次会话记录）和 `chat-events.ts`（纯事件归约与扩展 UI 更新）：
 
 - 会话条目、实时助手块、工具运行记录。
 - 模型、思考级别、自动压缩。
@@ -180,6 +180,8 @@ pi 的文本输出按 token 发送。直接转发会造成大量 React 更新。
 会话启动可能在 id 就绪前收到事件。`orphan` 队列解决这个时间差。会话在启动完成前被关闭时，迟到的启动结果会立刻 `closeSession`，pi 进程不会残留。
 
 `frontend/src/lib/transcript.ts` 把条目、实时块和工具运行记录转换成显示项。工具结果按 id 配对。扩展 `custom_message` 按顶层 `content` 渲染。
+
+`AppDialogs.tsx` 和 `RightPanel.tsx` 中的非首屏对话框按打开状态懒加载，每个对话框有独立的 `Suspense` 边界。`Markdown.tsx` 保留全部代码高亮语言，仅在消息实际渲染图表块时按需加载 Mermaid 渲染器。
 
 会话列表使用 TanStack Virtual。只渲染可见区域和 overscan。
 

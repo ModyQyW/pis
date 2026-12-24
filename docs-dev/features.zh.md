@@ -57,7 +57,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 设置和输入框
 
-`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 30 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果；如果 pi 可执行文件路径有未保存的修改，则不会切换。Pi 分区通过 `PiConfigPanel` 渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，数值设置使用 `SettingCard`，分类标签使用带 `group` 的 `SectionLabel`。未保存的 pi 可执行文件路径在切换分区或关闭对话框前打开确认。
+`SettingsDialog.tsx` 是对话框框架、搜索、分类导航和保存状态的壳。`frontend/src/components/settings/` 保存分区表、导航、共享保存钩子和细分组件。分区表把 30 个分区归入六个分类：通用、外观、模型、代理与工具、安全与沙箱、高级。搜索匹配当前语言所有分类中的分区标题和关键词，并打开第一个结果；如果 pi 可执行文件路径有未保存的修改，则不会切换。Pi 分区通过 `PiConfigPanel`（`components/pi-config/`）渲染，启动确认对话框 `PiConfigDialog` 也使用同一面板。设置使用 Base UI 的 `Select`、`Combobox`、`Checkbox` 和 `Switch`，不使用浏览器原生控件。`FormSection` 和 `InfoTip` 标注分区并说明任务和场景。布尔设置使用 `SwitchField`，数值设置使用 `SettingCard`，分类标签使用带 `group` 的 `SectionLabel`。未保存的 pi 可执行文件路径在切换分区或关闭对话框前打开确认。
 
 `internal/settings` 保存版本化 JSON 文件。`merge` 填入缺失值并迁移旧文件。读取错误时返回默认值并报告；下次 `Update` 先把无法读取的文件保存为 `settings.json.corrupt-<timestamp>`。`Update` 在调用回调前复制已保存设置，因此写入失败时已保存值不变。当前 schema 版本是 `settings.Version`（12）。版本 6 加入角色、预设、费用上限和记忆；版本 7 为每个信任决定记录资源指纹，并清除没有资源集合的旧信任决定；版本 8 加入预走（Prewalk）、顾问（Advisor）、语音、压缩、流规则、快捷键、Vim 模式和配置；版本 9 加入首次启动清单关闭状态；版本 10 加入网页搜索开关、可选 `memory.source`、`prewalk.source`、`advisor.source` 选择项，以及 `computerDisabled` 和 `browserDisabled`；版本 11 加入 `checkpointMode`；版本 12 加入 `codeFontFamily`、`textFontFamily` 和 `textFontSize`。`SetPreferences` 校验范围、字体 id、规则文本、流规则模式、快捷键覆盖、来源名称、沙箱支持和语言值。`App.tsx` 在绘制前和重新加载后应用 `--code-font-size`、`--ui-scale`、`--font-sans`、`--font-mono`、`--text-body` 和 `--text-body-lg`。
 
@@ -94,7 +94,7 @@ pi 用 `message_update` 事件发送 token 增量。Go 合并器按会话、类�
 
 ## 审批、计划模式、目标和界面控制
 
-`internal/bridge/bridge.ts` 在 pi 内运行并处理 `tool_call`。bridge 源码拆分为 `bridge-tools.ts`、`risk.ts`、`policy.ts`、`rules.ts`、`workspace.ts`、`memory_store.ts` 和 `agents_client.ts`，以及 LSP、DAP、工作流和扩展工具模块。`bridge.go` 按排序顺序内嵌每个文件，并从所有内嵌文件的 SHA-256 内容哈希计算 `Version`。每次审批键由工具名加命令或路径组成。会话授权保存在内存。总是允许把精确授权追加到 `<dataDir>/permission-grants.jsonl`，通过 `PIS_GRANTS_FILE` 读取。
+`internal/bridge/bridge.ts` 在 pi 内运行并处理 `tool_call`。bridge 源码拆分为 `bridge-tools.ts`、`risk.ts`、`policy.ts`、`shell-parse.ts`、`rules.ts`、`workspace.ts`、`memory_store.ts` 和 `agents_client.ts`，以及 LSP、DAP、工作流和扩展工具模块。`bridge.go` 按排序顺序内嵌每个文件，并从所有内嵌文件的 SHA-256 内容哈希计算 `Version`。每次审批键由工具名加命令或路径组成。会话授权保存在内存。总是允许把精确授权追加到 `<dataDir>/permission-grants.jsonl`，通过 `PIS_GRANTS_FILE` 读取。
 
 - 策略：Smart、Ask all 和 Allow all（由来源卡片选择）。没有界面时拒绝调用。
 - Smart 检查破坏性 shell、`git restore` 和 `git checkout` 的路径修改、短选项附带的写入标志、`date --set`、敏感和受保护读取（包括 pi agent 配置、`models.json`、通配符和符号链接目标）、工作区外路径、工作区外搜索、内联解释器代码、脚本文件、命令替换、破坏性 `find`/`fd`、写入重定向、`pis_archive` 成员路径，以及会改变状态的电脑和浏览器控制调用。`pis_debug` 的 `start` 提示显示解析后的适配器命令。

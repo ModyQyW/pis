@@ -161,7 +161,7 @@ The frontend receives `text` and `thinking` events with deltas only. The full me
 
 ## Frontend state
 
-`frontend/src/store/chat.ts` holds state for each session:
+`frontend/src/store/chat.ts` holds session state and RPC lifecycle, backed by `chat-drafts.ts` (debounced draft storage and last-session persistence) and `chat-events.ts` (pure event reduction and extension UI updates):
 
 - Session entries, live assistant blocks, tool run records.
 - Model, thinking level, auto-compaction.
@@ -180,6 +180,8 @@ Event flow:
 A session can receive events before its id is ready. The `orphan` queue covers this gap. If the user closes the session before start completes, the late start result calls `closeSession` at once. The pi process does not leak.
 
 `frontend/src/lib/transcript.ts` turns entries, live blocks, and tool runs into display items. Tool results pair by id. Extension `custom_message` entries render from top-level `content`.
+
+Non-first-paint dialogs in `AppDialogs.tsx` and `RightPanel.tsx` load lazily behind per-dialog `Suspense` boundaries. `Markdown.tsx` keeps full code syntax highlighting and loads the Mermaid diagram renderer only when a message renders a diagram block.
 
 The transcript uses TanStack Virtual. It renders only the visible area and overscan.
 

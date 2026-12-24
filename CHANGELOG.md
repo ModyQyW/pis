@@ -2,6 +2,17 @@
 
  English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.50 (2026-12-24)
+
+- Lazy-load non-first-paint dialogs in `AppDialogs.tsx` and `RightPanel.tsx` behind per-dialog `Suspense` boundaries, and load the Mermaid diagram renderer in `Markdown.tsx` only when a message renders a diagram block while keeping all syntax highlighting languages.
+- Split second-tier large files into focused modules without changing public contracts: `frontend/src/store` (`chat.ts`, `chat-drafts.ts`, `chat-events.ts`), `frontend/src/components/pi-config/` (`PiConfigDialog.tsx`, `DefaultsTab.tsx`, `ModelsTab.tsx`, `ProviderForm.tsx`, `ResourcesTab.tsx`, `shared.tsx`), and `internal/bridge/shell-parse.ts` (embedded in `bridge.go`).
+- Harden shell risk parsing in `internal/bridge/shell-parse.ts`: handle escaped quotes inside double-quoted strings in `shellSegments` and `flagSegments`, and stop word parsing at unquoted `#` comments so trailing quotes in comments cannot bypass `shellFlagRisk`.
+- Harden file previews in `internal/files/formats.go`: open PDF and SQLite previews through `openResolvedFile` (`os.OpenRoot`) so `pdftotext` reads from stdin and `sqlite3` reads from an inherited descriptor on Unix, fix broken `<title>` scanning in `extractHTML`, and slice `clipText` on UTF-8 rune boundaries.
+- Fix lifecycle and state bugs found in code and quality reviews: cancel active login PTY sessions when `LoginDialog` unmounts, avoid mutating `state.orphan` inside Zustand `set()` callbacks, clear `DefaultsTab` model selection cleanly when the provider is cleared, remove an unreachable branch in `internal/piconf/mutations.go`, release the agent event lock asynchronously before closing settled child agents, and close settled or failed Vibe reviewer processes.
+- Add bounded retries for transient `gh` failures and stream drops in `scripts/release.sh` without buffering `gh` stdout or hiding workflow rerun failures.
+- Add high-value tests and fuzzers: `workspace-hooks.test.tsx`, `field-controls.test.tsx` (with `Select` and `Combobox` keyboard navigation), `internal/bridge/shell-parse.test.ts` property tests, and Go `testing.F` targets (`FuzzResolveFileConfinement`, `FuzzPreviewFormats`, `FuzzSessionJSONL`).
+- Update developer documentation and comments in ASD-STE100 style.
+
 ## 0.0.49 (2026-12-23)
 
 - Split four large source files into focused modules without changing IPC contracts: `internal/piconf` (`piconf.go`, `mutations.go`, `resources.go`), `internal/agent` (`manager.go`, `start.go`, `commands.go`, `observe.go`), `internal/bridge` (`bridge.ts`, `bridge-tools.ts`, `risk.ts`), and `frontend/src/app` (`App.tsx`, `AppDialogs.tsx`, and focused hooks). Embed the new bridge modules in `bridge.go`.

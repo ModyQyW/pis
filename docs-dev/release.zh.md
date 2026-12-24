@@ -132,7 +132,7 @@ Job：
 
 三个平台串行构建。每个平台都会更新同一个 `SHA256SUMS`。并发上传会互相覆盖，导致 404。
 
-workflow 只创建 draft，不发布 Release。发布由脚本完成。
+workflow 只创建 draft，不发布 Release。发布由脚本完成。`scripts/release.sh` 对 `gh` 的瞬时网络错误做有界退避重试；如果 `gh run watch` 断流，脚本会重新查询 workflow 状态并继续等待。
 
 ## 本地构建
 

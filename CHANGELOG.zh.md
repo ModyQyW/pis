@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 0.0.50（2026-12-24）
+
+- 在 `AppDialogs.tsx` 和 `RightPanel.tsx` 中为非首屏对话框启用按需懒加载与独立 `Suspense` 边界，并在 `Markdown.tsx` 中仅于渲染图表块时按需加载 Mermaid 渲染器，同时保留全部代码高亮语言。
+- 将第二梯队超大文件拆分为职责清晰的模块并保持对外契约不变：`frontend/src/store`（`chat.ts`、`chat-drafts.ts`、`chat-events.ts`）、`frontend/src/components/pi-config/`（`PiConfigDialog.tsx`、`DefaultsTab.tsx`、`ModelsTab.tsx`、`ProviderForm.tsx`、`ResourcesTab.tsx`、`shared.tsx`）以及 `internal/bridge/shell-parse.ts`（已内嵌至 `bridge.go`）。
+- 加固 `internal/bridge/shell-parse.ts` 的 shell 风险解析：在 `shellSegments` 与 `flagSegments` 中正确处理双引号内的转义引号，并在未加引号的 `#` 注释处停止拆词，防止注释中的残缺引号绕过 `shellFlagRisk`。
+- 加固 `internal/files/formats.go` 的文件预览：通过 `openResolvedFile`（`os.OpenRoot`）打开 PDF 与 SQLite 预览（`pdftotext` 从 stdin 读取，Unix 上 `sqlite3` 通过继承文件描述符读取），修复 `extractHTML` 中闭合标签缺失时的越界切片，并让 `clipText` 按 UTF-8 rune 边界截断。
+- 修复代码审查与质量审查发现的生命周期与状态缺陷：在 `LoginDialog` 卸载时取消活跃登录 PTY，避免在 Zustand `set()` 回调内原地修改 `state.orphan`，清空提供方时同步重置 `DefaultsTab` 模型选择，移除 `internal/piconf/mutations.go` 的不可达分支，在子代理结算时异步释放进程以避免持锁阻塞全局事件合并器，并在 Vibe 审查会话结算或失败后关闭其进程。
+- 为 `scripts/release.sh` 增加有界 `gh` 瞬时故障与断流重试，不吞掉 stdout，也不掩盖工作流重跑失败。
+- 新增高价值测试与模糊测试：`workspace-hooks.test.tsx`、`field-controls.test.tsx`（含 `Select` 和 `Combobox` 键盘导航）、`internal/bridge/shell-parse.test.ts` 属性测试，以及 Go `testing.F` 目标（`FuzzResolveFileConfinement`、`FuzzPreviewFormats`、`FuzzSessionJSONL`）。
+- 按 ASD-STE100 方式更新代码注释和开发文档。
+
 ## 0.0.49（2026-12-23）
 
 - 将四个超大单文件拆分为职责清晰的模块，保持 IPC 契约不变：`internal/piconf`（`piconf.go`、`mutations.go`、`resources.go`）、`internal/agent`（`manager.go`、`start.go`、`commands.go`、`observe.go`）、`internal/bridge`（`bridge.ts`、`bridge-tools.ts`、`risk.ts`）以及 `frontend/src/app`（`App.tsx`、`AppDialogs.tsx` 与独立 hooks）。在 `bridge.go` 中内嵌新增的 bridge 模块。

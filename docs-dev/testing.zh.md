@@ -47,7 +47,7 @@ go run . --self-check
 
 ## 前端单元测试
 
-配置是 `frontend/vitest.config.ts`，环境是 jsdom。测试文件在 `frontend/src/**/*.test.ts`：
+配置是 `frontend/vitest.config.ts`，环境是 jsdom。测试文件在 `frontend/src/**/*.test.{ts,tsx}`：
 
 - `store/chat.test.ts`：发送失败后恢复草稿、启动中关闭、关闭后迟到事件、对话框关闭。
 - `lib/transcript.test.ts`：工具配对、孤立工具结果、实时块、压缩、扩展消息。
@@ -61,8 +61,10 @@ go run . --self-check
 - `lib/session-selection.test.ts`：清理批量删除选择。
 - `lib/focus-ring.test.ts`：`.tsx` 中焦点可见轮廓类不与 `outline-none` 同用。
 - `lib/keybindings.test.ts` 和 `lib/vim.test.ts`：快捷键匹配和输入框 Vim 模式。
+- `app/workspace-hooks.test.tsx`：工作区信任弹窗、会话列表刷新与分页，以及工作区会话启动生命周期。
+- `components/ui/field-controls.test.tsx`：`Field` 标签关联以及 `Select`/`Combobox` 键盘导航。
 
-在行为边界测试，模拟 IPC，覆盖失败路径和数据丢失路径。项目没有组件 DOM 测试框架；交互较多的界面用浏览器手工检查。
+在行为边界测试，模拟 IPC，覆盖失败路径和数据丢失路径。完整布局和视觉渲染仍用浏览器手工检查。
 
 ## bridge 测试
 
@@ -75,7 +77,7 @@ go run . --self-check
 - 电脑和浏览器控制工具、审查模式、记忆工具和 `pis_agent` 工具。
 - 结构化编辑工具：冲突块、notebook 单元格、AST 编辑、压缩包成员和只读 SQLite。
 
-`internal/bridge/lsp.test.ts` 和 `dap.test.ts` 使用模拟语言服务器和调试适配器。`bun run test:bridge` 和主 bridge 测试一起运行它们。
+`internal/bridge/shell-parse.test.ts` 对 shell 引号、转义、注释和 `git` 风险解析执行属性测试。`internal/bridge/lsp.test.ts` 和 `dap.test.ts` 使用模拟语言服务器和调试适配器。`bun run test:bridge` 运行全部 bridge 测试。
 
 ## Go 测试
 
@@ -91,7 +93,7 @@ go test ./internal/...
 - `auth`：pty 输入、输出、UTF-8 处理和退出。
 - `bridge`：带版本的扩展文件和源码检查。
 - `collab`：录制元数据、回放步骤、带令牌页面和回环或网络分享，包括并发事件和停止更新。
-- `files`：文件排序、符号链接边界、FIFO 拒绝，以及媒体、PDF、Office、压缩包、SQLite 和网页预览。
+- `files`：文件排序、符号链接边界、FIFO 拒绝，媒体、PDF、Office、压缩包、SQLite 和网页预览，以及 `testing.F` 模糊测试（`FuzzResolveFileConfinement`、`FuzzPreviewFormats`）。
 - `forge`：模拟 `gh` 和 `glab`，覆盖检测、列表、详情、检查、差异、检出、创建、更新和错误。
 - `gitx`：状态、重命名统计、diff、还原、字面 pathspec、工作树生命周期、暂存、hunk 补丁、审查目标、外部 diff 隔离、命名管道拒绝、临时索引提交。
 - `guard`：审批、计划、目标、界面控制和声明工具包检测、单次扫描报告，以及冲突禁用。
@@ -103,7 +105,7 @@ go test ./internal/...
 - `piinfo`：版本解析、支持范围、查找顺序。
 - `sandbox`：macOS 配置规则，在项目内外用真实 `/bin/sh` 写入，以及 Linux bubblewrap 参数构造。
 - `security`：本地扫描模式、所有结果摘要的密钥脱敏、范围边界、保存结果、忽略元数据，以及 JSON、SARIF 与 Markdown 导出。
-- `sessions`：活动分支、排除嵌套子代理、最新窗口搜索、读取预算、分页、持久索引、摘要缓存刷新、解析符号链接的路径检查、打包上限和命名管道拒绝、解包、脱敏、导入和收集。
+- `sessions`：活动分支、排除嵌套子代理、最新窗口搜索、读取预算、分页、持久索引、摘要缓存刷新、解析符号链接的路径检查、打包上限和命名管道拒绝、解包、脱敏、导入、收集，以及 `FuzzSessionJSONL`。
 - `settings`：默认值、损坏文件备份、迁移、校验、写入失败隔离、角色、预设、费用、schema 版本 7 清理信任决定、版本 8 工作流设置、版本 9 首次启动标记、版本 10 网页搜索、版本 11 检查点模式、版本 12 字体族和文字字号、外部来源选择项和界面开关、流规则校验、快捷键校验，以及阻止未信任安全字段的仓库配置合并。
 - `shellpath`：登录 shell PATH 查找。
 - `trust`：资源检测、仓库配置信任要求、祖先 `.agents/skills`、排除用户全局技能、pi 信任记录、资源集合变化后重新询问。
