@@ -84,12 +84,13 @@ The script:
 7. Commits `chore(release): prepare <version>`.
 8. Pushes `main`, creates the `v<version>` tag, and pushes it.
 9. Waits for the Release workflow.
-10. Checks the draft assets and `SHA256SUMS`.
+10. Checks the draft assets and verifies their `SHA256SUMS` hashes. It uses
+    the GitHub asset digest when present and downloads the asset otherwise.
 11. Prepends the download header and extracts the CHANGELOG section for the release notes.
 12. Publishes the draft and sets it as latest.
 13. Checks `isDraft`, `isLatest`, and `publishedAt`.
 
-If the tag exists and points to `HEAD`, the script continues from the workflow wait. It does not commit or tag again. If no Release workflow run appears for the tag, the script fails after a minute; start it manually with `gh workflow run release.yml -f version=v<version>`.
+If the tag exists and points to `HEAD`, the script continues from the workflow wait. It pushes the local tag when the remote tag is missing. It does not commit or tag again. If no Release workflow run appears for the tag, the script fails after a minute; start it manually with `gh workflow run release.yml -f version=v<version> --ref v<version>`. The script matches runs by tag or tagged commit, so a manual run from the default branch also works.
 
 ## CHANGELOG
 

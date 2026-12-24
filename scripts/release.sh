@@ -228,9 +228,11 @@ gh_retry() {
 }
 
 tag_run_id() {
+  tag=$1
+  sha=$(git rev-parse "$tag^{commit}" 2>/dev/null || true)
   gh_retry gh run list --workflow release.yml --limit 30 \
-    --json databaseId,headBranch \
-    --jq "[.[] | select(.headBranch == \"$1\")][0].databaseId // empty"
+    --json databaseId,headBranch,headSha \
+    --jq "[.[] | select(.headBranch == \"$tag\" or (.headSha != \"\" and .headSha == \"$sha\"))][0].databaseId // empty"
 }
 
 # Drafts are not always discoverable by tag; the releases list still returns
@@ -286,6 +288,55 @@ wait_for_run() {
   fail "Release workflow $run_id did not complete after repeated watch attempts"
 }
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  else
+    shasum -a 256 "$1" | cut -d' ' -f1
+  fi
+}
+
+# Check one draft asset against SHA256SUMS. A matching GitHub SHA-256 digest
+# avoids the download; older releases without a digest fall back to download.
+verify_asset_checksum() {
+  tag=$1
+  rel_id=$2
+  asset=$3
+  expected=$4
+  meta=$(gh_retry gh api "repos/$repo/releases/$rel_id" \
+    --jq ".assets[] | select(.name == \"$asset\") | [.id, (.digest // \"\")] | @tsv" | sed -n '1p')
+  asset_id=$(printf '%s' "$meta" | cut -f1)
+  digest=$(printf '%s' "$meta" | cut -f2)
+  [ -n "$asset_id" ] || fail "draft $tag has no $asset"
+  expected=$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]')
+  case "$digest" in
+    sha256:*)
+      got=$(printf '%s' "${digest#sha256:}" | tr '[:upper:]' '[:lower:]')
+      [ "$got" = "$expected" ] || fail "draft $tag asset $asset does not match SHA256SUMS"
+      echo "release: verified $asset"
+      return
+      ;;
+  esac
+  file=$(mktemp)
+  attempt=1
+  while [ "$attempt" -le 4 ]; do
+    if gh api -H "Accept: application/octet-stream" \
+      "repos/$repo/releases/assets/$asset_id" >"$file"; then
+      break
+    fi
+    if [ "$attempt" -eq 4 ]; then
+      rm -f "$file"
+      fail "could not download $asset from draft $tag"
+    fi
+    sleep $((attempt * 2))
+    attempt=$((attempt + 1))
+  done
+  got=$(sha256_file "$file")
+  rm -f "$file"
+  [ "$got" = "$expected" ] || fail "draft $tag asset $asset does not match SHA256SUMS"
+  echo "release: verified $asset"
+}
+
 verify_assets() {
   tag=$1
   v=$2
@@ -295,20 +346,18 @@ verify_assets() {
   if printf '%s\n' "$assets" | grep -q '\.delta$'; then
     fail "draft $tag has delta assets; keep updates.deltas at 0"
   fi
-  for asset in \
-    SHA256SUMS \
-    "pis-$v-arm64.dmg" \
-    "pis-$v-amd64.dmg" \
-    "pis-setup-$v-arm64.exe" \
-    "pis-setup-$v-amd64.exe" \
-    "pis-$v-linux-arm64.tar.gz" \
-    "pis-$v-linux-amd64.tar.gz" \
-    "update-darwin-arm64.json" \
-    "update-darwin-amd64.json" \
-    "update-linux-arm64.json" \
-    "update-linux-amd64.json" \
-    "update-windows-arm64.json" \
-    "update-windows-amd64.json"; do
+  required_assets="SHA256SUMS install.ps1 install.sh \
+    pis-$v-1.aarch64.rpm pis-$v-1.x86_64.rpm \
+    pis-$v-arm64.dmg pis-$v-amd64.dmg \
+    pis-$v-darwin-arm64.tar.gz pis-$v-darwin-amd64.tar.gz \
+    pis-$v-linux-arm64.tar.gz pis-$v-linux-amd64.tar.gz \
+    pis-$v-windows-arm64.tar.gz pis-$v-windows-amd64.tar.gz \
+    pis-setup-$v-arm64.exe pis-setup-$v-amd64.exe \
+    pis_${v}_arm64.deb pis_${v}_amd64.deb \
+    update-darwin-arm64.json update-darwin-amd64.json \
+    update-linux-arm64.json update-linux-amd64.json \
+    update-windows-arm64.json update-windows-amd64.json"
+  for asset in $required_assets; do
     printf '%s\n' "$assets" | grep -qx "$asset" || fail "draft $tag is missing $asset"
   done
 
@@ -326,6 +375,14 @@ verify_assets() {
   printf '%s\n' "$assets" | grep -vx SHA256SUMS | grep -v '^update-.*\.json$' | sort >"$listed"
   missing=$(comm -23 "$listed" "$names")
   [ -z "$missing" ] || fail "SHA256SUMS does not cover: $missing"
+  for asset in $required_assets; do
+    case "$asset" in
+      SHA256SUMS|update-*.json) continue ;;
+    esac
+    expected=$(awk -v name="$asset" '$2 == name { print $1; exit }' "$sums")
+    [ -n "$expected" ] || fail "SHA256SUMS does not list $asset"
+    verify_asset_checksum "$tag" "$rel_id" "$asset" "$expected"
+  done
   rm -f "$sums" "$names" "$listed"
   trap - EXIT
 }
@@ -389,6 +446,10 @@ publish_release() {
     echo "release: pushed $tag"
   else
     check_changelog_translation
+    if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+      echo "release: pushing missing tag $tag"
+      git push origin "$tag"
+    fi
   fi
 
   rel_id=$(release_id "$tag")

@@ -85,11 +85,11 @@ PIS_VERSION=0.1.0 ./scripts/release.sh
 8. 提交 `chore(release): prepare <version>`。
 9. 推送 `main`，创建并推送 `v<version>` tag。
 10. 等待 Release workflow。
-11. 校验 draft 资产和 `SHA256SUMS`。
+11. 校验 draft 资产，并核对 `SHA256SUMS` 哈希。GitHub 提供资产摘要时使用摘要，否则下载资产核对。
 12. 发布 draft，设为 latest。
 13. 校验 `isDraft`、`isLatest` 和 `publishedAt`。
 
-tag 已存在且指向 `HEAD` 时，脚本从等待 workflow 继续。它不会重复提交或打 tag。如果 tag 对应的 Release workflow 一分钟后仍未出现，脚本会失败；用 `gh workflow run release.yml -f version=v<version>` 手动启动。
+tag 已存在且指向 `HEAD` 时，脚本从等待 workflow 继续。远端 tag 缺失时，脚本会推送本地 tag。它不会重复提交或打 tag。如果 tag 对应的 Release workflow 一分钟后仍未出现，脚本会失败；用 `gh workflow run release.yml -f version=v<version> --ref v<version>` 手动启动。脚本按 tag 或 tag 指向的提交匹配运行，因此从默认分支手动启动也可以。
 
 ## CHANGELOG
 
