@@ -1,14 +1,48 @@
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
-import { createMermaidPlugin } from "@streamdown/mermaid";
+import type * as MermaidPluginModule from "@streamdown/mermaid";
+import type { MermaidConfig } from "@streamdown/mermaid";
 import { memo, useDeferredValue, useMemo, useSyncExternalStore } from "react";
-import { Streamdown } from "streamdown";
+import { type DiagramPlugin, Streamdown } from "streamdown";
 
 const math = createMathPlugin({
   singleDollarTextMath: true,
   errorColor: "var(--danger)",
 });
+
+let mermaidModule: Promise<typeof MermaidPluginModule> | null = null;
+
+// Load the Mermaid renderer only when a message contains a diagram block.
+function loadMermaid() {
+  if (!mermaidModule) {
+    mermaidModule = import("@streamdown/mermaid").catch((err) => {
+      mermaidModule = null;
+      throw err;
+    });
+  }
+  return mermaidModule;
+}
+
+function createLazyMermaidPlugin(defaultConfig: MermaidConfig): DiagramPlugin {
+  return {
+    name: "mermaid",
+    type: "diagram",
+    language: "mermaid",
+    getMermaid(config?: MermaidConfig) {
+      let currentConfig: MermaidConfig = { ...defaultConfig, ...config };
+      return {
+        initialize(nextConfig: MermaidConfig) {
+          currentConfig = { ...defaultConfig, ...nextConfig };
+        },
+        async render(id: string, source: string) {
+          const { createMermaidPlugin } = await loadMermaid();
+          return createMermaidPlugin({ config: currentConfig }).getMermaid().render(id, source);
+        },
+      };
+    },
+  };
+}
 
 const themeSubscribers = new Set<() => void>();
 new MutationObserver(() => themeSubscribers.forEach((notify) => notify())).observe(
@@ -36,11 +70,9 @@ function MarkdownText({ text, streaming }: { text: string; streaming?: boolean }
   const plugins = useMemo(
     () => ({
       ...basePlugins,
-      mermaid: createMermaidPlugin({
-        config: {
-          theme: dark ? "dark" : "default",
-          fontFamily: '"SF Mono", "JetBrains Mono", Menlo, Consolas, monospace',
-        },
+      mermaid: createLazyMermaidPlugin({
+        theme: dark ? "dark" : "default",
+        fontFamily: '"SF Mono", "JetBrains Mono", Menlo, Consolas, monospace',
       }),
     }),
     [dark],

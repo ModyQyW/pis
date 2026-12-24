@@ -49,6 +49,14 @@ export function LoginDialog({
   onDoneRef.current = onDone;
   useLayoutEffect(() => {
     openRef.current = open;
+    return () => {
+      openRef.current = false;
+      const activeId = authIdRef.current;
+      if (activeId) {
+        authIdRef.current = null;
+        void api.authCancel(activeId).catch(() => {});
+      }
+    };
   }, [open]);
 
   useEffect(() => {

@@ -18,7 +18,7 @@ import {
   Undo2,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -29,13 +29,23 @@ import { toast } from "../lib/toast";
 import type { Hit, Status } from "../mygo";
 import type { ChatSession } from "../store/chat";
 import type { Workspace } from "../lib/types";
-import { AgentsDialog } from "./AgentsDialog";
-import { CommitDialog } from "./CommitDialog";
-import { ConfirmDialog } from "./ConfirmDialog";
-import { DiffDialog } from "./DiffDialog";
-import { FilePreviewDialog } from "./FilePreviewDialog";
-import { ForgeDialog } from "./ForgeDialog";
-import { ReviewDialog } from "./ReviewDialog";
+const AgentsDialog = lazy(() =>
+  import("./AgentsDialog").then((m) => ({ default: m.AgentsDialog })),
+);
+const CommitDialog = lazy(() =>
+  import("./CommitDialog").then((m) => ({ default: m.CommitDialog })),
+);
+const ConfirmDialog = lazy(() =>
+  import("./ConfirmDialog").then((m) => ({ default: m.ConfirmDialog })),
+);
+const DiffDialog = lazy(() => import("./DiffDialog").then((m) => ({ default: m.DiffDialog })));
+const FilePreviewDialog = lazy(() =>
+  import("./FilePreviewDialog").then((m) => ({ default: m.FilePreviewDialog })),
+);
+const ForgeDialog = lazy(() => import("./ForgeDialog").then((m) => ({ default: m.ForgeDialog })));
+const ReviewDialog = lazy(() =>
+  import("./ReviewDialog").then((m) => ({ default: m.ReviewDialog })),
+);
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
 type Tab = "changes" | "files" | "plan" | "agents";
@@ -291,72 +301,88 @@ export function RightPanel({
       </div>
 
       {workspace && diffPath ? (
-        <DiffDialog
-          open
-          onOpenChange={(open) => !open && setDiffPath(null)}
-          workspace={status?.root || workspace.path}
-          path={diffPath}
-          sessionKey={session?.key}
-          onChanged={() => setRefresh((value) => value + 1)}
-        />
+        <Suspense fallback={null}>
+          <DiffDialog
+            open
+            onOpenChange={(open) => !open && setDiffPath(null)}
+            workspace={status?.root || workspace.path}
+            path={diffPath}
+            sessionKey={session?.key}
+            onChanged={() => setRefresh((value) => value + 1)}
+          />
+        </Suspense>
       ) : null}
       {workspace && filePath ? (
-        <FilePreviewDialog
-          open
-          onOpenChange={(open) => !open && setFilePath(null)}
-          workspace={workspace.path}
-          path={filePath}
-        />
+        <Suspense fallback={null}>
+          <FilePreviewDialog
+            open
+            onOpenChange={(open) => !open && setFilePath(null)}
+            workspace={workspace.path}
+            path={filePath}
+          />
+        </Suspense>
       ) : null}
-      {workspace ? (
-        <CommitDialog
-          open={commitOpen}
-          onOpenChange={setCommitOpen}
-          workspace={status?.root || workspace.path}
-          status={status}
-          onCommitted={() => setRefresh((value) => value + 1)}
-        />
+      {workspace && commitOpen ? (
+        <Suspense fallback={null}>
+          <CommitDialog
+            open={commitOpen}
+            onOpenChange={setCommitOpen}
+            workspace={status?.root || workspace.path}
+            status={status}
+            onCommitted={() => setRefresh((value) => value + 1)}
+          />
+        </Suspense>
       ) : null}
-      {workspace ? (
-        <ReviewDialog
-          open={reviewOpen}
-          onOpenChange={setReviewOpen}
-          workspace={status?.root || workspace.path}
-          sessionId={session?.appId ?? null}
-        />
+      {workspace && reviewOpen ? (
+        <Suspense fallback={null}>
+          <ReviewDialog
+            open={reviewOpen}
+            onOpenChange={setReviewOpen}
+            workspace={status?.root || workspace.path}
+            sessionId={session?.appId ?? null}
+          />
+        </Suspense>
       ) : null}
-      {workspace ? (
-        <ForgeDialog
-          open={forgeOpen}
-          onOpenChange={setForgeOpen}
-          workspace={status?.root || workspace.path}
-          sessionId={session?.appId ?? null}
-        />
+      {workspace && forgeOpen ? (
+        <Suspense fallback={null}>
+          <ForgeDialog
+            open={forgeOpen}
+            onOpenChange={setForgeOpen}
+            workspace={status?.root || workspace.path}
+            sessionId={session?.appId ?? null}
+          />
+        </Suspense>
       ) : null}
-      {workspace ? (
-        <AgentsDialog open={agentsOpen} onOpenChange={setAgentsOpen} workspace={workspace.path} />
+      {workspace && agentsOpen ? (
+        <Suspense fallback={null}>
+          <AgentsDialog open={agentsOpen} onOpenChange={setAgentsOpen} workspace={workspace.path} />
+        </Suspense>
       ) : null}
-      <ConfirmDialog
-        open={Boolean(revertPath)}
-        onOpenChange={(next) => !next && setRevertPath(null)}
-        title={t("Revert {path}?", { path: revertPath ?? "file" })}
-        message={t(
-          "This restores the file from HEAD and discards both staged and unstaged changes. This cannot be undone by PiS.",
-        )}
-        confirmLabel={t("Revert file")}
-        danger
-        onConfirm={async () => {
-          if (!workspace || !revertPath) return;
-          try {
-            await api.revertFile(workspace.path, revertPath);
-            setRevertPath(null);
-            setRefresh((v) => v + 1);
-            toast.success(t("File reverted"));
-          } catch (err) {
-            toast.error(err instanceof Error ? err.message : String(err));
-          }
-        }}
-      />
+      {revertPath ? (
+        <Suspense fallback={null}>
+          <ConfirmDialog
+            open={Boolean(revertPath)}
+            onOpenChange={(next) => !next && setRevertPath(null)}
+            title={t("Revert {path}?", { path: revertPath ?? "file" })}
+            message={t(
+              "This restores the file from HEAD and discards both staged and unstaged changes. This cannot be undone by PiS.",
+            )}
+            confirmLabel={t("Revert file")}
+            danger
+            onConfirm={async () => {
+              if (!workspace || !revertPath) return;
+              try {
+                await api.revertFile(workspace.path, revertPath);
+                setRevertPath(null);
+                setRefresh((v) => v + 1);
+                toast.success(t("File reverted"));
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : String(err));
+              }
+            }}
+          />
+        </Suspense>
+      ) : null}
     </aside>
   );
 }
