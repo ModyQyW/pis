@@ -145,7 +145,7 @@ const maxCachedWorkspaces = 16
 func gitFiles(workspace string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", workspace, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	cmd := exec.CommandContext(ctx, "git", "--no-pager", "-c", "core.fsmonitor=false", "-C", workspace, "ls-files", "--cached", "--others", "--exclude-standard", "-z")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err

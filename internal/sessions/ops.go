@@ -3,6 +3,7 @@ package sessions
 import (
 	"archive/tar"
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"crypto/rand"
 	"encoding/hex"
@@ -286,7 +287,8 @@ var redactRules = []redactRule{
 	{regexp.MustCompile(`sk-[A-Za-z0-9_-]{16,}`), "[REDACTED]"},
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`), "[REDACTED]"},
 	{regexp.MustCompile(`AKIA[0-9A-Z]{16}`), "[REDACTED]"},
-	{regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{12,}`), "${1}[REDACTED]"},
+	{regexp.MustCompile(`(?i)((?:authorization|proxy-authorization)\\?["']?\s*[:=]\s*(?:\\?["'])?(?:basic|bearer|token|digest)\s+)[^\s"',;}\\]+`), "${1}[REDACTED]"},
+	{regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._~+/=-]{4,}`), "${1}[REDACTED]"},
 	{regexp.MustCompile(`(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|private[_-]?key|token|secret|password|passwd|authorization|auth)["']?\s*[:=]\s*["']?)[^"'\s,}]{8,}`), "${1}[REDACTED]"},
 	{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`), "[REDACTED]"},
 }
@@ -381,8 +383,8 @@ func Redact(path, dest string) (string, error) {
 		return "", errors.New("destination must be a different file from the session")
 	}
 	var out strings.Builder
-	scanner := bufio.NewScanner(strings.NewReader(string(data)))
-	scanner.Buffer(make([]byte, 64<<10), 64<<20)
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner.Buffer(make([]byte, 64<<10), maxSessionBytes)
 	for scanner.Scan() {
 		line := scanner.Text()
 		if strings.TrimSpace(line) == "" {
@@ -441,13 +443,14 @@ func Import(agent, source, cwd string, allowProject bool) (string, error) {
 		return "", err
 	}
 	agent = strings.ToLower(strings.TrimSpace(agent))
+	autoDetect := agent == ""
 	text := string(data)
-	if agent == "" {
+	if autoDetect {
 		trimmed := strings.TrimSpace(text)
 		switch {
 		case isPiSessionHeader(trimmed):
 			agent = "pi"
-		case strings.Contains(trimmed, `"response_item"`) || strings.Contains(trimmed, `"event_msg"`):
+		case hasCodexRecords(text):
 			agent = "codex"
 		default:
 			agent = "claude"
@@ -462,6 +465,9 @@ func Import(agent, source, cwd string, allowProject bool) (string, error) {
 		messages, err = convertClaude(text)
 	case "codex":
 		messages, err = convertCodex(text)
+		if autoDetect && (err != nil || len(messages) == 0) {
+			messages, err = convertClaude(text)
+		}
 	default:
 		err = fmt.Errorf("unsupported import source %q", agent)
 	}
@@ -571,6 +577,26 @@ func textFromBlocks(content any) ([]map[string]any, []map[string]any) {
 	return blocks, results
 }
 
+// hasCodexRecords reports whether any top-level JSON record has a Codex
+// record type. Raw text inside a message cannot trigger this check.
+func hasCodexRecords(text string) bool {
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	scanner.Buffer(make([]byte, 64<<10), maxSessionBytes)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var row struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal([]byte(line), &row) == nil && (row.Type == "response_item" || row.Type == "event_msg") {
+			return true
+		}
+	}
+	return false
+}
+
 func convertClaude(text string) ([]map[string]any, error) {
 	type rawLine struct {
 		Type      string          `json:"type"`
@@ -580,7 +606,7 @@ func convertClaude(text string) ([]map[string]any, error) {
 	var out []map[string]any
 	toolNames := map[string]string{}
 	scanner := bufio.NewScanner(strings.NewReader(text))
-	scanner.Buffer(make([]byte, 64<<10), 64<<20)
+	scanner.Buffer(make([]byte, 64<<10), maxSessionBytes)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
@@ -655,9 +681,38 @@ func convertClaude(text string) ([]map[string]any, error) {
 
 func convertCodex(text string) ([]map[string]any, error) {
 	scanner := bufio.NewScanner(strings.NewReader(text))
-	scanner.Buffer(make([]byte, 64<<10), 64<<20)
-	var items []map[string]any
-	var events []map[string]any
+	scanner.Buffer(make([]byte, 64<<10), maxSessionBytes)
+	var out []map[string]any
+	// event_msg and response_item can repeat the same turn. Track each channel
+	// occurrence so duplicates are dropped without collapsing repeated turns.
+	seen := map[string]map[byte]int{}
+	emitted := map[string]map[int]bool{}
+	appendMessage := func(channel byte, role, text string) {
+		identity := role + "\x00" + text
+		if seen[identity] == nil {
+			seen[identity] = map[byte]int{}
+			emitted[identity] = map[int]bool{}
+		}
+		seen[identity][channel]++
+		occurrence := seen[identity][channel]
+		if emitted[identity][occurrence] {
+			return
+		}
+		emitted[identity][occurrence] = true
+		message := map[string]any{
+			"role":      role,
+			"content":   []map[string]any{{"type": "text", "text": text}},
+			"timestamp": time.Now().UnixMilli(),
+		}
+		if role == "assistant" {
+			message["api"] = "imported"
+			message["provider"] = "imported"
+			message["model"] = "imported"
+			message["usage"] = map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": map[string]any{"total": 0}}
+			message["stopReason"] = "stop"
+		}
+		out = append(out, message)
+	}
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" {
@@ -674,7 +729,8 @@ func convertCodex(text string) ([]map[string]any, error) {
 		if err := json.Unmarshal(row.Payload, &payload); err != nil {
 			continue
 		}
-		if row.Type == "event_msg" {
+		switch row.Type {
+		case "event_msg":
 			kind, _ := payload["type"].(string)
 			text, _ := payload["message"].(string)
 			if strings.TrimSpace(text) == "" {
@@ -687,23 +743,12 @@ func convertCodex(text string) ([]map[string]any, error) {
 				role = "assistant"
 			}
 			if role != "" {
-				message := map[string]any{
-					"role":      role,
-					"content":   []map[string]any{{"type": "text", "text": text}},
-					"timestamp": time.Now().UnixMilli(),
-				}
-				if role == "assistant" {
-					message["api"] = "imported"
-					message["provider"] = "imported"
-					message["model"] = "imported"
-					message["usage"] = map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": map[string]any{"total": 0}}
-					message["stopReason"] = "stop"
-				}
-				events = append(events, message)
+				appendMessage('e', role, text)
 			}
-			continue
-		}
-		if row.Type == "response_item" && payload["type"] == "message" {
+		case "response_item":
+			if payload["type"] != "message" {
+				continue
+			}
 			role, _ := payload["role"].(string)
 			if role != "user" && role != "assistant" {
 				continue
@@ -721,50 +766,60 @@ func convertCodex(text string) ([]map[string]any, error) {
 			if len(texts) == 0 {
 				continue
 			}
-			message := map[string]any{
-				"role":      role,
-				"content":   []map[string]any{{"type": "text", "text": strings.Join(texts, "\n")}},
-				"timestamp": time.Now().UnixMilli(),
-			}
-			if role == "assistant" {
-				message["api"] = "imported"
-				message["provider"] = "imported"
-				message["model"] = "imported"
-				message["usage"] = map[string]any{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 0, "cost": map[string]any{"total": 0}}
-				message["stopReason"] = "stop"
-			}
-			items = append(items, message)
+			appendMessage('r', role, strings.Join(texts, "\n"))
 		}
 	}
-	if len(events) > 0 {
-		seen := make(map[string]bool, len(items))
-		for _, item := range items {
-			role, _ := item["role"].(string)
-			text := firstText(item["content"])
-			seen[role+"\x00"+text] = true
-		}
-		for _, ev := range events {
-			role, _ := ev["role"].(string)
-			text := firstText(ev["content"])
-			if !seen[role+"\x00"+text] {
-				seen[role+"\x00"+text] = true
-				items = append(items, ev)
-			}
-		}
-	}
-	if len(items) == 0 {
+	if len(out) == 0 {
 		return nil, errors.New("no Codex messages found")
 	}
-	return items, scanner.Err()
+	return out, scanner.Err()
 }
 
-func firstText(content any) string {
-	parts, ok := content.([]map[string]any)
-	if !ok || len(parts) == 0 {
-		return ""
+// moveSessionFile renames src to dst, falling back to copy, sync, and remove
+// when the archive is on a different filesystem.
+func moveSessionFile(src, dst string) error {
+	err := os.Rename(src, dst)
+	if err == nil || !isCrossDevice(err) {
+		return err
 	}
-	s, _ := parts[0]["text"].(string)
-	return s
+	return copyAndRemove(src, dst)
+}
+
+func copyAndRemove(src, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp, err := os.CreateTemp(filepath.Dir(dst), ".pis-archive-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(info.Mode().Perm()); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := io.Copy(tmp, in); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(name, dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
 }
 
 // Collect moves old session files into the archive folder. It keeps the newest
@@ -829,7 +884,7 @@ func Collect(cwd string, olderThan time.Time, retain int, allowProject bool, isO
 		if _, err := os.Stat(dest); err == nil {
 			continue
 		}
-		if err := os.Rename(file.path, dest); err != nil {
+		if err := moveSessionFile(file.path, dest); err != nil {
 			return moved, err
 		}
 		moved = append(moved, dest)

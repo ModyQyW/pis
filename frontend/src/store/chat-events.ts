@@ -4,6 +4,7 @@ import {
   normalizeUsage,
   type Attachment,
   type CommandInfo,
+  type ContentBlock,
   type ExtensionDialog,
   type ExtensionUIRequest,
   type PiEvent,
@@ -21,6 +22,8 @@ export type ChatSession = {
   cwd: string;
   name: string;
   entries: Entry[];
+  /** The initial transcript load completed, so any recorded plan is historical. */
+  transcriptLoaded: boolean;
   /** The transcript file was longer than the read limit; entries are a prefix. */
   truncated?: boolean;
   live: LiveAssistant | null;
@@ -64,6 +67,7 @@ export function emptySession(input: {
     name: input.name,
     path: input.path,
     entries: [],
+    transcriptLoaded: false,
     live: null,
     runs: {},
     streaming: false,
@@ -380,6 +384,71 @@ export function reduceEvent(cur: ChatSession, event: PiEvent): ChatSession {
     default:
       return cur;
   }
+}
+
+function stopRunningRuns(runs: Record<string, ToolRunView>): Record<string, ToolRunView> {
+  let next: Record<string, ToolRunView> | null = null;
+  for (const [id, run] of Object.entries(runs)) {
+    if (!run.running) continue;
+    if (!next) next = { ...runs };
+    next[id] = { ...run, running: false };
+  }
+  return next ?? runs;
+}
+
+function finalizedEntries(cur: ChatSession): Entry[] {
+  const live = cur.live;
+  if (!live || live.blocks.length === 0) return cur.entries;
+  const content: ContentBlock[] = [];
+  for (const block of live.blocks) {
+    if (!block) continue;
+    if (block.kind === "text") {
+      if (block.text) content.push({ type: "text", text: block.text });
+    } else if (block.kind === "thinking") {
+      if (block.text) {
+        content.push({ type: "thinking", thinking: block.text, redacted: block.redacted });
+      }
+    } else if (block.kind === "image") {
+      content.push({ type: "image", data: block.image.data, mimeType: block.image.mimeType });
+    } else if (block.kind === "tool") {
+      content.push({ type: "toolCall", id: block.id, name: block.name, arguments: block.args });
+    }
+  }
+  if (content.length === 0) return cur.entries;
+  return [
+    ...cur.entries,
+    {
+      id: `live-${live.startedAt}`,
+      type: "message",
+      role: "assistant",
+      message: {
+        role: "assistant",
+        content,
+        model: live.model,
+        provider: live.provider,
+        usage: live.usage,
+      },
+      timestamp: new Date(live.startedAt).toISOString(),
+    },
+  ];
+}
+
+/**
+ * settleSession clears live-only state after pi exits or stops. Partial output
+ * stays in the transcript, running tools stop, and pending retries, queues,
+ * compaction, and dialogs are cleared.
+ */
+export function settleSession(cur: ChatSession, patch: Partial<ChatSession>): ChatSession {
+  return {
+    ...cur,
+    ...patch,
+    entries: finalizedEntries(cur),
+    live: null,
+    runs: stopRunningRuns(cur.runs),
+    compacting: false,
+    retry: undefined,
+    queues: { steering: [], followUp: [] },
+  };
 }
 
 /** applyExtensionUI applies an extension UI request to a chat session. */

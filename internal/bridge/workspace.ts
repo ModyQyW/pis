@@ -48,7 +48,9 @@ export function createWorkspaceScope({
 
   const withinPath = (root: string, target: string) => {
     const rel = relative(root, target);
-    return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+    if (rel === "") return true;
+    if (isAbsolute(rel)) return false;
+    return rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\");
   };
 
   // rootsCache keeps parsed roots while the small roots file content is

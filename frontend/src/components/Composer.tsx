@@ -193,7 +193,7 @@ export function Composer({
   useEffect(() => {
     setVimState("insert");
     pendingDelete.current = false;
-  }, [vimMode]);
+  }, [vimMode, sessionKey]);
 
   useEffect(() => {
     dictationRef.current?.stop();

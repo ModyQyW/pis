@@ -15,6 +15,14 @@ func piConfigLiteral(value string) string {
 	return value
 }
 
+func piConfigLiterals(values map[string]string) map[string]string {
+	out := make(map[string]string, len(values))
+	for key, value := range values {
+		out[key] = piConfigLiteral(value)
+	}
+	return out
+}
+
 func validEnvName(name string) bool {
 	if name == "" {
 		return false

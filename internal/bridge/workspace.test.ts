@@ -65,6 +65,17 @@ describe("workspace scope", () => {
     expect(scope.insideWorkspace(join(second, "file.txt"))).toBe(true);
   });
 
+  it("keeps dot-prefixed names inside the workspace", () => {
+    const root = mkdtempSync(join(tmpdir(), "pis-scope-dots-"));
+    const workspace = join(root, "ws");
+    mkdirSync(workspace);
+    const scope = createWorkspaceScope({ workspace, rootsFile: "", agentDir: "" });
+    expect(scope.insideWorkspace(join(workspace, "..."))).toBe(true);
+    expect(scope.insideWorkspace(join(workspace, "..foo"))).toBe(true);
+    expect(scope.insideWorkspace(join(workspace, ".."))).toBe(false);
+    expect(scope.insideWorkspace(join(root, "outside.txt"))).toBe(false);
+  });
+
   it("falls back to the main workspace for an empty or corrupt roots file", () => {
     const root = mkdtempSync(join(tmpdir(), "pis-scope-bad-"));
     const workspace = join(root, "ws");

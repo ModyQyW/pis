@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strings"
 
@@ -115,8 +114,7 @@ func untrackedPatches(ctx context.Context, dir string) (string, bool) {
 			truncated = true
 			break
 		}
-		cmd := exec.CommandContext(ctx, "git", "-C", dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path)
-		configureProcessGroup(cmd)
+		cmd := gitCommand(ctx, dir, "diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", path)
 		stdout := &capbuf.Buffer{Limit: maxReviewBytes - buf.Len()}
 		cmd.Stdout = stdout
 		cmd.Stderr = nil

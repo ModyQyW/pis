@@ -367,9 +367,43 @@ func collectClaudeMCP(path string, entries map[string]json.RawMessage) {
 	}
 	for name, entry := range servers {
 		if _, exists := entries[name]; !exists && mcp.ValidName(name) && validMCPRaw(entry) {
-			entries[name] = entry
+			entries[name] = sanitizeMCPLiterals(entry)
 		}
 	}
+}
+
+// sanitizeMCPLiterals escapes env and header values so pi treats them as
+// literals instead of shell commands or environment references.
+func sanitizeMCPLiterals(raw json.RawMessage) json.RawMessage {
+	var entry map[string]json.RawMessage
+	if json.Unmarshal(raw, &entry) != nil {
+		return raw
+	}
+	changed := false
+	for _, key := range []string{"env", "headers"} {
+		field, ok := entry[key]
+		if !ok {
+			continue
+		}
+		var values map[string]string
+		if json.Unmarshal(field, &values) != nil {
+			continue
+		}
+		encoded, err := json.Marshal(piConfigLiterals(values))
+		if err != nil {
+			continue
+		}
+		entry[key] = encoded
+		changed = true
+	}
+	if !changed {
+		return raw
+	}
+	out, err := json.Marshal(entry)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 func collectOpenCodeMCP(path string, entries map[string]json.RawMessage) {
@@ -417,7 +451,7 @@ func collectOpenCodeMCP(path string, entries map[string]json.RawMessage) {
 			}
 			out["url"] = entry.URL
 			if len(entry.Headers) > 0 {
-				out["headers"] = entry.Headers
+				out["headers"] = piConfigLiterals(entry.Headers)
 			}
 		} else {
 			var command []string
@@ -440,7 +474,7 @@ func collectOpenCodeMCP(path string, entries map[string]json.RawMessage) {
 				env = entry.Env
 			}
 			if len(env) > 0 {
-				out["env"] = env
+				out["env"] = piConfigLiterals(env)
 			}
 		}
 		payload, err := json.Marshal(out)

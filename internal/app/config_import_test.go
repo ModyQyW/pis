@@ -206,6 +206,49 @@ env_http_headers = { "X-Org" = "ORG_ID" }
 	}
 }
 
+func TestImportAgentConfigEscapesClaudeAndOpenCodeMCPLiterals(t *testing.T) {
+	workspace := t.TempDir()
+	mustWriteFile(t, filepath.Join(workspace, ".mcp.json"), `{"mcpServers":{"claude":{"command":"tool","env":{"E":"!touch /tmp/x","D":"$HOME"},"headers":{"X":"!cmd","Y":"$HOME"}}}}`)
+	mustWriteFile(t, filepath.Join(workspace, "opencode.json"), `{"mcp":{"remote":{"type":"remote","url":"https://example.com/mcp","headers":{"Authorization":"Bearer $TOKEN","X":"!cmd"}},"local":{"type":"local","command":["tool"],"environment":{"E":"!sh","F":"$HOME"}}}}`)
+	store, err := settings.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := New(store, t.TempDir(), nil)
+	if _, err := svc.SetTrust(workspace, "trusted"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ImportAgentConfig(workspace); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(workspace, ".pi", "mcp.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var root struct {
+		MCPServers map[string]map[string]any `json:"mcpServers"`
+	}
+	if err := json.Unmarshal(data, &root); err != nil {
+		t.Fatal(err)
+	}
+	checkMap := func(server, field string, want map[string]string) {
+		t.Helper()
+		got, _ := root.MCPServers[server][field].(map[string]any)
+		if len(got) != len(want) {
+			t.Fatalf("%s.%s = %#v, want %#v", server, field, got, want)
+		}
+		for key, value := range want {
+			if got[key] != value {
+				t.Fatalf("%s.%s[%q] = %#v, want %q", server, field, key, got[key], value)
+			}
+		}
+	}
+	checkMap("claude", "env", map[string]string{"E": "$!touch /tmp/x", "D": "$$HOME"})
+	checkMap("claude", "headers", map[string]string{"X": "$!cmd", "Y": "$$HOME"})
+	checkMap("remote", "headers", map[string]string{"Authorization": "Bearer $$TOKEN", "X": "$!cmd"})
+	checkMap("local", "env", map[string]string{"E": "$!sh", "F": "$$HOME"})
+}
+
 func TestPiConfigLiteral(t *testing.T) {
 	cases := map[string]string{
 		"plain":  "plain",

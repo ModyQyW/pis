@@ -303,6 +303,32 @@ export function indexEntries(
 }
 
 /**
+ * overlayRuns applies live tool run state to an indexed transcript without
+ * reindexing recorded entries. Only affected assistant blocks are copied.
+ */
+export function overlayRuns(
+  index: TranscriptIndex,
+  runs: Record<string, ToolRunView>,
+): TranscriptIndex {
+  let changed = false;
+  const items = index.items.map((item) => {
+    if (item.kind !== "assistant") return item;
+    let blocks: AssistantBlock[] | null = null;
+    for (let i = 0; i < item.blocks.length; i += 1) {
+      const block = item.blocks[i];
+      if (!block || block.kind !== "tool") continue;
+      const run = runs[block.id];
+      if (block.run === run) continue;
+      if (!blocks) blocks = item.blocks.slice();
+      blocks[i] = { ...block, run };
+      changed = true;
+    }
+    return blocks ? { ...item, blocks } : item;
+  });
+  return changed ? { ...index, items } : index;
+}
+
+/**
  * withLive appends the live assistant item and the truncation note to an
  * indexed transcript. It copies only the item array, so a streaming delta
  * costs O(items) references instead of a full rebuild.

@@ -85,6 +85,22 @@ describe("pis_conflicts", () => {
     await expectRejects(() => run("pis_conflicts", { path: "../x.txt" }), "escapes");
   });
 
+  it("rejects .pis files and accepts dot-prefixed names in the workspace", async () => {
+    const { workspace, run } = setup();
+    mkdirSync(join(workspace, ".pis"));
+    writeFileSync(
+      join(workspace, ".pis", "settings.json"),
+      "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> branch\n",
+    );
+    await expectRejects(
+      () => run("pis_conflicts", { path: ".pis/settings.json" }),
+      "protected folder",
+    );
+    writeFileSync(join(workspace, "..foo"), "<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>>\n");
+    const listed = await run("pis_conflicts", { path: "..foo", action: "list" });
+    expect(listed.content[0]?.text).toContain("conflict://1");
+  });
+
   it("rejects a symlink that points outside the workspace", async () => {
     const { workspace, run } = setup();
     const outside = join(mkdtempSync(join(tmpdir(), "pis-outside-")), "secret.txt");

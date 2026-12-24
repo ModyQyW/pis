@@ -5,8 +5,12 @@ import type { Attachment } from "../lib/pi-types";
 import type { Bootstrap, Workspace } from "../lib/types";
 import type { Info as TrustInfo, Summary } from "../mygo";
 import { useChat } from "../store/chat";
-import { useProjectSessions } from "./use-project-sessions";
-import { useWorkspaceLifecycle, useWorkspaceSelection } from "./use-workspace-lifecycle";
+import { useProjectSessions, type ProjectSessions } from "./use-project-sessions";
+import {
+  useWorkspaceLifecycle,
+  useWorkspaceSelection,
+  type WorkspaceLifecycle,
+} from "./use-workspace-lifecycle";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,6 +31,11 @@ const apiMocks = vi.hoisted(() => ({
   summarySession: vi.fn<(path: string) => Promise<Summary>>(),
   startSession: vi.fn(),
   closeSession: vi.fn(),
+  prompt: vi.fn(),
+  getModels: vi.fn(),
+  getThinkingLevels: vi.fn(),
+  getCommands: vi.fn(),
+  getStats: vi.fn(),
 }));
 
 const toastMocks = vi.hoisted(() => ({
@@ -90,6 +99,12 @@ beforeEach(() => {
   apiMocks.setTrust.mockResolvedValue(undefined);
   apiMocks.authReady.mockResolvedValue({ ready: true });
   apiMocks.openProject.mockImplementation(async (cwd) => makeWorkspace(cwd));
+  apiMocks.closeSession.mockResolvedValue(undefined);
+  apiMocks.prompt.mockResolvedValue(undefined);
+  apiMocks.getModels.mockResolvedValue([]);
+  apiMocks.getThinkingLevels.mockResolvedValue([]);
+  apiMocks.getCommands.mockResolvedValue({ commands: [] });
+  apiMocks.getStats.mockResolvedValue(null);
   useChat.setState(initialChatState, true);
 
   container = document.createElement("div");
@@ -119,7 +134,7 @@ describe("useProjectSessions", () => {
     );
 
     const boot = makeBoot(wsA);
-    let apiRef!: ReturnType<typeof useProjectSessions>;
+    let apiRef!: ProjectSessions;
     function Harness() {
       apiRef = useProjectSessions({ boot, selected: wsA });
       return null;
@@ -149,6 +164,39 @@ describe("useProjectSessions", () => {
     expect(apiMocks.setTrust).toHaveBeenCalledWith("/ws/b", "trusted");
   });
 
+  it("does not settle a failed trust write as decided", async () => {
+    const ws = makeWorkspace("/ws/a");
+    apiMocks.workspaceTrust.mockResolvedValue({
+      path: ws.path,
+      requiresTrust: true,
+      decision: "undecided",
+    } as TrustInfo);
+    apiMocks.setTrust.mockRejectedValueOnce(new Error("cannot write trust"));
+
+    const boot = makeBoot(ws);
+    let apiRef!: ProjectSessions;
+    function Harness() {
+      apiRef = useProjectSessions({ boot, selected: ws });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+
+    let pending!: Promise<{ decided: boolean; trusted: boolean }>;
+    await act(async () => {
+      pending = apiRef.ensureTrust(ws);
+    });
+    await act(async () => {
+      await apiRef.chooseTrust(true);
+    });
+
+    await expect(pending).resolves.toEqual({ decided: false, trusted: false });
+    expect(toastMocks.error).toHaveBeenCalledWith("cannot write trust");
+    expect(toastMocks.success).not.toHaveBeenCalled();
+  });
+
   it("retains existing project sessions on refresh error and deduplicates loadMoreSessions", async () => {
     const ws = makeWorkspace("/ws/a");
     apiMocks.listSessionsPage
@@ -163,7 +211,7 @@ describe("useProjectSessions", () => {
       });
 
     const boot = makeBoot(ws);
-    let apiRef!: ReturnType<typeof useProjectSessions>;
+    let apiRef!: ProjectSessions;
     function Harness() {
       apiRef = useProjectSessions({ boot, selected: ws });
       return null;
@@ -232,7 +280,7 @@ describe("useWorkspaceLifecycle", () => {
     };
 
     const boot = makeBoot(ws);
-    let lifecycle!: ReturnType<typeof useWorkspaceLifecycle>;
+    let lifecycle!: WorkspaceLifecycle;
     let currentDraft = "";
     let currentAttachments: Attachment[] = [];
 
@@ -312,6 +360,175 @@ describe("useWorkspaceLifecycle", () => {
     expect(currentDraft).toBe("");
   });
 
+  it("coalesces concurrent first submits into one start and one prompt", async () => {
+    const ws = makeWorkspace("/ws/a");
+    const ensureTrust = vi.fn(async () => ({ decided: true, trusted: true }));
+    const startGate = Promise.withResolvers<unknown>();
+    apiMocks.startSession.mockReturnValue(startGate.promise);
+
+    const boot = makeBoot(ws);
+    let lifecycle!: WorkspaceLifecycle;
+    function Harness() {
+      const [draft, setDraft] = useState("hello");
+      const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
+      lifecycle = useWorkspaceLifecycle({
+        boot,
+        selected: ws,
+        setSelected: () => {},
+        load: async () => {},
+        selectWorkspace: () => {},
+        ensureTrust,
+        refreshProjectSessions: async () => {},
+        active: null,
+        draft,
+        setDraft,
+        pendingAttachments,
+        setPendingAttachments,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    await act(async () => {
+      first = lifecycle.submit();
+      second = lifecycle.submit();
+    });
+    expect(apiMocks.startSession).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      startGate.resolve({
+        id: "key-1",
+        piSessionId: "key-1",
+        file: "/sessions/key-1.jsonl",
+        cwd: ws.path,
+        name: "Session",
+        model: null,
+        thinkingLevel: "medium",
+        streaming: false,
+        compacting: false,
+        autoCompaction: true,
+        messageCount: 0,
+        startedAt: new Date().toISOString(),
+      });
+      await Promise.all([first, second]);
+    });
+
+    expect(apiMocks.prompt).toHaveBeenCalledTimes(1);
+    expect(apiMocks.prompt.mock.calls[0]?.[0]).toMatchObject({
+      sessionId: "key-1",
+      message: "hello",
+    });
+  });
+
+  it("reuses a session that becomes active while trust awaits", async () => {
+    const ws = makeWorkspace("/ws/a");
+    const trustGate = Promise.withResolvers<{ decided: boolean; trusted: boolean }>();
+    const ensureTrust = vi.fn(() => trustGate.promise);
+    const startNew = vi.fn(async () => "should-not-start");
+    useChat.setState({ startNew, sessions: {}, activeKey: null });
+
+    const boot = makeBoot(ws);
+    let lifecycle!: WorkspaceLifecycle;
+    function Harness() {
+      const [draft, setDraft] = useState("");
+      const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
+      lifecycle = useWorkspaceLifecycle({
+        boot,
+        selected: ws,
+        setSelected: () => {},
+        load: async () => {},
+        selectWorkspace: () => {},
+        ensureTrust,
+        refreshProjectSessions: async () => {},
+        active: null,
+        draft,
+        setDraft,
+        pendingAttachments,
+        setPendingAttachments,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+
+    let pending!: Promise<string | null>;
+    await act(async () => {
+      pending = lifecycle.ensureSession();
+    });
+    await act(async () => {
+      useChat.setState({
+        sessions: {
+          existing: {
+            key: "existing",
+            appId: "existing",
+            status: "ready",
+            cwd: ws.path,
+          } as never,
+        },
+        activeKey: "existing",
+      });
+      trustGate.resolve({ decided: true, trusted: true });
+      await pending;
+    });
+
+    await expect(pending).resolves.toBe("existing");
+    expect(startNew).not.toHaveBeenCalled();
+  });
+
+  it("coalesces concurrent new chat starts", async () => {
+    const ws = makeWorkspace("/ws/a");
+    const ensureTrust = vi.fn(async () => ({ decided: true, trusted: true }));
+    const startGate = Promise.withResolvers<string | null>();
+    const startNew = vi.fn(() => startGate.promise);
+    useChat.setState({ startNew, sessions: {}, activeKey: null });
+
+    const boot = makeBoot(ws);
+    let lifecycle!: WorkspaceLifecycle;
+    function Harness() {
+      const [draft, setDraft] = useState("");
+      const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
+      lifecycle = useWorkspaceLifecycle({
+        boot,
+        selected: ws,
+        setSelected: () => {},
+        load: async () => {},
+        selectWorkspace: () => {},
+        ensureTrust,
+        refreshProjectSessions: async () => {},
+        active: null,
+        draft,
+        setDraft,
+        pendingAttachments,
+        setPendingAttachments,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    await act(async () => {
+      first = lifecycle.handleNewChatIn(ws);
+      second = lifecycle.handleNewChatIn(ws);
+    });
+    expect(startNew).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      startGate.resolve("key-1");
+      await Promise.all([first, second]);
+    });
+    expect(startNew).toHaveBeenCalledTimes(1);
+  });
+
   it("aborts handleNewChatIn when the user cancels the trust dialog", async () => {
     const ws = makeWorkspace("/ws/a");
     const ensureTrust = vi.fn(async () => ({ decided: false, trusted: false }));
@@ -319,7 +536,7 @@ describe("useWorkspaceLifecycle", () => {
     useChat.setState({ startNew, sessions: {}, activeKey: null });
 
     const boot = makeBoot(ws);
-    let lifecycle!: ReturnType<typeof useWorkspaceLifecycle>;
+    let lifecycle!: WorkspaceLifecycle;
     function Harness() {
       const selection = useWorkspaceSelection({ boot, activeCwd: undefined });
       const [draft, setDraft] = useState("");

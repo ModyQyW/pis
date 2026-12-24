@@ -78,13 +78,21 @@ func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout tim
 	env = append(env, "PIS=1")
 	agentDir := sessions.AgentDir()
 	tempDir := ""
+	var initialAuth []byte
 	hadAuth := false
 	if trusted {
 		if agentDir == "" {
 			return "", errors.New("pi agent directory is unavailable")
 		}
-		_, authStatErr := os.Stat(filepath.Join(agentDir, "mcp-auth.json"))
-		hadAuth = authStatErr == nil
+		authPath := filepath.Join(agentDir, "mcp-auth.json")
+		data, readErr := os.ReadFile(authPath)
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			return "", fmt.Errorf("read MCP credentials: %w", readErr)
+		}
+		if readErr == nil {
+			initialAuth = data
+			hadAuth = true
+		}
 		var err error
 		tempDir, err = prepareTrustedAgentDir(agentDir, workspace)
 		if err != nil {
@@ -101,7 +109,7 @@ func (s *Service) runMCPShell(ctx context.Context, workspace string, timeout tim
 	runErr := cmd.Run()
 	var syncErr error
 	if tempDir != "" {
-		syncErr = syncMCPAuth(tempDir, agentDir, hadAuth && runErr == nil)
+		syncErr = syncMCPAuth(tempDir, agentDir, initialAuth, hadAuth, runErr == nil)
 	}
 	out := strings.TrimSpace(stdout.WithMarker())
 	if runErr != nil {
@@ -185,27 +193,104 @@ func prepareTrustedAgentDir(agentDir, workspace string) (string, error) {
 	return tempDir, nil
 }
 
-func syncMCPAuth(tempDir, agentDir string, propagateDelete bool) error {
+// syncMCPAuth merges MCP credential changes from the temporary agent
+// directory into the real one. The merge keeps concurrent edits to unchanged
+// entries and deletes entries only after a successful command.
+func syncMCPAuth(tempDir, agentDir string, initial []byte, hadAuth, propagateDelete bool) error {
 	dst := filepath.Join(agentDir, "mcp-auth.json")
-	data, err := os.ReadFile(filepath.Join(tempDir, "mcp-auth.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		if propagateDelete {
-			if rmErr := os.Remove(dst); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
-				return rmErr
+	tempPath := filepath.Join(tempDir, "mcp-auth.json")
+	tempData, err := os.ReadFile(tempPath)
+	tempExists := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return jsonx.WithFileLock(dst, func() error {
+		currentData, err := os.ReadFile(dst)
+		currentExists := err == nil
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if !hadAuth && !currentExists {
+			if !tempExists {
+				return nil
+			}
+			return writeMCPAuth(dst, tempData)
+		}
+		initialEntries, err := parseMCPAuth(initial)
+		if err != nil {
+			return err
+		}
+		tempEntries, err := parseMCPAuth(tempData)
+		if err != nil {
+			return err
+		}
+		currentEntries, err := parseMCPAuth(currentData)
+		if err != nil {
+			return err
+		}
+		changed := false
+		for name, value := range tempEntries {
+			if old, ok := initialEntries[name]; ok && sameMCPAuthValue(old, value) {
+				continue
+			}
+			currentEntries[name] = value
+			changed = true
+		}
+		if propagateDelete && hadAuth {
+			for name := range initialEntries {
+				if _, ok := tempEntries[name]; ok {
+					continue
+				}
+				if _, ok := currentEntries[name]; ok {
+					delete(currentEntries, name)
+					changed = true
+				}
 			}
 		}
-		return nil
+		if !changed {
+			return nil
+		}
+		if len(currentEntries) == 0 && tempExists == false {
+			if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+		data, err := json.Marshal(currentEntries)
+		if err != nil {
+			return err
+		}
+		return writeMCPAuth(dst, data)
+	})
+}
+
+func sameMCPAuthValue(a, b []byte) bool {
+	var ca, cb bytes.Buffer
+	if json.Compact(&ca, a) != nil || json.Compact(&cb, b) != nil {
+		return bytes.Equal(a, b)
 	}
-	if err != nil {
+	return bytes.Equal(ca.Bytes(), cb.Bytes())
+}
+
+func parseMCPAuth(data []byte) (map[string]json.RawMessage, error) {
+	if len(bytes.TrimSpace(data)) == 0 {
+		return map[string]json.RawMessage{}, nil
+	}
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, fmt.Errorf("invalid mcp-auth.json: %w", err)
+	}
+	if entries == nil {
+		entries = map[string]json.RawMessage{}
+	}
+	return entries, nil
+}
+
+func writeMCPAuth(dst string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	if current, err := os.ReadFile(dst); err == nil && bytes.Equal(current, data) {
-		return nil
-	}
-	if err := os.MkdirAll(agentDir, 0o700); err != nil {
-		return err
-	}
-	file, err := os.CreateTemp(agentDir, ".mcp-auth-*.tmp")
+	file, err := os.CreateTemp(filepath.Dir(dst), ".mcp-auth-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -216,6 +301,10 @@ func syncMCPAuth(tempDir, agentDir string, propagateDelete bool) error {
 		return err
 	}
 	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
 		file.Close()
 		return err
 	}

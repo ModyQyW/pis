@@ -251,6 +251,186 @@ func TestCollectArchivesOldAndSkipsOpen(t *testing.T) {
 	}
 }
 
+func TestRedactAuthorizationHeadersAndShortBearer(t *testing.T) {
+	cases := []struct {
+		in     string
+		secret string
+	}{
+		{`Authorization: Basic dXNlcjpwYXNz`, "dXNlcjpwYXNz"},
+		{`authorization: Bearer abc123`, "abc123"},
+		{`Proxy-Authorization: Token tok123`, "tok123"},
+		{`Authorization: Digest dXNlcjpwYXNz`, "dXNlcjpwYXNz"},
+		{`"Authorization": "Bearer abc123"`, "abc123"},
+		{`\"Authorization\": \"Basic dXNlcjpwYXNz\"`, "dXNlcjpwYXNz"},
+		{`token: abcdefgh`, "abcdefgh"},
+	}
+	for _, tc := range cases {
+		got := redactString(tc.in)
+		if strings.Contains(got, tc.secret) {
+			t.Fatalf("redactString(%q) leaked %q: %q", tc.in, tc.secret, got)
+		}
+		if !strings.Contains(got, "[REDACTED]") {
+			t.Fatalf("redactString(%q) = %q, want redaction marker", tc.in, got)
+		}
+	}
+}
+
+func TestConvertCodexKeepsRepeatedTurnsAndOrder(t *testing.T) {
+	isolateAgentDir(t)
+	ws := t.TempDir()
+	dir := t.TempDir()
+	write := func(name string, lines []string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	responseUser := func(text string) string {
+		return `{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}}`
+	}
+	responseAssistant := func(text string) string {
+		return `{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"` + text + `"}]}}`
+	}
+	event := func(kind, text string) string {
+		return `{"type":"event_msg","payload":{"type":"` + kind + `","message":"` + text + `"}}`
+	}
+	messages := func(path string) []string {
+		t.Helper()
+		out, err := Import("", path, ws, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+			var entry struct {
+				Type    string `json:"type"`
+				Message struct {
+					Role    string `json:"role"`
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"message"`
+			}
+			if json.Unmarshal([]byte(line), &entry) != nil || entry.Type != "message" {
+				continue
+			}
+			text := ""
+			if len(entry.Message.Content) > 0 {
+				text = entry.Message.Content[0].Text
+			}
+			got = append(got, entry.Message.Role+":"+text)
+		}
+		return got
+	}
+
+	repeated := write("repeated.jsonl", []string{
+		responseUser("same"), responseAssistant("ok"),
+		responseUser("same"), responseAssistant("ok"),
+	})
+	got := messages(repeated)
+	want := []string{"user:same", "assistant:ok", "user:same", "assistant:ok"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("repeated turns = %v, want %v", got, want)
+	}
+
+	mixed := write("mixed.jsonl", []string{
+		event("user_message", "u1"),
+		responseUser("u1"),
+		responseAssistant("a1"),
+		event("agent_message", "a1"),
+		event("user_message", "u2"),
+	})
+	got = messages(mixed)
+	want = []string{"user:u1", "assistant:a1", "user:u2"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("mixed order = %v, want %v", got, want)
+	}
+
+	multi := write("multi.jsonl", []string{
+		`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"first"},{"type":"output_text","text":"second"}]}}`,
+		`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"first"},{"type":"output_text","text":"third"}]}}`,
+	})
+	got = messages(multi)
+	want = []string{"assistant:first\nsecond", "assistant:first\nthird"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("full message identity = %v, want %v", got, want)
+	}
+}
+
+func TestImportAutoDetectClaudeWithCodexLiteralText(t *testing.T) {
+	isolateAgentDir(t)
+	ws := t.TempDir()
+	claude := filepath.Join(t.TempDir(), "claude.jsonl")
+	body := `{"type":"user","timestamp":"2026-01-01T00:00:00Z","message":{"role":"user","content":"explain \"response_item\" and \"event_msg\""}}` + "\n"
+	if err := os.WriteFile(claude, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := Import("", claude, ws, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "response_item") || !strings.Contains(string(data), `"role":"user"`) {
+		t.Fatalf("claude import = %s", data)
+	}
+	fallback := filepath.Join(t.TempDir(), "fallback.jsonl")
+	lines := []string{
+		`{"type":"response_item","payload":{"type":"other"}}`,
+		`{"type":"user","timestamp":"2026-01-01T00:00:00Z","message":{"role":"user","content":"claude after empty codex"}}`,
+	}
+	if err := os.WriteFile(fallback, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = Import("", fallback, ws, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "claude after empty codex") {
+		t.Fatalf("fallback import = %s", data)
+	}
+}
+
+func TestCopyAndRemoveForCrossDeviceMove(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.jsonl")
+	dst := filepath.Join(dir, "dst.jsonl")
+	if err := os.WriteFile(src, []byte("line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyAndRemove(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(dst)
+	if err != nil || string(data) != "line\n" {
+		t.Fatalf("copied = %q, err = %v", data, err)
+	}
+	if _, err := os.Stat(src); !os.IsNotExist(err) {
+		t.Fatalf("source still exists: %v", err)
+	}
+	if err := os.WriteFile(src, []byte("keep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyAndRemove(src, filepath.Join(dir, "missing", "dst.jsonl")); err == nil {
+		t.Fatal("copy into missing directory succeeded")
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Fatalf("source removed after failed copy: %v", err)
+	}
+}
+
 func TestRedactPreservesLargeNumbers(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "session.jsonl")

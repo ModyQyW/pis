@@ -930,6 +930,11 @@ func contextBreakdown(chain []rawEntry) *ContextBreakdown {
 				SystemMessage *rawSystemMessage `json:"systemMessage"`
 			}
 			if json.Unmarshal(entry.Raw, &wrapper) == nil && wrapper.SystemMessage != nil {
+				// The snapshot replaces the accumulated prompt state. Keep seen
+				// so a non-system snapshot still reports a breakdown.
+				state.contents = nil
+				state.sections = nil
+				state.tools = nil
 				state.apply(*wrapper.SystemMessage)
 			}
 		}
@@ -1002,11 +1007,21 @@ func samePath(a, b string) bool {
 
 // ReadSummary returns a single file's summary without a workspace filter.
 func ReadSummary(path string) (Summary, error) {
-	info, err := os.Stat(path)
+	if _, err := os.Stat(path); err != nil {
+		return Summary{}, err
+	}
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return Summary{}, err
 	}
-	return scanFileCached(path, readCwd(path), info)
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return Summary{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return Summary{}, errors.New("not a regular session file")
+	}
+	return scanFileCached(path, readCwd(resolved), info)
 }
 
 func readCwd(path string) string {

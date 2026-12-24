@@ -160,16 +160,21 @@ export function realPath(path: string): string {
   }
 }
 
+function escapesRoot(path: string): boolean {
+  if (isAbsolute(path)) return true;
+  return path === ".." || path.startsWith("../") || path.startsWith("..\\");
+}
+
 export function insideRoot(workspace: string, absolutePath: string): boolean {
   const path = relative(workspace, absolutePath);
-  if (!(path === "" || (!path.startsWith("..") && !isAbsolute(path)))) return false;
+  if (path !== "" && escapesRoot(path)) return false;
   const real = relative(realPath(workspace), realPath(absolutePath));
-  return real === "" || (!real.startsWith("..") && !isAbsolute(real));
+  return real === "" || !escapesRoot(real);
 }
 
 export function displayPath(root: string, absolutePath: string): string {
   const path = relative(root, absolutePath);
-  return path === "" || path.startsWith("..") || isAbsolute(path) ? absolutePath : path;
+  return path === "" || escapesRoot(path) ? absolutePath : path;
 }
 
 export function readPosition(

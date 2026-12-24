@@ -59,6 +59,9 @@ type Run struct {
 	// ReviewerSession is the internal pi session that wrote Review.
 	ReviewerSession string `json:"reviewerSession,omitempty"`
 	Error           string `json:"error,omitempty"`
+
+	// reviewSeq invalidates a reviewer start after a follow-up resets the run.
+	reviewSeq uint64
 }
 
 type runner interface {
@@ -603,6 +606,8 @@ func (s *Service) startReview(runID string) {
 		}
 		sections = append(sections, fmt.Sprintf("## Worker %d (%s)\n\n%s", w.Index+1, w.Status, text))
 	}
+	run.reviewSeq++
+	seq := run.reviewSeq
 	run.Status = StatusReview
 	s.mu.Unlock()
 
@@ -622,7 +627,7 @@ func (s *Service) startReview(runID string) {
 	})
 	if err != nil {
 		s.mu.Lock()
-		if cur := s.runs[runID]; cur != nil && cur.Status == StatusReview {
+		if cur := s.runs[runID]; cur != nil && cur.Status == StatusReview && cur.reviewSeq == seq && cur.ReviewerSession == "" {
 			cur.Status = StatusError
 			cur.Error = err.Error()
 			cur.EndedAt = time.Now().UTC()
@@ -632,7 +637,7 @@ func (s *Service) startReview(runID string) {
 	}
 	s.mu.Lock()
 	cur := s.runs[runID]
-	if cur == nil || cur.Status != StatusReview {
+	if cur == nil || cur.Status != StatusReview || cur.reviewSeq != seq || cur.ReviewerSession != "" {
 		s.mu.Unlock()
 		s.runner.Close(started.ID)
 		return

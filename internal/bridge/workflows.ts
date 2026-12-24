@@ -544,29 +544,31 @@ export class Workflows {
   }
 
   async onToolCall(name: string, input: Obj, ctx: UiContext): Promise<unknown> {
-    const toolRule = this.matchRule("tool", name, JSON.stringify(input));
-    if (toolRule) {
-      if (toolRule.action === "block") {
-        try {
-          this.pi.sendUserMessage?.(toolRule.message, { deliverAs: "followUp" });
-          ctx.abort?.();
-        } catch {
-          // Abort may fail if the run ended at the same moment.
-        }
-        return {
-          block: true,
-          reason: `Stream rule "${toolRule.name}": ${toolRule.message}`,
-        };
-      }
+    const toolRules = this.matchRules("tool", name, JSON.stringify(input));
+    for (const rule of toolRules) {
+      if (rule.action === "block") continue;
       this.pi.sendMessage?.(
         {
           customType: "pis-stream-rule",
-          content: `Stream rule "${toolRule.name}" (reminder): ${toolRule.message}`,
+          content: `Stream rule "${rule.name}" (reminder): ${rule.message}`,
           display: true,
         },
         { deliverAs: "nextTurn" },
       );
-      this.notify(ctx, `Stream rule reminder: ${toolRule.name}`, "warning");
+      this.notify(ctx, `Stream rule reminder: ${rule.name}`, "warning");
+    }
+    const toolBlock = toolRules.find((rule) => rule.action === "block");
+    if (toolBlock) {
+      try {
+        this.pi.sendUserMessage?.(toolBlock.message, { deliverAs: "followUp" });
+        ctx.abort?.();
+      } catch {
+        // Abort may fail if the run ended at the same moment.
+      }
+      return {
+        block: true,
+        reason: `Stream rule "${toolBlock.name}": ${toolBlock.message}`,
+      };
     }
     if (!this.prewalkArmed || !this.prewalkTarget) {
       this.prewalkPending = "";
@@ -582,19 +584,18 @@ export class Workflows {
     if (this.streamRules.length === 0 || !isObj(event)) return;
     const text = messageText(event.message);
     if (!text) return;
-    const rule = this.matchRule("text", "", text);
-    const firedKey = rule ? `${rule.name}\u0000${rule.scope}\u0000${rule.pattern}` : "";
-    if (!rule || this.ruleFired.has(firedKey)) return;
-    this.ruleFired.add(firedKey);
-    this.notify(ctx, `Stream rule fired: ${rule.name}`, "warning");
-    if (rule.action === "block") {
-      try {
-        this.pi.sendUserMessage?.(rule.message, { deliverAs: "followUp" });
-        ctx.abort?.();
-      } catch {
-        // Abort may fail if the run ended at the same moment.
-      }
-    } else {
+    const fresh: CompiledRule[] = [];
+    for (const rule of this.matchRules("text", "", text)) {
+      const firedKey = `${rule.name}\u0000${rule.scope}\u0000${rule.pattern}`;
+      if (this.ruleFired.has(firedKey)) continue;
+      this.ruleFired.add(firedKey);
+      fresh.push(rule);
+    }
+    if (fresh.length === 0) return;
+    const block = fresh.find((rule) => rule.action === "block");
+    for (const rule of fresh) {
+      this.notify(ctx, `Stream rule fired: ${rule.name}`, "warning");
+      if (rule.action === "block") continue;
       this.pi.sendMessage?.(
         {
           customType: "pis-stream-rule",
@@ -603,6 +604,14 @@ export class Workflows {
         },
         { deliverAs: "followUp", triggerTurn: false },
       );
+    }
+    if (block) {
+      try {
+        this.pi.sendUserMessage?.(block.message, { deliverAs: "followUp" });
+        ctx.abort?.();
+      } catch {
+        // Abort may fail if the run ended at the same moment.
+      }
     }
   }
 
@@ -701,7 +710,8 @@ export class Workflows {
     });
   }
 
-  private matchRule(kind: "text" | "tool", toolName: string, text: string): CompiledRule | null {
+  private matchRules(kind: "text" | "tool", toolName: string, text: string): CompiledRule[] {
+    const matches: CompiledRule[] = [];
     for (const rule of this.streamRules) {
       const scope = rule.scope || "text";
       if (kind === "tool") {
@@ -715,9 +725,9 @@ export class Workflows {
       } catch {
         matched = false;
       }
-      if (matched) return rule;
+      if (matched) matches.push(rule);
     }
-    return null;
+    return matches;
   }
 
   private async runAdvisor(ctx: UiContext): Promise<void> {

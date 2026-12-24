@@ -14,6 +14,7 @@ export function useTranscriptEffects({
   activeStatus,
   streaming,
   transcript,
+  transcriptLoaded,
   items,
   setPlanApproval,
 }: {
@@ -22,6 +23,7 @@ export function useTranscriptEffects({
   activeStatus?: string;
   streaming: boolean;
   transcript: TranscriptIndex | null;
+  transcriptLoaded: boolean;
   items: ChatItem[];
   setPlanApproval: Dispatch<SetStateAction<PlanApproval | null>>;
 }) {
@@ -93,14 +95,24 @@ export function useTranscriptEffects({
   }, [transcript, activeKey]);
 
   const askedPlans = useRef<Set<string>>(new Set());
-  // Mark existing plans as seen on chat switch before the prompt effect runs.
+  const marked = useRef<{ key: string | null; loaded: boolean }>({ key: null, loaded: false });
+  // Mark historical plans as seen once the initial transcript load finishes,
+  // and on chat switch. A temporary key keeps transcriptLoaded through the
+  // migration to the app id, so the old plan is marked under each key before
+  // the prompt effect can run. Later plans in the same loaded chat still prompt.
   useEffect(() => {
+    if (!transcriptLoaded) {
+      if (marked.current.key !== activeKey || marked.current.loaded) {
+        marked.current = { key: activeKey, loaded: false };
+      }
+      return;
+    }
+    if (marked.current.key === activeKey && marked.current.loaded) return;
     if (completedPlan) askedPlans.current.add(completedPlan.id);
-    // Runs on chat switch only so a new plan in the same chat still prompts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeKey]);
+    marked.current = { key: activeKey, loaded: true };
+  }, [activeKey, transcriptLoaded, completedPlan]);
   useEffect(() => {
-    if (!completedPlan) return;
+    if (!transcriptLoaded || !completedPlan) return;
     if (askedPlans.current.has(completedPlan.id)) return;
     askedPlans.current.add(completedPlan.id);
     if (activeKey) {
@@ -110,5 +122,5 @@ export function useTranscriptEffects({
         plan: completedPlan.plan,
       });
     }
-  }, [completedPlan, activeKey, setPlanApproval]);
+  }, [completedPlan, activeKey, transcriptLoaded, setPlanApproval]);
 }

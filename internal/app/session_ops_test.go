@@ -164,6 +164,40 @@ func TestMoveToWorktreeIgnoresUntrustedSessionDir(t *testing.T) {
 	}
 }
 
+func TestScheduleDerivesWorkspaceFromHeader(t *testing.T) {
+	agentDir := t.TempDir()
+	t.Setenv("PI_CODING_AGENT_DIR", agentDir)
+	t.Setenv("PI_CODING_AGENT_SESSION_DIR", "")
+	ws := t.TempDir()
+	sessionDir := filepath.Join(agentDir, "sessions", "--ws--")
+	if err := os.MkdirAll(sessionDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sessionFile := filepath.Join(sessionDir, "s.jsonl")
+	header, err := json.Marshal(map[string]any{
+		"type": "session", "version": 3, "id": "s1", "timestamp": "2026-01-01T00:00:00Z", "cwd": ws,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sessionFile, append(header, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewSessions(nil, nil, func(cwd string) bool { return cwd == ws }, t.TempDir())
+	due := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	item, err := svc.AddSchedule(sessionFile, "", "check", due)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Workspace != ws {
+		t.Fatalf("workspace = %q, want session header cwd %q", item.Workspace, ws)
+	}
+	denied := NewSessions(nil, nil, func(string) bool { return false }, t.TempDir())
+	if _, err := denied.AddSchedule(sessionFile, "", "check", due); err == nil {
+		t.Fatal("schedule accepted a workspace rejected by the known workspace callback")
+	}
+}
+
 func TestSchedulePersistsValidatesAndCancels(t *testing.T) {
 	agentDir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)

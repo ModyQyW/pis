@@ -23,7 +23,7 @@ import { insertSlashCommand } from "../lib/composer-command";
 import { t } from "../lib/i18n";
 import { effectiveBindings, formatCombo } from "../lib/keybindings";
 import type { Attachment } from "../lib/pi-types";
-import { indexEntries, withLive } from "../lib/transcript";
+import { indexEntries, overlayRuns, withLive } from "../lib/transcript";
 import type { Bootstrap, Workspace } from "../lib/types";
 import { useChat } from "../store/chat";
 import { AppDialogs, type PlanApproval } from "./AppDialogs";
@@ -112,10 +112,15 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sessionMetaSignature],
   );
-  // Compile recorded entries once per entry or run change, not per streaming delta.
+  // Compile recorded entries once per entry change, then overlay live tool runs
+  // without reindexing the transcript on every tool_execution_update.
+  const baseTranscript = useMemo(
+    () => (active ? indexEntries(active.entries) : null),
+    [active?.entries],
+  );
   const transcript = useMemo(
-    () => (active ? indexEntries(active.entries, active.runs) : null),
-    [active?.entries, active?.runs],
+    () => (baseTranscript && active ? overlayRuns(baseTranscript, active.runs) : null),
+    [baseTranscript, active?.runs],
   );
   const items = useMemo(
     () =>
@@ -129,6 +134,7 @@ export function App() {
     activeStatus: active?.status,
     streaming: Boolean(active?.streaming),
     transcript,
+    transcriptLoaded: Boolean(active?.transcriptLoaded),
     items,
     setPlanApproval,
   });
@@ -668,7 +674,9 @@ export function App() {
               onSubmit={() => void submit()}
               running={running}
               onStop={stop}
-              disabled={!boot.pi.compatible || active?.status === "loading"}
+              disabled={
+                !boot.pi.compatible || active?.status === "loading" || active?.status === "error"
+              }
               modelLabel={active?.model?.name ?? t("Choose model")}
               thinking={active?.thinking}
               contextUsage={active?.stats?.contextUsage ?? null}
@@ -736,12 +744,10 @@ export function App() {
               }}
               sendOnEnter={effectiveSendOnEnter ?? boot.settings.sendOnEnter}
               onTogglePlan={() => {
-                const key = useChat.getState().activeKey;
-                if (key)
-                  void useChat
-                    .getState()
-                    .togglePlan(key)
-                    .catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
+                void (async () => {
+                  const key = await ensureSession();
+                  if (key) await useChat.getState().togglePlan(key);
+                })().catch((err) => toast.error(err instanceof Error ? err.message : String(err)));
               }}
             />
           </section>

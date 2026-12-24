@@ -84,6 +84,22 @@ export function clearSavedDraft(session: DraftIdentity) {
   writeDraftNow(storageKey, "");
 }
 
+/**
+ * migrateDraft moves a session draft to its new storage key after the path
+ * changes. It cancels the old debounce timer and removes the old key first so
+ * a late write cannot resurrect the draft under the previous path.
+ */
+export function migrateDraft(previous: DraftIdentity, next: DraftIdentity, text: string) {
+  const previousKey = draftKey(previous);
+  const nextKey = draftKey(next);
+  if (previousKey === nextKey) return;
+  clearSavedDraft(previous);
+  clearTimeout(draftTimers.get(nextKey));
+  draftTimers.delete(nextKey);
+  pendingDrafts.delete(nextKey);
+  writeDraftNow(nextKey, text);
+}
+
 /** rememberSessionPath saves the active session path for the next launch. */
 export function rememberSessionPath(path: string) {
   try {

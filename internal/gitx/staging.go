@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -218,8 +217,7 @@ func hasHead(ctx context.Context, dir string) bool {
 // gitInput runs git with optional stdin and extra environment variables. The
 // caller's context controls cancellation and deadlines.
 func gitInput(ctx context.Context, dir, input string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	configureProcessGroup(cmd)
+	cmd := gitCommand(ctx, dir, args...)
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}

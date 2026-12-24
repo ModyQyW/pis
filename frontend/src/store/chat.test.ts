@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "../mygo";
 import { buildTranscript } from "../lib/transcript";
 import { useChat } from "./chat";
+import { draftKey } from "./chat-drafts";
 import { diffCommentKey, useDiffComments } from "./diff-comments";
 
 /** The transcript the page builds from one session's state. */
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   setAutoCompaction: vi.fn(),
   forkSession: vi.fn(),
   cloneSession: vi.fn(),
+  clearSessionContext: vi.fn(),
   navigateTree: vi.fn(),
   getEntries: vi.fn(),
   respondUI: vi.fn(),
@@ -70,6 +72,51 @@ beforeEach(() => {
   mocks.readSession.mockResolvedValue({ entries: [], name: "" });
   mocks.readSessionAt.mockResolvedValue({ entries: [], name: "" });
 });
+
+function seedLiveRun(key: string) {
+  useChat.getState().applyEvent({
+    sessionId: key,
+    kind: "text",
+    contentIndex: 0,
+    delta: "partial output",
+  });
+  useChat.getState().applyEvent({
+    sessionId: key,
+    kind: "event",
+    raw: {
+      type: "tool_execution_start",
+      toolCallId: "c1",
+      toolName: "bash",
+      args: { command: "ls" },
+    },
+  });
+  useChat.getState().applyEvent({
+    sessionId: key,
+    kind: "event",
+    raw: {
+      type: "tool_execution_update",
+      toolCallId: "c1",
+      toolName: "bash",
+      args: { command: "ls" },
+      partialResult: { content: [{ type: "text", text: "file.ts" }] },
+    },
+  });
+  useChat.getState().applyEvent({
+    sessionId: key,
+    kind: "event",
+    raw: { type: "compaction_start", reason: "auto" },
+  });
+  useChat.getState().applyEvent({
+    sessionId: key,
+    kind: "event",
+    raw: { type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 100 },
+  });
+  useChat.getState().applyEvent({
+    sessionId: key,
+    kind: "event",
+    raw: { type: "queue_update", steering: ["steer"], followUp: ["follow"] },
+  });
+}
 
 describe("chat store", () => {
   it("restores the draft and attachments when a prompt fails", async () => {
@@ -387,6 +434,139 @@ describe("chat store", () => {
     await useChat.getState().close("one-1");
 
     expect(useChat.getState().activeKey).toBe("three-1");
+  });
+
+  it("moves a pending draft to the new session path after start", async () => {
+    vi.useFakeTimers();
+    try {
+      const start = Promise.withResolvers<SessionInfo>();
+      mocks.startSession.mockReturnValue(start.promise);
+      const opening = useChat.getState().startNew({ cwd: "/work", trusted: false });
+      const tempKey = useChat.getState().activeKey!;
+      useChat.getState().setDraft(tempKey, "draft to move");
+      start.resolve(info("draft-1"));
+      await opening;
+
+      const session = useChat.getState().sessions["draft-1"]!;
+      expect(session.draft).toBe("draft to move");
+      expect(localStorage.getItem(draftKey(session))).toBe("draft to move");
+      expect(localStorage.getItem(`pis:draft:${tempKey}`)).toBeNull();
+      vi.advanceTimersByTime(350);
+      expect(localStorage.getItem(`pis:draft:${tempKey}`)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moves the draft key when fork and clearContext change the session path", async () => {
+    mocks.startSession.mockResolvedValue(info("fork-1"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    useChat.getState().setDraft("fork-1", "keep draft");
+    mocks.forkSession.mockResolvedValue({
+      ...info("fork-1"),
+      file: "/sessions/fork-2.jsonl",
+      name: "Forked",
+    });
+    mocks.readSession.mockResolvedValue({ entries: [], name: "Forked" });
+
+    await useChat.getState().fork("fork-1", "entry-1");
+    const forked = useChat.getState().sessions["fork-1"]!;
+    expect(forked.path).toBe("/sessions/fork-2.jsonl");
+    expect(localStorage.getItem(draftKey(forked))).toBe("keep draft");
+    expect(localStorage.getItem("pis:draft:/sessions/fork-1.jsonl")).toBeNull();
+
+    mocks.clearSessionContext.mockResolvedValue({
+      ...info("fork-1"),
+      file: "/sessions/clear-1.jsonl",
+    });
+    mocks.readSessionAt.mockResolvedValue({ entries: [], name: "" });
+    await useChat.getState().clearContext("fork-1");
+    const cleared = useChat.getState().sessions["fork-1"]!;
+    expect(cleared.path).toBe("/sessions/clear-1.jsonl");
+    expect(localStorage.getItem(draftKey(cleared))).toBe("keep draft");
+    expect(localStorage.getItem("pis:draft:/sessions/fork-2.jsonl")).toBeNull();
+  });
+
+  it("surfaces a saved transcript read failure instead of opening an empty chat", async () => {
+    mocks.startSession.mockResolvedValue(info("read-fail"));
+    mocks.readSession.mockRejectedValue(new Error("permission denied"));
+
+    await useChat.getState().openSummary({
+      path: "/sessions/read-fail.jsonl",
+      title: "Saved",
+      cwd: "/work",
+      trusted: false,
+    });
+
+    const session = useChat.getState().sessions["read-fail"];
+    expect(session?.entries).toEqual([]);
+    expect(session?.status).toBe("error");
+    expect(session?.error).toContain("permission denied");
+    expect(useChat.getState().activeKey).toBe("read-fail");
+
+    // A late ready event from the started process must not turn the failed
+    // read into an empty ready chat.
+    useChat.getState().applyEvent({
+      sessionId: "read-fail",
+      kind: "status",
+      status: "ready",
+    });
+    expect(useChat.getState().sessions["read-fail"]?.status).toBe("error");
+    expect(useChat.getState().sessions["read-fail"]?.error).toContain("permission denied");
+  });
+
+  it("settles live state when the session exits", async () => {
+    mocks.startSession.mockResolvedValue(info("exit-live"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    seedLiveRun("exit-live");
+
+    useChat.getState().applyEvent({
+      sessionId: "exit-live",
+      kind: "status",
+      status: "exited",
+      error: "pi exited",
+    });
+
+    const session = useChat.getState().sessions["exit-live"]!;
+    expect(session.status).toBe("exited");
+    expect(session.streaming).toBe(false);
+    expect(session.live).toBeNull();
+    expect(session.runs.c1).toMatchObject({ running: false, text: "file.ts" });
+    expect(session.compacting).toBe(false);
+    expect(session.retry).toBeUndefined();
+    expect(session.queues).toEqual({ steering: [], followUp: [] });
+    const assistant = transcriptOf("exit-live").find((item) => item.kind === "assistant");
+    expect(
+      assistant?.kind === "assistant" &&
+        assistant.blocks.some((block) => block.kind === "text" && block.text === "partial output"),
+    ).toBe(true);
+  });
+
+  it("settles live state when the spend cap stops the run", async () => {
+    mocks.startSession.mockResolvedValue(info("cap-live"));
+    await useChat.getState().startNew({ cwd: "/work", trusted: false });
+    seedLiveRun("cap-live");
+
+    useChat.getState().applyEvent({
+      sessionId: "cap-live",
+      kind: "status",
+      status: "spend-cap",
+    });
+
+    const session = useChat.getState().sessions["cap-live"]!;
+    expect(session.status).toBe("ready");
+    expect(session.streaming).toBe(false);
+    expect(session.error).toBe("spend cap reached");
+    expect(session.live).toBeNull();
+    expect(session.runs.c1).toMatchObject({ running: false, text: "file.ts" });
+    expect(session.compacting).toBe(false);
+    expect(session.retry).toBeUndefined();
+    expect(session.queues).toEqual({ steering: [], followUp: [] });
+    const assistant = transcriptOf("cap-live").find((item) => item.kind === "assistant");
+    expect(
+      assistant?.kind === "assistant" &&
+        assistant.blocks.some((block) => block.kind === "text" && block.text === "partial output"),
+    ).toBe(true);
   });
 
   it("dismisses a dialog without answering it", async () => {

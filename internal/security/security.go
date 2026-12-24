@@ -416,7 +416,7 @@ func (s *Service) Scan(workspace, scope string) (ScanResult, error) {
 			real = resolved
 		}
 		rel, err := filepath.Rel(abs, path)
-		if err != nil || strings.HasPrefix(rel, "..") {
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return nil
 		}
 		if !strings.HasPrefix(real, abs+string(filepath.Separator)) && real != abs {

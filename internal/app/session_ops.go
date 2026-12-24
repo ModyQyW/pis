@@ -131,7 +131,11 @@ func (s *SessionsService) AddSchedule(sessionFile, workspace, message, dueAt str
 	}
 	cwd := strings.TrimSpace(workspace)
 	if cwd == "" {
-		cwd = filepath.Dir(sessionFile)
+		sum, err := sessions.ReadSummary(sessionFile)
+		if err != nil || strings.TrimSpace(sum.Cwd) == "" {
+			return Schedule{}, errors.New("session file has no workspace")
+		}
+		cwd = strings.TrimSpace(sum.Cwd)
 	}
 	if err := s.requireWorkspace(cwd); err != nil {
 		return Schedule{}, err

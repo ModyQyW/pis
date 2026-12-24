@@ -211,6 +211,70 @@ echo done
 	}
 }
 
+func TestSyncMCPAuthMergesConcurrentChanges(t *testing.T) {
+	agentDir := t.TempDir()
+	initial := []byte(`{"docs":{"token":"old"},"keep":{"token":"same"},"removed":{"token":"x"}}`)
+	if err := os.WriteFile(filepath.Join(agentDir, "mcp-auth.json"), initial, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tempDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tempDir, "mcp-auth.json"), []byte(`{"docs":{"token":"new"},"keep":{"token":"same"},"added":{"token":"y"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Another process updates an unchanged key and adds a key while pi runs.
+	concurrent := []byte(`{"docs":{"token":"old"},"keep":{"token":"external"},"removed":{"token":"x"},"extra":{"token":"z"}}`)
+	if err := os.WriteFile(filepath.Join(agentDir, "mcp-auth.json"), concurrent, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncMCPAuth(tempDir, agentDir, initial, true, true); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(agentDir, "mcp-auth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]map[string]string
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["docs"]["token"] != "new" {
+		t.Fatalf("docs = %#v, want new token", got["docs"])
+	}
+	if got["keep"]["token"] != "external" {
+		t.Fatalf("unchanged key lost concurrent update: %#v", got["keep"])
+	}
+	if got["extra"]["token"] != "z" {
+		t.Fatalf("concurrent key was dropped: %#v", got["extra"])
+	}
+	if _, ok := got["removed"]; ok {
+		t.Fatalf("removed key survived successful command: %#v", got)
+	}
+	if got["added"]["token"] != "y" {
+		t.Fatalf("added key missing: %#v", got)
+	}
+	// A failed command removes nothing.
+	if err := os.WriteFile(filepath.Join(agentDir, "mcp-auth.json"), initial, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := syncMCPAuth(tempDir, agentDir, initial, true, false); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(filepath.Join(agentDir, "mcp-auth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["removed"]; !ok {
+		t.Fatalf("failed command deleted a key: %#v", got)
+	}
+	if got["added"]["token"] != "y" {
+		t.Fatalf("failed command lost added key: %#v", got)
+	}
+}
+
 func TestWritePreservesUnknownTopLevelKeys(t *testing.T) {
 	agentDir := t.TempDir()
 	t.Setenv("PI_CODING_AGENT_DIR", agentDir)

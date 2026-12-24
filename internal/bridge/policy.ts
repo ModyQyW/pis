@@ -3,6 +3,7 @@ import {
   gitConfigOverride,
   gitSubcommandAt,
   goSubcommand,
+  hasBraceExpansion,
   segmentWords,
   shellPatternText,
   shellSegments,
@@ -382,6 +383,9 @@ function gitDangerousRisk(command: string): string | null {
         return "discarding uncommitted changes";
       }
       if (rest.includes(".")) return "discarding uncommitted changes";
+      if (rest.some((arg) => !arg.startsWith("-") && /[*?[{]/.test(arg))) {
+        return "discarding uncommitted changes";
+      }
     }
     if (sub === "push") {
       if (
@@ -468,6 +472,7 @@ export function shellFlagRisk(command: string): string | null {
 export function planShellRisk(command: string): string | null {
   const trimmed = command.trim();
   if (!trimmed) return null;
+  if (hasBraceExpansion(trimmed)) return "shell brace expansion is not allowed in plan mode";
   const parsed = shellSegments(trimmed);
   if ("reason" in parsed) return parsed.reason;
   const { segments } = parsed;
@@ -488,13 +493,7 @@ export function planShellRisk(command: string): string | null {
     ) {
       return "find can delete, write, or execute in plan mode";
     }
-    if (
-      name === "fd" &&
-      argv.some((arg) => {
-        const flag = arg.split("=")[0] ?? "";
-        return /^(-x|--exec|-X|--exec-batch)$/.test(flag);
-      })
-    ) {
+    if (name === "fd" && argv.slice(1).some(fdExecFlag)) {
       return "fd can execute a command in plan mode";
     }
     if (name === "git") {
@@ -554,8 +553,14 @@ export const DANGEROUS_BASH = [
   { re: /\bgit\s+stash\s+(drop|clear)\b/, label: "deleting stashed changes" },
   { re: /\b(mkfs|shutdown|reboot|halt|poweroff)\b/, label: "system power or filesystem command" },
   { re: /\bdd\s+if=/, label: "raw disk write" },
-  { re: /\bchmod\s+-R|\bchown\s+-R/, label: "recursive permission change" },
-  { re: /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/, label: "remote script execution" },
+  {
+    re: /\b(?:chmod|chown)\b[^\n;|&]*(?:\s-[a-zA-Z]*R[a-zA-Z]*\b|\s--recursive\b)/,
+    label: "recursive permission change",
+  },
+  {
+    re: /\b(?:curl|wget)\b[^|]*\|&?\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:(?:\S*\/)?(?:sudo|env)(?:\s+-{1,2}\S+(?:\s+\S+)?)*\s+))*(?:\S*\/)?(?:sh|bash|zsh|dash|ksh|fish|python[0-9.]*|node(?:js)?|deno|bun|ruby|perl|php)\b/,
+    label: "remote script execution",
+  },
   // Short forms are the common spellings: `npm i`, `npm ci`, `pnpm rm`.
   {
     re: /\b(npm|pnpm|yarn|bun)\s+(i|ci|install|add|remove|rm|uninstall|un|link|dlx|create|publish)\b/,
@@ -592,7 +597,7 @@ export const SENSITIVE_NAME = /^(\.env(\..*)?|id_rsa|id_ed25519|\.npmrc|\.pypirc
 
 // Paths whose writes change what a tool, a shell, or the agent loads later.
 export const PROTECTED_WRITE =
-  /(^|\/)(\.git|\.pi|\.agents|\.claude|\.codex|\.ssh|\.aws)(\/|$)|(^|\/)\.config\/(pis|fish)(\/|$)|(^|\/)(\.bashrc|\.bash_profile|\.zshrc|\.profile)(\/|$)/i;
+  /(^|\/)(\.git|\.pi|\.pis|\.agents|\.claude|\.codex|\.ssh|\.aws)(\/|$)|(^|\/)\.config\/(pis|fish)(\/|$)|(^|\/)(\.bashrc|\.bash_profile|\.zshrc|\.profile)(\/|$)/i;
 // Paths that hold credentials or agent configuration. Reads ask; ordinary
 // files outside the workspace do not, so a skill or a log stays readable.
 // The pi agent directory holds provider API keys in models.json.
@@ -604,10 +609,21 @@ export const INTERPRETER_INLINE =
 export const PYTHON_MODULE = /\bpython[0-9.]*\b[^\n]*\s-[a-zA-Z]*m\b/;
 export const SCRIPT_INTERPRETER = /\b(sh|bash|zsh|fish|dash|ksh)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*/;
 export const SCRIPT_RUNTIME =
-  /\b(?:(?:python[0-9.]*|node|deno|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*[^\s-][^\n]*|bun\s+(?:-[a-zA-Z]+\s+)*(?!(?:test|run|build|pm|info|outdated|why|help|completions|i|ci|install|add|remove|rm|uninstall|un|link|dlx|create|publish|x)\b)[^\s-][^\n]*)/;
+  /\b(?:(?:python[0-9.]*|node(?:js)?|deno|ruby|perl|php)\s+(?:-[a-zA-Z]+\s+)*(?:[^\s-][^\n]*|-(?=\s|$))|bun\s+(?:-[a-zA-Z]+\s+)*(?!(?:test|run|build|pm|info|outdated|why|help|completions|i|ci|install|add|remove|rm|uninstall|un|link|dlx|create|publish|x)\b)[^\s-][^\n]*)/;
 export const EVAL_COMMAND = /(^|[;&|]\s*)eval\s/;
+export const PIPED_INTERPRETER =
+  /\|&?\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)|(?:(?:\S*\/)?(?:sudo|env)(?:\s+-{1,2}\S+(?:\s+\S+)?)*\s+))*(?:\S*\/)?(?:sh|bash|zsh|dash|ksh|fish|python[0-9.]*|node(?:js)?|deno|bun|ruby|perl|php)\b/;
 export const FIND_ACTION =
   /\bfind\b[^\n]*\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)\b/;
-export const FD_ACTION = /\bfd\b[^\n]*\s(?:-x|-X|--exec(?:-batch)?)(?:=|\b)/;
+
+/** Reports whether one fd argument requests command execution. */
+export function fdExecFlag(arg: string): boolean {
+  if (arg === "--exec" || arg === "--exec-batch") return true;
+  if (arg.startsWith("--exec=") || arg.startsWith("--exec-batch=")) return true;
+  if (!arg.startsWith("-") || arg.startsWith("--")) return false;
+  return /[xX]/.test(arg.slice(1));
+}
+
+export const FD_ACTION = /\bfd\b[^\n]*\s(?:--exec(?:-batch)?(?:=|\b)|-(?!-)[^\s]*[xX])/;
 export const REDIRECT_TARGET = /(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
 export const TEE_TARGET = /\btee\b(?:\s+-\S+)*\s+([^\s;|&]+)/;

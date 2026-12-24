@@ -32,6 +32,66 @@ func initWorktreeRepo(t *testing.T) string {
 	return dir
 }
 
+func TestCopyWorkingChangesScopesToWorkspaceSubdirectory(t *testing.T) {
+	ctx := context.Background()
+	root := initWorktreeRepo(t)
+	for _, dir := range []string{filepath.Join(root, "pkg"), filepath.Join(root, "other")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "pkg", "tracked.txt"), []byte("base\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "other", "tracked.txt"), []byte("base\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("git", "-C", root, "add", "-A")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("add: %v\n%s", err, out)
+	}
+	cmd = exec.Command("git", "-C", root, "commit", "-qm", "files")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("commit: %v\n%s", err, out)
+	}
+	wtPath := filepath.Join(t.TempDir(), "wt-sub")
+	if resolved, err := filepath.EvalSymlinks(filepath.Dir(wtPath)); err == nil {
+		wtPath = filepath.Join(resolved, "wt-sub")
+	}
+	if err := New().AddWorktree(ctx, root, wtPath, "feat/sub", true); err != nil {
+		t.Fatalf("AddWorktree: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "pkg", "tracked.txt"), []byte("changed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "other", "tracked.txt"), []byte("changed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "pkg", "new.txt"), []byte("new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "other", "new.txt"), []byte("new\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CopyWorkingChanges(ctx, filepath.Join(root, "pkg"), wtPath); err != nil {
+		t.Fatalf("CopyWorkingChanges: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(wtPath, "pkg", "tracked.txt"))
+	if err != nil || string(got) != "changed\n" {
+		t.Fatalf("pkg tracked = %q, err = %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, "pkg", "new.txt")); err != nil {
+		t.Fatalf("pkg new missing: %v", err)
+	}
+	got, err = os.ReadFile(filepath.Join(wtPath, "other", "tracked.txt"))
+	if err != nil || string(got) != "base\n" {
+		t.Fatalf("other tracked changed outside workspace scope: %q, err = %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(wtPath, "other", "new.txt")); !os.IsNotExist(err) {
+		t.Fatalf("other untracked copied outside workspace scope: %v", err)
+	}
+}
+
 func TestWorktreeAddListCopyAndRemove(t *testing.T) {
 	ctx := context.Background()
 	dir := initWorktreeRepo(t)

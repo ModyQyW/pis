@@ -67,6 +67,19 @@ export function useWorkspaceSelection({
   return { selected, setSelected, displayWorkspace, selectWorkspace };
 }
 
+export type WorkspaceLifecycle = {
+  syncWorkspace: (ws: Workspace) => Promise<boolean>;
+  ensureSession: () => Promise<string | null>;
+  handleNewChatIn: (ws: Workspace) => Promise<void>;
+  handleRemoveProject: (ws: Workspace) => Promise<void>;
+  handleOpenProject: () => Promise<void>;
+  handleNewChat: () => Promise<void>;
+  handleOpenPath: (path: string) => Promise<void>;
+  handleOpenSummary: (summary: Summary) => Promise<void>;
+  submit: () => Promise<void>;
+  stop: () => void;
+};
+
 /**
  * Manage chat startup, session restore, and prompt submission for a workspace.
  */
@@ -96,7 +109,7 @@ export function useWorkspaceLifecycle({
   setDraft: Dispatch<SetStateAction<string>>;
   pendingAttachments: Attachment[];
   setPendingAttachments: Dispatch<SetStateAction<Attachment[]>>;
-}) {
+}): WorkspaceLifecycle {
   const syncWorkspace = useCallback(
     async (ws: Workspace) => {
       try {
@@ -197,34 +210,54 @@ export function useWorkspaceLifecycle({
     return false;
   }, [boot?.pi.compatible, boot?.pi.error]);
 
+  const startInFlight = useRef<Promise<string | null> | null>(null);
+  const submittingRef = useRef(false);
+
   const startChat = useCallback(
-    async (ws: Workspace, preserveDraft = false) => {
-      const choice = await ensureTrust(ws);
-      if (!choice.decided) return null;
-      if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
-        return null;
-      }
-      setSelected(ws);
-      let key: string | null;
-      try {
-        key = await useChat.getState().startNew({ cwd: ws.path, trusted: choice.trusted });
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : String(err));
-        return null;
-      }
-      if (!key) return null;
-      if (!preserveDraft) {
-        if (draft) useChat.getState().setDraft(key, draft);
-        setDraft("");
-      }
-      if (pendingAttachments.length > 0) {
-        for (const attachment of pendingAttachments) {
-          useChat.getState().addAttachment(key, attachment);
+    (ws: Workspace, preserveDraft = false): Promise<string | null> => {
+      if (startInFlight.current) return startInFlight.current;
+      const activeBefore = useChat.getState().activeKey;
+      let run: Promise<string | null> | null = null;
+      run = (async () => {
+        try {
+          const choice = await ensureTrust(ws);
+          if (!choice.decided) return null;
+          if (boot?.settings.lastWorkspace !== ws.path && !(await syncWorkspace(ws))) {
+            return null;
+          }
+          setSelected(ws);
+          // Another flow may have opened a session while trust or workspace awaited.
+          const currentKey = useChat.getState().activeKey;
+          if (currentKey && currentKey !== activeBefore) {
+            const current = useChat.getState().sessions[currentKey];
+            if (current?.appId) return current.key;
+          }
+          let key: string | null;
+          try {
+            key = await useChat.getState().startNew({ cwd: ws.path, trusted: choice.trusted });
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : String(err));
+            return null;
+          }
+          if (!key) return null;
+          if (!preserveDraft) {
+            if (draft) useChat.getState().setDraft(key, draft);
+            setDraft("");
+          }
+          if (pendingAttachments.length > 0) {
+            for (const attachment of pendingAttachments) {
+              useChat.getState().addAttachment(key, attachment);
+            }
+            setPendingAttachments([]);
+          }
+          void refreshProjectSessions();
+          return key;
+        } finally {
+          if (startInFlight.current === run) startInFlight.current = null;
         }
-        setPendingAttachments([]);
-      }
-      void refreshProjectSessions();
-      return key;
+      })();
+      startInFlight.current = run;
+      return run;
     },
     [
       boot?.settings.lastWorkspace,
@@ -240,6 +273,7 @@ export function useWorkspaceLifecycle({
   );
 
   const ensureSession = useCallback(async () => {
+    if (startInFlight.current) return startInFlight.current;
     const existing = useChat.getState().activeKey;
     if (existing) {
       const session = useChat.getState().sessions[existing];
@@ -366,6 +400,7 @@ export function useWorkspaceLifecycle({
   );
 
   const submit = useCallback(async () => {
+    if (submittingRef.current) return;
     const text = active ? active.draft : draft;
     const hasAttachments = active ? active.attachments.length > 0 : pendingAttachments.length > 0;
     if (!text.trim() && !hasAttachments) return;
@@ -374,22 +409,27 @@ export function useWorkspaceLifecycle({
       toast.error(t("Open a project first"));
       return;
     }
-    let key = useChat.getState().activeKey;
-    if (!key || !useChat.getState().sessions[key]?.appId) {
-      key = await ensureSession();
-      if (!key) return;
-      if (!useChat.getState().sessions[key]?.appId) return;
-      if (text) useChat.getState().setDraft(key, text);
-      if (!active) setDraft("");
+    submittingRef.current = true;
+    try {
+      let key = useChat.getState().activeKey;
+      if (!key || !useChat.getState().sessions[key]?.appId) {
+        key = await ensureSession();
+        if (!key) return;
+        if (!useChat.getState().sessions[key]?.appId) return;
+        if (text) useChat.getState().setDraft(key, text);
+        if (!active) setDraft("");
+      }
+      const sent = await useChat.getState().send(key, text);
+      if (sent) {
+        setPendingAttachments([]);
+      } else {
+        const failure = useChat.getState().sessions[key]?.error;
+        if (failure) toast.error(failure);
+      }
+      void refreshProjectSessions();
+    } finally {
+      submittingRef.current = false;
     }
-    const sent = await useChat.getState().send(key, text);
-    if (sent) {
-      setPendingAttachments([]);
-    } else {
-      const failure = useChat.getState().sessions[key]?.error;
-      if (failure) toast.error(failure);
-    }
-    void refreshProjectSessions();
   }, [
     active,
     draft,

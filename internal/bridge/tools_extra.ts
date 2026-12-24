@@ -36,7 +36,9 @@ function flag(value: unknown): boolean {
 
 function within(root: string, target: string): boolean {
   const rel = relative(root, target);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  if (rel === "") return true;
+  if (isAbsolute(rel)) return false;
+  return rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\");
 }
 
 function realWorkspace(workspace: string): string {
@@ -45,7 +47,7 @@ function realWorkspace(workspace: string): string {
 
 function protectedSegments(path: string): boolean {
   const segments = path.split(/[\\/]/);
-  return segments.includes(".git") || segments.includes(".pi");
+  return segments.includes(".git") || segments.includes(".pi") || segments.includes(".pis");
 }
 
 function workspacePath(workspace: string, rel: string): string {

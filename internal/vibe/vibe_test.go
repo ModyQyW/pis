@@ -20,10 +20,24 @@ type fakeRunner struct {
 	started   []agent.StartRequest
 	prompts   []agent.PromptRequest
 	closed    []string
+	startHook func(agent.StartRequest)
+	startErr  func(agent.StartRequest) error
 	promptErr func(agent.PromptRequest) error
 }
 
 func (f *fakeRunner) Start(_ context.Context, req agent.StartRequest) (agent.SessionInfo, error) {
+	f.mu.Lock()
+	hook := f.startHook
+	errFn := f.startErr
+	f.mu.Unlock()
+	if hook != nil {
+		hook(req)
+	}
+	if errFn != nil {
+		if err := errFn(req); err != nil {
+			return agent.SessionInfo{}, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.next++
@@ -275,6 +289,193 @@ func TestStaleReviewFailureDoesNotFailFollowUp(t *testing.T) {
 	}
 	if got.Status != StatusRunning || got.ReviewerSession != "" {
 		t.Fatalf("stale review failure changed the follow-up run: %+v", got)
+	}
+}
+
+func TestFollowUpDuringReviewStartClosesStaleReviewer(t *testing.T) {
+	runner := &fakeRunner{}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	runner.startHook = func(req agent.StartRequest) {
+		if req.Agent == "vibe-review" {
+			once.Do(func() { close(entered) })
+			<-release
+		}
+	}
+	svc := newWithRunner(runner)
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), t.TempDir(), "task", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(settledEvent("s-1"))
+	svc.Observe(settledEvent("s-2"))
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("review start did not begin")
+	}
+	if _, err := svc.FollowUp(context.Background(), run.ID, "worker-1", "again"); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	waitFor(t, func() bool {
+		for _, id := range runner.closedList() {
+			if id == "s-3" {
+				return true
+			}
+		}
+		return false
+	})
+	got, err := svc.Get(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusRunning || got.ReviewerSession != "" {
+		t.Fatalf("stale reviewer attach changed the run: %+v", got)
+	}
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	for _, prompt := range runner.prompts {
+		if prompt.SessionID == "s-3" {
+			t.Fatalf("stale reviewer was prompted: %+v", prompt)
+		}
+	}
+}
+
+func TestStaleReviewStartFailureDoesNotFailFollowUp(t *testing.T) {
+	runner := &fakeRunner{}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var once sync.Once
+	runner.startHook = func(req agent.StartRequest) {
+		if req.Agent == "vibe-review" {
+			once.Do(func() { close(entered) })
+			<-release
+		}
+	}
+	runner.startErr = func(req agent.StartRequest) error {
+		if req.Agent == "vibe-review" {
+			return errors.New("review start failed")
+		}
+		return nil
+	}
+	svc := newWithRunner(runner)
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), t.TempDir(), "task", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(settledEvent("s-1"))
+	svc.Observe(settledEvent("s-2"))
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("review start did not begin")
+	}
+	if _, err := svc.FollowUp(context.Background(), run.ID, "worker-1", "again"); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	time.Sleep(50 * time.Millisecond)
+	got, err := svc.Get(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != StatusRunning || got.ReviewerSession != "" || got.Error != "" {
+		t.Fatalf("stale review start failure changed the follow-up run: %+v", got)
+	}
+}
+
+func TestConcurrentReviewStartsKeepNewestReviewer(t *testing.T) {
+	runner := &fakeRunner{}
+	var hookMu sync.Mutex
+	reviewStarts := 0
+	enteredFirst := make(chan struct{})
+	enteredSecond := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	releaseSecond := make(chan struct{})
+	var releaseFirstOnce sync.Once
+	var releaseSecondOnce sync.Once
+	t.Cleanup(func() {
+		releaseFirstOnce.Do(func() { close(releaseFirst) })
+		releaseSecondOnce.Do(func() { close(releaseSecond) })
+	})
+	runner.startHook = func(req agent.StartRequest) {
+		if req.Agent != "vibe-review" {
+			return
+		}
+		hookMu.Lock()
+		reviewStarts++
+		attempt := reviewStarts
+		hookMu.Unlock()
+		switch attempt {
+		case 1:
+			close(enteredFirst)
+			<-releaseFirst
+		case 2:
+			close(enteredSecond)
+			<-releaseSecond
+		}
+	}
+	svc := newWithRunner(runner)
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), t.TempDir(), "task", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerOne := run.Workers[0].SessionID
+	svc.Observe(settledEvent("s-1"))
+	svc.Observe(settledEvent("s-2"))
+	select {
+	case <-enteredFirst:
+	case <-time.After(2 * time.Second):
+		t.Fatal("first review start did not begin")
+	}
+	if _, err := svc.FollowUp(context.Background(), run.ID, workerOne, "again"); err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(settledEvent(workerOne))
+	select {
+	case <-enteredSecond:
+	case <-time.After(2 * time.Second):
+		t.Fatal("second review start did not begin")
+	}
+	releaseFirstOnce.Do(func() { close(releaseFirst) })
+	waitFor(t, func() bool {
+		for _, id := range runner.closedList() {
+			if id == "s-3" {
+				return true
+			}
+		}
+		return false
+	})
+	got, err := svc.Get(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReviewerSession != "" || got.Status != StatusReview {
+		t.Fatalf("stale reviewer attached while the new start was pending: %+v", got)
+	}
+	releaseSecondOnce.Do(func() { close(releaseSecond) })
+	waitFor(t, func() bool {
+		cur, err := svc.Get(run.ID)
+		return err == nil && cur.ReviewerSession == "s-4"
+	})
+	got, err = svc.Get(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ReviewerSession != "s-4" {
+		t.Fatalf("newest reviewer was not attached: %+v", got)
+	}
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	for _, prompt := range runner.prompts {
+		if prompt.SessionID == "s-3" {
+			t.Fatalf("stale reviewer was prompted: %+v", prompt)
+		}
 	}
 }
 

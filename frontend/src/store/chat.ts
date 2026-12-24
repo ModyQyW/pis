@@ -17,6 +17,7 @@ import {
   flushDraft,
   LAST_SESSION_KEY,
   loadDraft,
+  migrateDraft,
   rememberSessionPath,
   saveDraft,
 } from "./chat-drafts";
@@ -24,6 +25,7 @@ import {
   applyExtensionUI,
   emptySession,
   reduceEvent,
+  settleSession,
   updateLive,
   type ChatSession,
   type SessionStatus,
@@ -128,9 +130,9 @@ export const useChat = create<Store>((set, get) => ({
 
     // Fast transcript first; pi starts in parallel. Deduplicate concurrent
     // starts for the same path so close-then-reopen reuses the live start.
-    let readFailed = false;
-    const readPromise = api.readSession(path).catch(() => {
-      readFailed = true;
+    let readError: unknown = null;
+    const readPromise = api.readSession(path).catch((err) => {
+      readError = err;
       return null;
     });
     let inFlight = inFlightStarts.get(path);
@@ -168,6 +170,7 @@ export const useChat = create<Store>((set, get) => ({
             [tempKey]: {
               ...s,
               entries: tr.entries,
+              transcriptLoaded: true,
               truncated: tr.truncated,
               name: s.name || tr.name,
               context: tr.context,
@@ -180,9 +183,18 @@ export const useChat = create<Store>((set, get) => ({
     try {
       const info = await startPromise;
       let transcript = await readPromise;
-      if (!transcript && readFailed) {
-        transcript = await api.readSession(info.file || path).catch(() => null);
+      if (!transcript) {
+        transcript = await api.readSession(info.file || path).catch((err) => {
+          readError = err;
+          return null;
+        });
       }
+      const readFailure =
+        readError instanceof Error
+          ? readError.message
+          : typeof readError === "string" && readError
+            ? readError
+            : "Could not read the saved transcript";
       let kept = false;
       let replayed: Event[] = [];
       set((state) => {
@@ -194,6 +206,7 @@ export const useChat = create<Store>((set, get) => ({
         const session: ChatSession = {
           ...s,
           entries: s.entries.length > 0 ? s.entries : (transcript?.entries ?? []),
+          transcriptLoaded: true,
           key: info.id,
           appId: info.id,
           path: info.file || path,
@@ -207,8 +220,10 @@ export const useChat = create<Store>((set, get) => ({
           thinkingLevels: s.thinkingLevels,
           streaming: info.streaming,
           compacting: info.compacting,
-          status: "ready",
+          status: transcript ? "ready" : "error",
+          error: transcript ? s.error : readFailure,
         };
+        migrateDraft(s, session, session.draft);
         next[info.id] = session;
         if (session.path) rememberSessionPath(session.path);
         const orphan = state.orphan[info.id];
@@ -294,11 +309,12 @@ export const useChat = create<Store>((set, get) => ({
         kept = true;
         const next = { ...state.sessions };
         delete next[tempKey];
-        next[info.id] = {
+        const session: ChatSession = {
           ...s,
           key: info.id,
           appId: info.id,
           path: info.file,
+          transcriptLoaded: true,
           name: info.name || "New chat",
           draft: s.draft || loadDraft({ ...s, path: info.file }),
           model: info.model,
@@ -310,6 +326,8 @@ export const useChat = create<Store>((set, get) => ({
           compacting: info.compacting,
           status: "ready",
         };
+        migrateDraft(s, session, session.draft);
+        next[info.id] = session;
         const orphan = state.orphan[info.id];
         if (orphan && orphan.length) {
           replayed = orphan;
@@ -538,6 +556,7 @@ export const useChat = create<Store>((set, get) => ({
           [key]: {
             ...cur,
             entries: tr.entries,
+            transcriptLoaded: true,
             truncated: tr.truncated,
             name: cur.name || tr.name,
             context: tr.context,
@@ -570,22 +589,20 @@ export const useChat = create<Store>((set, get) => ({
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
-      return {
-        sessions: {
-          ...state.sessions,
-          [key]: {
-            ...cur,
-            path: info.file || cur.path,
-            name: info.name || "Forked chat",
-            model: info.model,
-            entries: tr.entries,
-            truncated: tr.truncated,
-            context: tr.context,
-            live: null,
-            streaming: info.streaming,
-          },
-        },
+      const next: ChatSession = {
+        ...cur,
+        path: info.file || cur.path,
+        transcriptLoaded: true,
+        name: info.name || "Forked chat",
+        model: info.model,
+        entries: tr.entries,
+        truncated: tr.truncated,
+        context: tr.context,
+        live: null,
+        streaming: info.streaming,
       };
+      migrateDraft(cur, next, next.draft);
+      return { sessions: { ...state.sessions, [key]: next } };
     });
   },
 
@@ -599,22 +616,20 @@ export const useChat = create<Store>((set, get) => ({
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
-      return {
-        sessions: {
-          ...state.sessions,
-          [key]: {
-            ...cur,
-            path: info.file || cur.path,
-            name: info.name || cur.name,
-            model: info.model,
-            entries: tr.entries,
-            truncated: tr.truncated,
-            context: tr.context,
-            live: null,
-            streaming: info.streaming,
-          },
-        },
+      const next: ChatSession = {
+        ...cur,
+        path: info.file || cur.path,
+        transcriptLoaded: true,
+        name: info.name || cur.name,
+        model: info.model,
+        entries: tr.entries,
+        truncated: tr.truncated,
+        context: tr.context,
+        live: null,
+        streaming: info.streaming,
       };
+      migrateDraft(cur, next, next.draft);
+      return { sessions: { ...state.sessions, [key]: next } };
     });
   },
 
@@ -627,29 +642,27 @@ export const useChat = create<Store>((set, get) => ({
     set((state) => {
       const cur = state.sessions[key];
       if (!cur) return state;
-      return {
-        sessions: {
-          ...state.sessions,
-          [key]: {
-            ...cur,
-            path: info.file || cur.path,
-            model: info.model ?? cur.model,
-            entries: [],
-            truncated: false,
-            context: undefined,
-            stats: undefined,
-            live: null,
-            runs: {},
-            streaming: info.streaming,
-            compacting: info.compacting,
-            error: undefined,
-            statuses: {},
-            dialogs: [],
-            queues: { steering: [], followUp: [] },
-            status: "ready",
-          },
-        },
+      const next: ChatSession = {
+        ...cur,
+        path: info.file || cur.path,
+        transcriptLoaded: true,
+        model: info.model ?? cur.model,
+        entries: [],
+        truncated: false,
+        context: undefined,
+        stats: undefined,
+        live: null,
+        runs: {},
+        streaming: info.streaming,
+        compacting: info.compacting,
+        error: undefined,
+        statuses: {},
+        dialogs: [],
+        queues: { steering: [], followUp: [] },
+        status: "ready",
       };
+      migrateDraft(cur, next, next.draft);
+      return { sessions: { ...state.sessions, [key]: next } };
     });
     await get()
       .refreshTranscript(key)
@@ -813,20 +826,19 @@ export const useChat = create<Store>((set, get) => ({
           return {
             sessions: {
               ...s.sessions,
-              [key]: {
-                ...latest,
+              [key]: settleSession(latest, {
                 status: "exited",
                 streaming: false,
                 error: ev.error || latest.error,
                 dialogs: [],
-              },
+              }),
             },
           };
         });
       } else if (ev.status === "ready") {
         set((s) => {
           const latest = s.sessions[key];
-          if (!latest) return s;
+          if (!latest || latest.status === "error") return s;
           return { sessions: { ...s.sessions, [key]: { ...latest, status: "ready" } } };
         });
       } else if (ev.status === "spend-cap") {
@@ -836,7 +848,10 @@ export const useChat = create<Store>((set, get) => ({
           return {
             sessions: {
               ...s.sessions,
-              [key]: { ...latest, streaming: false, error: ev.error || "spend cap reached" },
+              [key]: settleSession(latest, {
+                streaming: false,
+                error: ev.error || "spend cap reached",
+              }),
             },
           };
         });

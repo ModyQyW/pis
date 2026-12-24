@@ -192,6 +192,20 @@ func TestScanScopeExportsAndEscapes(t *testing.T) {
 	}
 }
 
+func TestScanIncludesNamesStartingWithDotDot(t *testing.T) {
+	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "..env.js"), []byte("eval(x)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := New(t.TempDir()).Scan(workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Findings) == 0 {
+		t.Fatal("file named ..env.js was treated as outside the workspace")
+	}
+}
+
 func TestScanSkipsOutsideSymlink(t *testing.T) {
 	root := t.TempDir()
 	workspace := filepath.Join(root, "app")

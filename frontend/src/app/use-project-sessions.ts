@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import { toast } from "../lib/toast";
@@ -50,17 +57,20 @@ function useProjectTrust() {
   const chooseTrust = useCallback(
     async (trustedChoice: boolean) => {
       const info = trustInfo;
-      if (info) {
-        try {
-          await api.setTrust(info.path, trustedChoice ? "trusted" : "untrusted");
-          toast.success(
-            trustedChoice ? t("Project trusted for new sessions") : t("Project set to untrusted"),
-          );
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : String(err));
-        }
+      if (!info) {
+        settleTrust({ decided: false, trusted: false });
+        return;
       }
-      settleTrust({ decided: true, trusted: trustedChoice });
+      try {
+        await api.setTrust(info.path, trustedChoice ? "trusted" : "untrusted");
+        toast.success(
+          trustedChoice ? t("Project trusted for new sessions") : t("Project set to untrusted"),
+        );
+        settleTrust({ decided: true, trusted: trustedChoice });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : String(err));
+        settleTrust({ decided: false, trusted: false });
+      }
     },
     [settleTrust, trustInfo],
   );
@@ -112,6 +122,25 @@ function useAuthStatus({ boot, selectedPath }: { boot: Bootstrap | null; selecte
   return { authStatus, authChecking, checkAuth };
 }
 
+export type ProjectSessions = {
+  projectSessions: Record<string, Summary[]>;
+  sessionHasMore: Record<string, boolean>;
+  pinnedPaths: Set<string>;
+  setPinnedPaths: Dispatch<SetStateAction<Set<string>>>;
+  refreshProjectSessions: () => Promise<void>;
+  loadMoreSessions: (path: string) => Promise<void>;
+  trustInfo: TrustInfo | null;
+  setTrustInfo: Dispatch<SetStateAction<TrustInfo | null>>;
+  trustOpen: boolean;
+  setTrustOpen: Dispatch<SetStateAction<boolean>>;
+  ensureTrust: (ws: Workspace | null) => Promise<TrustChoice>;
+  settleTrust: (choice: TrustChoice) => void;
+  chooseTrust: (trustedChoice: boolean) => Promise<void>;
+  authStatus: AuthStatus | null;
+  authChecking: boolean;
+  checkAuth: () => Promise<void>;
+};
+
 /**
  * Manage paginated project sessions, pinned session paths, workspace trust,
  * and onboarding auth checks.
@@ -122,7 +151,7 @@ export function useProjectSessions({
 }: {
   boot: Bootstrap | null;
   selected: Workspace | null;
-}) {
+}): ProjectSessions {
   const [projectSessions, setProjectSessions] = useState<Record<string, Summary[]>>({});
   const [sessionHasMore, setSessionHasMore] = useState<Record<string, boolean>>({});
   const [pinnedPaths, setPinnedPaths] = useState<Set<string>>(new Set());

@@ -258,6 +258,27 @@ describe("workflows stream rules", () => {
     expect(aborted()).toBe(2);
   });
 
+  it("fires reminders and blocks when rules share a pattern", () => {
+    process.env.PIS_STREAM_RULES = JSON.stringify([
+      { name: "warn", pattern: "danger", scope: "text", action: "remind", message: "be careful" },
+      { name: "stop", pattern: "danger", scope: "text", action: "block", message: "stop now" },
+    ]);
+    const { workflows, sent, userMessages } = make();
+    const { ctx, aborted, notifications } = fakeCtx(workflows["opts"].workspace);
+    const event = {
+      message: { role: "assistant", content: [{ type: "text", text: "this is danger" }] },
+    };
+    workflows.onAgentStart();
+    workflows.onMessageUpdate(event, ctx);
+    expect(aborted()).toBe(1);
+    expect(notifications.length).toBe(2);
+    expect(sent.some((item) => item.message.content.includes("be careful"))).toBe(true);
+    expect(userMessages[0]?.content).toBe("stop now");
+    workflows.onMessageUpdate(event, ctx);
+    expect(aborted()).toBe(1);
+    expect(notifications.length).toBe(2);
+  });
+
   it("blocks a tool call by tool name", async () => {
     process.env.PIS_STREAM_RULES = JSON.stringify([
       {

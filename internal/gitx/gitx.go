@@ -68,7 +68,7 @@ func (s *Service) Status(ctx context.Context, workspace string) (Status, error) 
 			}
 		}
 	}
-	statusOut, err := run(ctx, dir, "status", "--porcelain=v1", "-z")
+	statusOut, err := run(ctx, dir, "status", "--porcelain=v1", "--untracked-files=all", "-z")
 	if err != nil {
 		return out, fmt.Errorf("git status: %w", err)
 	}
@@ -105,11 +105,22 @@ func workspaceDir(workspace string) (string, error) {
 	return abs, nil
 }
 
+// gitCommand builds a non-interactive git command with shared safety flags.
+// core.fsmonitor is disabled so repository config cannot run a hook, and
+// --no-pager keeps output machine-readable even if pager config is set.
+func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	argv := make([]string, 0, len(args)+5)
+	argv = append(argv, "--no-pager", "-c", "core.fsmonitor=false", "-C", dir)
+	argv = append(argv, args...)
+	cmd := exec.CommandContext(ctx, "git", argv...)
+	configureProcessGroup(cmd)
+	return cmd
+}
+
 // run executes git with the caller's context. It adds no deadline so commits,
 // diffs, and restores can finish on large repositories or through slow hooks.
 func run(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	configureProcessGroup(cmd)
+	cmd := gitCommand(ctx, dir, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -240,8 +251,15 @@ func (s *Service) Diff(ctx context.Context, workspace, path string) (string, err
 		return "", errors.New("invalid path")
 	}
 	out, err := run(ctx, dir, "--literal-pathspecs", "diff", "HEAD", "--no-ext-diff", "--unified=3", "--", path)
-	if err == nil && strings.TrimSpace(out) != "" {
-		return out, nil
+	if err == nil {
+		if strings.TrimSpace(out) != "" {
+			return out, nil
+		}
+		// A tracked path with no diff is unchanged; do not fall back to
+		// rendering its worktree contents as a whole-file addition.
+		if isTrackedPath(ctx, dir, path) || !isUntrackedPath(ctx, dir, path) {
+			return out, nil
+		}
 	}
 	// Untracked: show the whole file as an addition.
 	full := filepath.Join(dir, path)
@@ -327,6 +345,31 @@ func safeRel(path string) bool {
 	}
 	clean := filepath.Clean(path)
 	return clean != ".." && !strings.HasPrefix(clean, ".."+string(filepath.Separator))
+}
+
+// isTrackedPath reports whether path exists in the index or HEAD.
+func isTrackedPath(ctx context.Context, dir, path string) bool {
+	args := []string{"--literal-pathspecs", "ls-files", "--error-unmatch"}
+	if hasHead(ctx, dir) {
+		args = append(args, "--with-tree=HEAD")
+	}
+	args = append(args, "--", path)
+	_, err := run(ctx, dir, args...)
+	return err == nil
+}
+
+// isUntrackedPath reports whether path is an unignored untracked file.
+func isUntrackedPath(ctx context.Context, dir, path string) bool {
+	out, err := run(ctx, dir, "--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "-z", "--", path)
+	if err != nil {
+		return false
+	}
+	for _, entry := range strings.Split(out, "\x00") {
+		if entry == path {
+			return true
+		}
+	}
+	return false
 }
 
 // repoRoot returns the repository top level so root-relative status paths work

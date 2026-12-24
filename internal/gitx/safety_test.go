@@ -54,6 +54,76 @@ func TestStageAndRevertMatchLiteralPath(t *testing.T) {
 	}
 }
 
+func TestDiffTrackedUnchangedAndIgnored(t *testing.T) {
+	needGit(t)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	git(t, dir, "config", "user.name", "t")
+	git(t, dir, "config", "user.email", "t@t")
+	writeText(t, dir, "tracked.txt", "same\n")
+	writeText(t, dir, ".gitignore", "ignored.txt\n")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "-qm", "init")
+	writeText(t, dir, "ignored.txt", "secret\n")
+
+	diff, err := New().Diff(context.Background(), dir, "tracked.txt")
+	if err != nil {
+		t.Fatalf("diff tracked: %v", err)
+	}
+	if diff != "" {
+		t.Fatalf("unchanged tracked diff = %q, want empty", diff)
+	}
+	diff, err = New().Diff(context.Background(), dir, "ignored.txt")
+	if err != nil {
+		t.Fatalf("diff ignored: %v", err)
+	}
+	if diff != "" {
+		t.Fatalf("ignored diff = %q, want empty", diff)
+	}
+}
+
+func TestStatusExpandsUntrackedDirectories(t *testing.T) {
+	needGit(t)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	if err := os.MkdirAll(filepath.Join(dir, "newdir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeText(t, dir, filepath.Join("newdir", "a.txt"), "a\n")
+	writeText(t, dir, filepath.Join("newdir", "b.txt"), "b\n")
+	status, err := New().Status(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]string{}
+	for _, f := range status.Files {
+		paths[f.Path] = f.Status
+	}
+	if paths["newdir/a.txt"] != "??" || paths["newdir/b.txt"] != "??" {
+		t.Fatalf("status files = %+v", status.Files)
+	}
+}
+
+func TestStatusDisablesFSMonitor(t *testing.T) {
+	needGit(t)
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	writeText(t, dir, "a.txt", "a\n")
+	marker := filepath.Join(t.TempDir(), "ran")
+	hook := filepath.Join(t.TempDir(), "fsmonitor")
+	script := "#!/bin/sh\ntouch " + marker + "\necho '/'\n"
+	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "config", "core.fsmonitor", hook)
+	if _, err := New().Status(context.Background(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("git status executed repository core.fsmonitor hook")
+	}
+}
+
 func TestDiffUntrackedNoPhantomLine(t *testing.T) {
 	needGit(t)
 	dir := t.TempDir()

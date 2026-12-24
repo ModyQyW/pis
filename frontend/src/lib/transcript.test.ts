@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import type { Entry } from "../mygo";
 import type { AgentMessage } from "./pi-types";
 import { normalizeUsage } from "./pi-types";
-import { buildTranscript, TRUNCATED_NOTE_ID, toolTarget } from "./transcript";
+import {
+  buildTranscript,
+  indexEntries,
+  overlayRuns,
+  TRUNCATED_NOTE_ID,
+  toolTarget,
+} from "./transcript";
 
 function entry(id: string, message: AgentMessage): Entry {
   return { id, type: "message", role: (message as { role: string }).role, message };
@@ -133,6 +139,38 @@ describe("buildTranscript", () => {
       },
       { kind: "notification", name: "Docs & site", status: "killed" },
     ]);
+  });
+
+  it("overlays live tool runs without reindexing recorded entries", () => {
+    const entries: Entry[] = [
+      entry("a", {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "c1", name: "bash", arguments: { command: "ls" } }],
+      }),
+    ];
+    const base = indexEntries(entries);
+    const baseItem = base.items[0];
+    const run = { id: "c1", name: "bash", args: { command: "ls" }, text: "partial", running: true };
+
+    const overlaid = overlayRuns(base, { c1: run });
+    const overlaidItem = overlaid.items[0];
+    expect(overlaidItem).not.toBe(baseItem);
+    if (overlaidItem?.kind !== "assistant") throw new Error("missing assistant");
+    const block = overlaidItem.blocks.find((item) => item.kind === "tool");
+    expect(block?.kind === "tool" && block.run).toBe(run);
+
+    // Unchanged runs reuse the previous index and leave the base untouched.
+    expect(overlayRuns(overlaid, { c1: run })).toBe(overlaid);
+    if (baseItem?.kind !== "assistant") throw new Error("missing base assistant");
+    const baseBlock = baseItem.blocks.find((item) => item.kind === "tool");
+    expect(baseBlock?.kind === "tool" && baseBlock.run).toBeUndefined();
+
+    const nextRun = { ...run, text: "done", running: false };
+    const next = overlayRuns(overlaid, { c1: nextRun });
+    expect(next.items[0]).not.toBe(overlaidItem);
+    expect(overlaidItem.blocks.find((item) => item.kind === "tool")).toMatchObject({
+      run,
+    });
   });
 
   it("renders pi's custom_message content as a note", () => {

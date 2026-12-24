@@ -6,6 +6,7 @@ import {
   FD_ACTION,
   FIND_ACTION,
   INTERPRETER_INLINE,
+  PIPED_INTERPRETER,
   PROTECTED_READ,
   PROTECTED_WRITE,
   PYTHON_MODULE,
@@ -21,7 +22,12 @@ import {
   isSurfaceTool,
   shellFlagRisk,
 } from "./policy";
-import { hasAnsiCQuoting, shellPatternText, shellWordTokens } from "./shell-parse";
+import {
+  hasAnsiCQuoting,
+  hasBraceExpansion,
+  shellPatternText,
+  shellWordTokens,
+} from "./shell-parse";
 import { toolCommand, toolPath } from "./rules";
 import type { WorkspaceScope } from "./workspace";
 
@@ -38,6 +44,7 @@ export const SENSITIVE_GLOB_TARGETS = [
   ".aws/" + "cred" + "entials",
   ".pi/settings.json",
   ".pi/models.json",
+  ".pis/settings.json",
   "id_rsa",
   "id_ed25519",
   ".npmrc",
@@ -226,12 +233,16 @@ export function createRiskEvaluator({
   const bashRisk = (command: string) => {
     if (!command.trim()) return null;
     if (hasAnsiCQuoting(command)) return "ANSI-C quoting can hide commands or paths";
+    if (hasBraceExpansion(command)) {
+      return "shell brace expansion can run hidden commands or paths";
+    }
     const pattern = shellPatternText(command);
     if (INTERPRETER_INLINE.test(pattern)) return "inline interpreter code can do anything";
     if (PYTHON_MODULE.test(pattern)) return "python module invocation can do anything";
     if (SCRIPT_INTERPRETER.test(pattern) || SCRIPT_RUNTIME.test(pattern)) {
       return "script interpreter runs arbitrary code";
     }
+    if (PIPED_INTERPRETER.test(pattern)) return "piped interpreter runs arbitrary code";
     if (EVAL_COMMAND.test(pattern)) return "eval runs a constructed command";
     if (/\$\(|`/.test(pattern)) return "shell command substitution can run hidden commands";
     if (/[<>]\(/.test(pattern)) return "shell process substitution can run hidden commands";
@@ -264,7 +275,7 @@ export function createRiskEvaluator({
           continue;
         }
         if (arg.startsWith("-")) continue;
-        if (arg === "." || existsSync(resolve(workspace, expandPath(arg)))) {
+        if (arg === "." || /[*?[{]/.test(arg) || existsSync(resolve(workspace, expandPath(arg)))) {
           return "git checkout discards uncommitted changes";
         }
       }

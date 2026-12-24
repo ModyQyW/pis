@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -146,24 +145,6 @@ func CopyWorkingChanges(ctx context.Context, workspace, target string) error {
 	if !isLinkedWorktree(ctx, workspace, targetAbs) {
 		return errors.New("copy working changes: target is not a linked worktree of the workspace")
 	}
-	diff, err := run(ctx, dir, "diff", "HEAD", "--binary", "--no-ext-diff", "--no-color")
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(diff) != "" {
-		cmd := exec.CommandContext(ctx, "git", "-C", targetAbs, "apply", "--binary", "--whitespace=nowarn", "-")
-		configureProcessGroup(cmd)
-		cmd.Stdin = strings.NewReader(diff)
-		var stderr bytes.Buffer
-		cmd.Stderr = &stderr
-		if err := cmd.Run(); err != nil {
-			msg := strings.TrimSpace(stderr.String())
-			if msg == "" {
-				msg = err.Error()
-			}
-			return errors.New("copy working changes: " + msg)
-		}
-	}
 	top, err := run(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return err
@@ -175,6 +156,27 @@ func CopyWorkingChanges(ctx context.Context, workspace, target string) error {
 	relDir, err := filepath.Rel(top, dir)
 	if err != nil {
 		return err
+	}
+	diffArgs := []string{"diff", "HEAD", "--binary", "--no-ext-diff", "--no-color"}
+	if relDir != "." && relDir != "" {
+		diffArgs = append(diffArgs, "--", filepath.ToSlash(relDir))
+	}
+	diff, err := run(ctx, top, diffArgs...)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(diff) != "" {
+		cmd := gitCommand(ctx, targetAbs, "apply", "--binary", "--whitespace=nowarn", "-")
+		cmd.Stdin = strings.NewReader(diff)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			msg := strings.TrimSpace(stderr.String())
+			if msg == "" {
+				msg = err.Error()
+			}
+			return errors.New("copy working changes: " + msg)
+		}
 	}
 	args := []string{"ls-files", "--others", "--exclude-standard", "-z"}
 	if relDir != "." && relDir != "" {

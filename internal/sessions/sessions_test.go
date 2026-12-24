@@ -148,12 +148,22 @@ func TestContextBreakdownMergesSystemPrompt(t *testing.T) {
 				},
 			},
 		},
+		{
+			"type": "message", "id": "s3", "parentId": "c1", "timestamp": "2026-01-01T00:00:03Z",
+			"message": map[string]any{
+				"role":    "system",
+				"content": "",
+				"sections": map[string]any{
+					"preamble": "abcdefgh",
+				},
+			},
+		},
 	}, cwd)
 	tr, err := Read(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &ContextBreakdown{System: 3, Tools: 2, Skills: 2, Project: 2}
+	want := &ContextBreakdown{System: 2, Skills: 2}
 	if tr.Context == nil || *tr.Context != *want {
 		t.Fatalf("context = %+v, want %+v", tr.Context, want)
 	}

@@ -182,6 +182,88 @@ export function hasAnsiCQuoting(command: string): boolean {
   return false;
 }
 
+/**
+ * Reports whether the command contains an unquoted brace alternation such as
+ * `{sh,-c,id}`. Quoted braces, escapes, parameter expansions, and empty brace
+ * pairs such as `find -exec echo {} +` do not count.
+ */
+export function hasBraceExpansion(command: string): boolean {
+  let quote: '"' | "'" | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\" && i + 1 < command.length) {
+        i += 1;
+        continue;
+      }
+      if (ch === '"') quote = null;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      i += 1;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === "$" && command[i + 1] === "{") {
+      let depth = 1;
+      let j = i + 2;
+      for (; j < command.length && depth > 0; j += 1) {
+        if (command[j] === "{") depth += 1;
+        else if (command[j] === "}") depth -= 1;
+      }
+      i = j - 1;
+      continue;
+    }
+    if (ch !== "{") continue;
+    let depth = 1;
+    let innerQuote: '"' | "'" | null = null;
+    let comma = false;
+    let j = i + 1;
+    for (; j < command.length; j += 1) {
+      const current = command[j]!;
+      if (innerQuote === "'") {
+        if (current === "'") innerQuote = null;
+        continue;
+      }
+      if (innerQuote === '"') {
+        if (current === "\\" && j + 1 < command.length) {
+          j += 1;
+          continue;
+        }
+        if (current === '"') innerQuote = null;
+        continue;
+      }
+      if (current === "\\" && j + 1 < command.length) {
+        j += 1;
+        continue;
+      }
+      if (current === "'" || current === '"') {
+        innerQuote = current;
+        continue;
+      }
+      if (current === "{") depth += 1;
+      else if (current === "}") {
+        depth -= 1;
+        if (depth === 0) break;
+      } else if (current === ",") {
+        comma = true;
+      }
+    }
+    if (depth === 0) {
+      if (comma) return true;
+      i = j;
+    }
+  }
+  return false;
+}
+
 /** Words of one unquoted segment; null means the quoting is malformed. */
 export function segmentWords(segment: string): string[] | null {
   const words: string[] = [];

@@ -56,7 +56,7 @@ export interface AuthStatus {
   error?: string;
 }
 
-/** AvailableModel is one row from `pi --list-models`. */
+/** AvailableModel represents one row from `pi --list-models`. */
 export interface AvailableModel {
   provider: string;
   id: string;
@@ -179,7 +179,7 @@ export interface CreateRequest {
   draft?: boolean;
 }
 
-/** Defaults are pi's startup model choices. */
+/** Defaults stores the startup model choices for pi. */
 export interface Defaults {
   provider?: string;
   model?: string;
@@ -442,7 +442,7 @@ export interface Output {
   data: string;
 }
 
-/** Package is one configured pi package source. */
+/** Package represents one configured pi package source. */
 export interface Package {
   source: string;
   project: boolean;
@@ -589,8 +589,9 @@ export interface PromptResult {
 }
 
 /**
- * Provider is one entry in models.json. APIKeySet reports a stored key; the
- * key itself is never sent to the page.
+ * Provider represents one entry in models.json.
+ * APIKeySet reports whether a key is stored.
+ * The API key itself is never returned.
  */
 export interface Provider {
   id: string;
@@ -603,9 +604,10 @@ export interface Provider {
 }
 
 /**
- * ProviderInput is a create or edit request. Empty text fields keep the stored
- * values; ClearKey removes the stored key. A nil Models list keeps the stored
- * models, and an empty non-nil list removes them.
+ * ProviderInput holds a provider create or edit request.
+ * Empty text fields keep the stored values.
+ * ClearKey removes the stored key.
+ * A nil Models list keeps the stored models, and an empty non-nil list removes them.
  */
 export interface ProviderInput {
   id: string;
@@ -618,7 +620,7 @@ export interface ProviderInput {
   models: ProviderModel[];
 }
 
-/** ProviderModel is one model under a configured provider. */
+/** ProviderModel represents one model under a configured provider. */
 export interface ProviderModel {
   id: string;
   name?: string;
@@ -680,7 +682,7 @@ export interface ResolvedSettings {
   error?: string;
 }
 
-/** Resource is a skill or extension pi can load. */
+/** Resource represents a skill or extension that pi can load. */
 export interface Resource {
   name: string;
   description?: string;
@@ -691,7 +693,7 @@ export interface Resource {
   active: boolean;
   /**
    * Ref is the exact settings.json entry that created a configured resource.
-   * Path may be resolved; removing must target Ref.
+   * Path may be resolved; remove operations target Ref.
    */
   ref?: string;
 }
@@ -857,7 +859,7 @@ export interface Share {
   startedAt: string;
 }
 
-/** Snapshot is the configuration shown in the page. */
+/** Snapshot holds the configuration shown in the UI. */
 export interface Snapshot {
   agentDir: string;
   defaults: Defaults;
@@ -868,8 +870,8 @@ export interface Snapshot {
   mcp: Server[];
   trusted: boolean;
   /**
-   * ProjectDefaults is set when a trusted project overrides the startup
-   * model. Defaults stay the user defaults that the dialog edits.
+   * ProjectDefaults holds startup model overrides from a trusted project.
+   * Defaults keeps the user defaults that the dialog edits.
    */
   projectDefaults?: Defaults;
   fingerprint: string;
@@ -1551,11 +1553,11 @@ export const MCP = {
   test: bind<[string], string>("MCP.Test", (workspace: string) => [workspace]),
 } as const;
 
-/** Service is the bound pi configuration API. */
+/** Service provides the pi configuration API. */
 export const PiConfig = {
-  /** AddPackage adds a package source to pi's user settings. */
+  /** AddPackage adds a package source to user settings. */
   addPackage: bind<[string], void>("PiConfig.AddPackage", (source: string) => [source]),
-  /** AddPath adds a skill or extension path to pi's user settings. */
+  /** AddPath adds a skill or extension path to user settings. */
   addPath: bind<[string, string], void>("PiConfig.AddPath", (kind: string, path: string) => [kind, path]),
   /**
    * AuthReady checks the default provider, or the first few providers from
@@ -1568,9 +1570,9 @@ export const PiConfig = {
    */
   catalog: bind<[string], CatalogItem[]>("PiConfig.Catalog", (query: string) => [query]),
   /**
-   * Inspect reads pi's user configuration and the workspace's project
-   * configuration. Before project trust, project-configured paths are listed
-   * without reading them; Active reports whether pi would load a resource.
+   * Inspect reads user configuration and workspace project configuration.
+   * Before project trust, Inspect lists project-configured paths without reading them.
+   * Active reports whether pi loads a resource.
    */
   inspect: bind<[string], Snapshot>("PiConfig.Inspect", (workspace: string) => [workspace]),
   /**
@@ -1579,11 +1581,11 @@ export const PiConfig = {
    */
   installPackage: bind<[string], void>("PiConfig.InstallPackage", (source: string) => [source]),
   /**
-   * Models lists the models pi can use. It runs the same pi that discovery
-   * selects, so the list includes built-in, configured, and signed-in providers.
+   * Models lists the models that pi can use.
+   * It runs the discovered pi binary so the list includes built-in, configured, and signed-in providers.
    */
   models: bind<[], AvailableModel[]>("PiConfig.Models", () => []),
-  /** RemovePackage removes a package source from pi's user settings. */
+  /** RemovePackage removes a package source from user settings. */
   removePackage: bind<[string], void>("PiConfig.RemovePackage", (source: string) => [source]),
   /** RemovePath removes a configured skill or extension path from user settings. */
   removePath: bind<[string, string], void>("PiConfig.RemovePath", (kind: string, path: string) => [kind, path]),
@@ -1592,14 +1594,14 @@ export const PiConfig = {
   /** SaveProvider creates or updates a provider in models.json. */
   saveProvider: bind<[ProviderInput], void>("PiConfig.SaveProvider", (in_: ProviderInput) => [in_]),
   /**
-   * SetDefaults writes pi's startup model choices. Empty values remove the key
-   * so pi falls back to its automatic choice.
+   * SetDefaults writes startup model choices to user settings.
+   * Empty values remove the key so pi uses its automatic choice.
    */
   setDefaults: bind<[string, string, string], void>("PiConfig.SetDefaults", (provider: string, model: string, thinking: string) => [provider, model, thinking]),
   /**
-   * SetResourceEnabled toggles one skill or extension for the user or project
-   * settings file and returns the refreshed snapshot. Project changes require
-   * trust.
+   * SetResourceEnabled toggles one skill or extension in user or project settings.
+   * It returns the refreshed snapshot.
+   * Project changes require trust.
    */
   setResourceEnabled: bind<[string, string, string, boolean, boolean], Snapshot>("PiConfig.SetResourceEnabled", (workspace: string, kind: string, path: string, project: boolean, enabled: boolean) => [workspace, kind, path, project, enabled]),
   /** UninstallPackage removes a package and its installed files through pi. */

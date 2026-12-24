@@ -18,7 +18,7 @@ import {
   Undo2,
   Users,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -63,7 +63,8 @@ export function RightPanel({
   const [status, setStatus] = useState<Status | null>(null);
   const [files, setFiles] = useState<Hit[]>([]);
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(false);
+  const [filesLoading, setFilesLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [diffPath, setDiffPath] = useState<string | null>(null);
@@ -73,6 +74,15 @@ export function RightPanel({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [forgeOpen, setForgeOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
+
+  const workspacePath = workspace?.path;
+  const sessionKey = session?.key;
+  const streaming = Boolean(session?.streaming);
+  const entriesLength = session?.entries.length ?? 0;
+  const [transcriptTick, setTranscriptTick] = useState(0);
+  const previousStreaming = useRef(false);
+  const previousSessionKey = useRef<string | undefined>(undefined);
+  const loading = statusLoading || filesLoading;
 
   // A workspace switch must not leave the previous project's rows clickable.
   useEffect(() => {
@@ -86,36 +96,71 @@ export function RightPanel({
     setCommitOpen(false);
     setReviewOpen(false);
     setForgeOpen(false);
-  }, [workspace?.path]);
+    setStatusLoading(false);
+    setFilesLoading(false);
+  }, [workspacePath]);
+
+  // Refresh once when a turn settles, and debounce entry changes while idle.
+  useEffect(() => {
+    const keyChanged = previousSessionKey.current !== sessionKey;
+    previousSessionKey.current = sessionKey;
+    const settled = previousStreaming.current && !streaming;
+    previousStreaming.current = streaming;
+    if (!sessionKey || keyChanged) return;
+    if (settled) {
+      setTranscriptTick((value) => value + 1);
+      return;
+    }
+    if (streaming) return;
+    const timer = window.setTimeout(() => setTranscriptTick((value) => value + 1), 400);
+    return () => window.clearTimeout(timer);
+  }, [sessionKey, streaming, entriesLength]);
 
   useEffect(() => {
-    if (!workspace) {
+    if (!workspacePath) {
       setStatus(null);
-      setFiles([]);
+      setStatusLoading(false);
       return;
     }
     let alive = true;
-    setLoading(true);
+    setStatusLoading(true);
     setError(null);
-    void Promise.all([
-      api.gitStatus(workspace.path).catch((e) => {
+    void api
+      .gitStatus(workspacePath)
+      .catch((e) => {
         if (alive) setError(e instanceof Error ? e.message : String(e));
         return null;
-      }),
-      api.listFiles(workspace.path, 300).catch(() => []),
-    ])
-      .then(([st, list]) => {
+      })
+      .then((st) => {
         if (!alive) return;
         if (st) setStatus(st);
-        setFiles(list);
       })
       .finally(() => {
-        if (alive) setLoading(false);
+        if (alive) setStatusLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [workspace, session?.key, session?.entries.length, session?.streaming, refresh]);
+  }, [workspacePath, sessionKey, transcriptTick, refresh]);
+
+  useEffect(() => {
+    if (!workspacePath || tab !== "files") return;
+    let alive = true;
+    setFilesLoading(true);
+    void api
+      .listFiles(workspacePath, 300)
+      .catch(() => [])
+      .then((list) => {
+        if (alive) setFiles(list);
+      })
+      .finally(() => {
+        if (alive) setFilesLoading(false);
+      });
+    return () => {
+      alive = false;
+      setFilesLoading(false);
+    };
+  }, [workspacePath, tab, transcriptTick, refresh]);
 
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -271,7 +316,7 @@ export function RightPanel({
           tabChanges(
             status,
             error,
-            loading,
+            statusLoading,
             setDiffPath,
             setRevertPath,
             async (paths) => {
