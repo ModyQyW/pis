@@ -207,15 +207,36 @@ generate_changelog() {
   rm -f "$section"
 }
 
+# Retry read-only GitHub CLI calls on transient TLS timeouts and HTTP/2 EOFs.
+# Buffer stdout per attempt so a mid-stream failure never contaminates retries.
+gh_retry() {
+  attempt=1
+  while [ "$attempt" -le 4 ]; do
+    retry_out=$(mktemp)
+    if "$@" >"$retry_out"; then
+      cat "$retry_out"
+      rm -f "$retry_out"
+      return 0
+    fi
+    rm -f "$retry_out"
+    if [ "$attempt" -eq 4 ]; then
+      return 1
+    fi
+    sleep $((attempt * 2))
+    attempt=$((attempt + 1))
+  done
+}
+
 tag_run_id() {
-  gh run list --workflow release.yml --limit 30 \
-    --json databaseId,headBranch --jq "[.[] | select(.headBranch == \"$1\")][0].databaseId // empty"
+  gh_retry gh run list --workflow release.yml --limit 30 \
+    --json databaseId,headBranch \
+    --jq "[.[] | select(.headBranch == \"$1\")][0].databaseId // empty"
 }
 
 # Drafts are not always discoverable by tag; the releases list still returns
 # them while the tag association is being finalized.
 release_id() {
-  gh api --paginate "repos/$repo/releases?per_page=100" \
+  gh_retry gh api --paginate "repos/$repo/releases?per_page=100" \
     --jq ".[] | select(.tag_name == \"$1\") | .id" | sed -n '1p'
 }
 
@@ -232,13 +253,37 @@ wait_for_run() {
     done
   fi
   [ -n "$run_id" ] || fail "no Release workflow run for $tag; start release.yml manually"
-  conclusion=$(gh run view "$run_id" --json conclusion --jq '.conclusion // ""')
+  conclusion=$(gh_retry gh run view "$run_id" --json conclusion --jq '.conclusion // ""')
   if [ "$conclusion" = "failure" ] || [ "$conclusion" = "cancelled" ] || [ "$conclusion" = "timed_out" ]; then
     echo "release: retrying failed workflow run $run_id"
-    gh run rerun "$run_id" --failed >/dev/null
+    if ! gh run rerun "$run_id" --failed >/dev/null; then
+      rerun_status=$(gh_retry gh run view "$run_id" --json status --jq '.status // ""') ||
+        fail "could not rerun workflow run $run_id"
+      case "$rerun_status" in
+        queued|in_progress|waiting|pending) ;;
+        *) fail "could not rerun workflow run $run_id (status: $rerun_status)" ;;
+      esac
+    fi
   fi
   echo "release: waiting for workflow run $run_id"
-  gh run watch "$run_id" --exit-status --interval 10 >/dev/null || fail "Release workflow $run_id failed"
+  watch_attempt=1
+  while [ "$watch_attempt" -le 20 ]; do
+    if gh run watch "$run_id" --exit-status --interval 10 >/dev/null; then
+      return 0
+    fi
+    state=$(gh_retry gh run view "$run_id" --json status,conclusion --jq '[.status // "", .conclusion // ""] | @tsv') ||
+      fail "could not inspect workflow run $run_id"
+    status=$(printf '%s' "$state" | cut -f1)
+    conclusion=$(printf '%s' "$state" | cut -f2)
+    if [ "$status" = "completed" ]; then
+      [ "$conclusion" = "success" ] && return 0
+      fail "Release workflow $run_id failed ($conclusion)"
+    fi
+    echo "release: re-attaching watch for workflow run $run_id (attempt $watch_attempt)"
+    sleep 5
+    watch_attempt=$((watch_attempt + 1))
+  done
+  fail "Release workflow $run_id did not complete after repeated watch attempts"
 }
 
 verify_assets() {
@@ -246,7 +291,7 @@ verify_assets() {
   v=$2
   rel_id=$(release_id "$tag")
   [ -n "$rel_id" ] || fail "release $tag not found"
-  assets=$(gh api "repos/$repo/releases/$rel_id" --jq '.assets[].name')
+  assets=$(gh_retry gh api "repos/$repo/releases/$rel_id" --jq '.assets[].name')
   if printf '%s\n' "$assets" | grep -q '\.delta$'; then
     fail "draft $tag has delta assets; keep updates.deltas at 0"
   fi
@@ -271,10 +316,10 @@ verify_assets() {
   names=$(mktemp)
   listed=$(mktemp)
   trap 'rm -f "$sums" "$names" "$listed"' EXIT
-  sums_id=$(gh api "repos/$repo/releases/$rel_id/assets" \
+  sums_id=$(gh_retry gh api "repos/$repo/releases/$rel_id/assets" \
     --jq '.[] | select(.name == "SHA256SUMS") | .id' | sed -n '1p')
   [ -n "$sums_id" ] || fail "draft $tag has no SHA256SUMS"
-  gh api -H "Accept: application/octet-stream" \
+  gh_retry gh api -H "Accept: application/octet-stream" \
     "repos/$repo/releases/assets/$sums_id" >"$sums" ||
     fail "could not download SHA256SUMS from draft $tag"
   awk '{print $2}' "$sums" | sort >"$names"
@@ -289,9 +334,9 @@ publish_release() {
   need git
   need gh
   need bun
-  gh auth status >/dev/null 2>&1 || fail "gh is not authenticated"
+  gh_retry gh auth status >/dev/null 2>&1 || fail "gh is not authenticated"
 
-  repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+  repo=$(gh_retry gh repo view --json nameWithOwner --jq .nameWithOwner)
   branch=$(git rev-parse --abbrev-ref HEAD)
   [ "$branch" = "main" ] || fail "publish from main (current branch: $branch)"
   unexpected=$(git status --porcelain | grep -Ev '^( M|M |MM) CHANGELOG\.zh\.md$' || true)
@@ -347,8 +392,8 @@ publish_release() {
   fi
 
   rel_id=$(release_id "$tag")
-  if [ -n "$rel_id" ] && [ "$(gh api "repos/$repo/releases/$rel_id" --jq '.draft')" = "false" ]; then
-    echo "release: $tag is already published: $(gh api "repos/$repo/releases/$rel_id" --jq '.html_url')"
+  if [ -n "$rel_id" ] && [ "$(gh_retry gh api "repos/$repo/releases/$rel_id" --jq '.draft')" = "false" ]; then
+    echo "release: $tag is already published: $(gh_retry gh api "repos/$repo/releases/$rel_id" --jq '.html_url')"
     return
   fi
 
@@ -369,10 +414,10 @@ publish_release() {
     -f name="PiS $PIS_VERSION" \
     -f body="$(cat "$notes")" >/dev/null
 
-  draft=$(gh api "repos/$repo/releases/$rel_id" --jq '.draft')
-  latest=$(gh release list --limit 1 --json tagName,isLatest --jq '.[0] | select(.isLatest) | .tagName')
-  published=$(gh api "repos/$repo/releases/$rel_id" --jq '.published_at')
-  url=$(gh api "repos/$repo/releases/$rel_id" --jq '.html_url')
+  draft=$(gh_retry gh api "repos/$repo/releases/$rel_id" --jq '.draft')
+  latest=$(gh_retry gh release list --limit 1 --json tagName,isLatest --jq '.[0] | select(.isLatest) | .tagName')
+  published=$(gh_retry gh api "repos/$repo/releases/$rel_id" --jq '.published_at')
+  url=$(gh_retry gh api "repos/$repo/releases/$rel_id" --jq '.html_url')
   [ "$draft" = "false" ] || fail "$tag is still a draft"
   [ "$latest" = "$tag" ] || fail "$tag is not the latest release"
   [ -n "$published" ] && [ "$published" != "null" ] || fail "$tag has no publication time"
