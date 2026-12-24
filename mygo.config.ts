@@ -10,7 +10,7 @@ export default defineConfig({
   name: "PiS",
   slug: "pis",
   identifier: "top.modyqyw.pis",
-  version: process.env.PIS_VERSION ?? "0.0.49",
+  version: process.env.PIS_VERSION ?? "0.0.50",
   ...(updatePublicKey && (updateURL || updateGithub)
     ? {
         updates: {
