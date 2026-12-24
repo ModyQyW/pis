@@ -2,6 +2,16 @@
 
  English | [简体中文](CHANGELOG.zh.md)
 
+## 0.0.51 (2026-12-24)
+
+- Replace `@streamdown/mermaid` with `streamdown-pele` and load `pele/lazy` only when a message renders a diagram. Map Pele surface, border, accent, and series tokens to the active PiS palette, embed theme fallbacks in exported SVG and PNG files, and re-render diagrams when the code font changes.
+- Harden shell risk checks for brace expansion, piped interpreters (`|&`, `/usr/bin/env`, environment assignments, and `sudo`/`env` options), `fd` execution flags, recursive `chmod`/`chown` variants, checkout globs, and `.pis` paths. Fire multiple workflow rules and fix path containment checks for sibling paths.
+- Fix backend repository, session, and MCP behavior: scope worktree diffs to the source subdirectory, return an empty diff for unchanged tracked files, list all untracked files, handle cross-device archive moves, resolve session symlinks safely, import Codex and Claude records without duplicates or false detection, merge MCP credential changes under a file lock, and escape MCP literals during import.
+- Fix Vibe reviewer races after a follow-up, scheduled task workspace detection, security path boundary checks, and git hook and pager invocation. Close stale reviewer sessions.
+- Fix frontend session races and state handling: deduplicate concurrent new-chat starts and submits, wait for transcript loading before prompting completed plans, refresh the right panel after turns settle, keep drafts across session switches, show transcript read failures, reset Vim state on session switches, and clear pending dialogs on exit. Apply live tool runs without reindexing the transcript.
+- Harden `scripts/release.sh`: match workflow runs by tag or commit, push a missing remote tag on resume, check every required release asset against `SHA256SUMS`, and verify asset hashes with GitHub digests before falling back to a download.
+- Add regression tests for the fixes, including concurrent reviewer starts, session conversion, MCP auth merges, worktree copies, bridge policy, frontend hooks, and transcript overlays.
+
 ## 0.0.50 (2026-12-24)
 
 - Lazy-load non-first-paint dialogs in `AppDialogs.tsx` and `RightPanel.tsx` behind per-dialog `Suspense` boundaries, and load the Mermaid diagram renderer in `Markdown.tsx` only when a message renders a diagram block while keeping all syntax highlighting languages.
