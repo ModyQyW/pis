@@ -1,3 +1,15 @@
+import {
+  flagSegments,
+  gitConfigOverride,
+  gitSubcommandAt,
+  goSubcommand,
+  segmentWords,
+  shellPatternText,
+  shellSegments,
+  splitShellSegments,
+  stripRedirectionWords,
+} from "./shell-parse";
+
 // Desktop and browser control come from installed packages, not from PiS.
 // The names below are the tool surfaces of the known packages; PiS gates
 // their mutating calls so plan mode stays read-only and smart approvals ask
@@ -254,23 +266,6 @@ const READ_ONLY_POWERSHELL: Record<string, true> = {
 
 const POWERSHELL_SEPARATORS = /[;&|\n]/;
 
-/** Reports whether a git global option sets config for the command. */
-function gitConfigOverride(argv: string[]): boolean {
-  for (let i = 1; i < argv.length; i += 1) {
-    const arg = argv[i] ?? "";
-    if (arg === "--") return false;
-    if (arg.startsWith("-c") || arg === "--config-env" || arg.startsWith("--config-env=")) {
-      return true;
-    }
-    if (arg === "-C" || arg === "--git-dir" || arg === "--work-tree" || arg === "--namespace") {
-      i += 1;
-      continue;
-    }
-    if (!arg.startsWith("-")) return false;
-  }
-  return false;
-}
-
 /** Why a git command may not run in plan mode, or null. */
 function planGitRisk(argv: string[]): string | null {
   if (gitConfigOverride(argv)) {
@@ -353,178 +348,6 @@ export function planPowerShellRisk(command: string): string | null {
   return null;
 }
 
-const SHELL_SEPARATORS = /[;&|\n]/;
-/** Unquoted characters that run code, redirect output, or build subshells. */
-const SHELL_OPERATORS = /[<>(){}]/;
-
-/**
- * Splits a shell command into segments. Returns a rejection reason when the
- * command contains shell substitution, redirects, subshells, or unbalanced
- * quotes. Quoted text stays data, so `grep "a > b"` stays allowed while
- * `cmd > out` does not.
- */
-function shellSegments(command: string): { segments: string[] } | { reason: string } {
-  const out: string[] = [];
-  let current = "";
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (quote === "'") {
-      current += ch;
-      if (ch === "'") quote = null;
-      continue;
-    }
-    if (quote === '"') {
-      current += ch;
-      if (ch === '"') quote = null;
-      else if (ch === "$" || ch === "`") {
-        return { reason: "shell substitution is not allowed in plan mode" };
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      current += ch;
-      continue;
-    }
-    if (ch === "`" || ch === "$") {
-      return { reason: "shell substitution is not allowed in plan mode" };
-    }
-    if (SHELL_OPERATORS.test(ch)) {
-      return { reason: "shell redirects and subshells are not allowed in plan mode" };
-    }
-    if (ch === "\\" && i + 1 < command.length) {
-      current += ch + command[i + 1]!;
-      i += 1;
-      continue;
-    }
-    if (SHELL_SEPARATORS.test(ch)) {
-      out.push(current);
-      current = "";
-      continue;
-    }
-    current += ch;
-  }
-  if (quote) return { reason: "unbalanced quotes" };
-  out.push(current);
-  return { segments: out.map((part) => part.trim()).filter(Boolean) };
-}
-
-/** Splits a shell command into top-level segments separated by ;, &, |, or newlines. */
-export function splitShellSegments(command: string): string[] {
-  const out: string[] = [];
-  let current = "";
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (quote === "'") {
-      current += ch;
-      if (ch === "'") quote = null;
-      continue;
-    }
-    if (quote === '"') {
-      current += ch;
-      if (ch === "\\" && i + 1 < command.length) {
-        current += command[i + 1]!;
-        i += 1;
-        continue;
-      }
-      if (ch === '"') quote = null;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      current += ch;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < command.length) {
-      current += ch + command[i + 1]!;
-      i += 1;
-      continue;
-    }
-    if (SHELL_SEPARATORS.test(ch)) {
-      const prev = command[i - 1] ?? "";
-      const next = command[i + 1] ?? "";
-      // Keep file-descriptor and combined redirections (2>&1, <&0, &>file) in one segment.
-      if (ch === "&" && (prev === ">" || prev === "<" || next === ">")) {
-        current += ch;
-        continue;
-      }
-      if (current.trim()) out.push(current.trim());
-      current = "";
-      continue;
-    }
-    current += ch;
-  }
-  if (current.trim()) out.push(current.trim());
-  return out;
-}
-
-/** Reports whether the command uses unquoted ANSI-C quoting ($'...'). */
-export function hasAnsiCQuoting(command: string): boolean {
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (quote === "'") {
-      if (ch === "'") quote = null;
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === "\\" && i + 1 < command.length) {
-        i += 1;
-        continue;
-      }
-      if (ch === '"') quote = null;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < command.length) {
-      i += 1;
-      continue;
-    }
-    if (ch === "$" && command[i + 1] === "'") return true;
-    if (ch === "'" || ch === '"') quote = ch;
-  }
-  return false;
-}
-
-/** Returns the index and name of the git subcommand, skipping global options. */
-function gitSubcommandAt(argv: string[]): { index: number; name: string } {
-  for (let i = 1; i < argv.length; i += 1) {
-    const arg = argv[i] ?? "";
-    if (
-      arg === "-C" ||
-      arg === "-c" ||
-      arg === "--git-dir" ||
-      arg === "--work-tree" ||
-      arg === "--namespace" ||
-      arg === "--config-env"
-    ) {
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith("-")) continue;
-    return { index: i, name: arg };
-  }
-  return { index: -1, name: "" };
-}
-
-/** Removes shell redirection tokens from a segment's word list before command parsing. */
-function stripRedirectionWords(words: string[]): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < words.length; i += 1) {
-    const word = words[i]!;
-    if (/^(?:\d*(?:>>?|<>|<|>&|<&)|&>>?)$/.test(word)) {
-      i += 1;
-      continue;
-    }
-    if (/^(?:\d*(?:>>?|<>|<|>&|<&)|&>>?)/.test(word)) {
-      continue;
-    }
-    out.push(word);
-  }
-  return out;
-}
-
 /** Checks parsed git invocations so global options like -C or --no-pager cannot bypass destructive rules. */
 function gitDangerousRisk(command: string): string | null {
   for (const segment of splitShellSegments(command)) {
@@ -585,104 +408,6 @@ function gitDangerousRisk(command: string): string | null {
   return null;
 }
 
-/** Words of one unquoted segment; null means the quoting is malformed. */
-function segmentWords(segment: string): string[] | null {
-  const words: string[] = [];
-  let word = "";
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < segment.length; i += 1) {
-    const ch = segment[i]!;
-    if (quote === "'") {
-      if (ch === "'") quote = null;
-      else word += ch;
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === '"') {
-        quote = null;
-        continue;
-      }
-      if (ch === "\\" && i + 1 < segment.length) {
-        i += 1;
-        if (segment[i] !== "\n") word += segment[i];
-        continue;
-      }
-      word += ch;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < segment.length) {
-      i += 1;
-      if (segment[i] !== "\n") word += segment[i];
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (word) words.push(word);
-      word = "";
-      continue;
-    }
-    word += ch;
-  }
-  if (quote) return null;
-  if (word) words.push(word);
-  return words;
-}
-
-/** Text the shell executes with quotes and escapes resolved for pattern checks. */
-export function shellPatternText(command: string): string {
-  let out = "";
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (quote === "'") {
-      if (ch === "'") quote = null;
-      else out += ch;
-      continue;
-    }
-    if (quote === '"') {
-      if (ch === '"') {
-        quote = null;
-        continue;
-      }
-      if (ch === "\\" && i + 1 < command.length) {
-        i += 1;
-        if (command[i] !== "\n") out += command[i];
-        continue;
-      }
-      out += ch;
-      continue;
-    }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < command.length) {
-      i += 1;
-      if (command[i] !== "\n") out += command[i];
-      continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-
-/** The go subcommand, skipping the global -C option and its value. */
-function goSubcommand(argv: string[]): { name: string; index: number } {
-  for (let i = 1; i < argv.length; i += 1) {
-    const arg = argv[i] ?? "";
-    if (arg === "-C") {
-      i += 1;
-      continue;
-    }
-    if (arg.startsWith("-")) continue;
-    return { name: arg, index: i };
-  }
-  return { name: "", index: -1 };
-}
-
 /** Flags that write a file, run a program, or change user configuration. */
 function writingFlagRisk(name: string, argv: string[]): string | null {
   const shortWriting = SHORT_WRITING_FLAGS[name] ?? {};
@@ -712,39 +437,6 @@ function writingFlagRisk(name: string, argv: string[]): string | null {
     }
   }
   return null;
-}
-
-/** Splits shell text for flag checks without rejecting redirects or groups. */
-function flagSegments(command: string): string[] {
-  const out: string[] = [];
-  let current = "";
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (quote) {
-      current += ch;
-      if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      current += ch;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < command.length) {
-      current += ch + command[i + 1]!;
-      i += 1;
-      continue;
-    }
-    if (";|&\n(){}".includes(ch)) {
-      out.push(current);
-      current = "";
-      continue;
-    }
-    current += ch;
-  }
-  out.push(current);
-  return out.map((part) => part.trim()).filter(Boolean);
 }
 
 /**
@@ -919,58 +611,3 @@ export const FIND_ACTION =
 export const FD_ACTION = /\bfd\b[^\n]*\s(?:-x|-X|--exec(?:-batch)?)(?:=|\b)/;
 export const REDIRECT_TARGET = /(?:\d?>>?|&>)\s*([^\s;|&]+)/g;
 export const TEE_TARGET = /\btee\b(?:\s+-\S+)*\s+([^\s;|&]+)/;
-
-/** Splits shell text into words and removes quotes and escapes so path checks
- * see the path the shell will use. */
-export function shellWordTokens(command: string): string[] {
-  const out: string[] = [];
-  let current = "";
-  let inWord = false;
-  let quote: '"' | "'" | null = null;
-  for (let i = 0; i < command.length; i += 1) {
-    const ch = command[i]!;
-    if (quote) {
-      if (ch === quote) {
-        quote = null;
-        inWord = true;
-        continue;
-      }
-      if (quote === '"' && ch === "\\" && i + 1 < command.length) {
-        i += 1;
-        if (command[i] !== "\n") {
-          current += command[i];
-          inWord = true;
-        }
-        continue;
-      }
-      current += ch;
-      inWord = true;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      inWord = true;
-      continue;
-    }
-    if (ch === "\\" && i + 1 < command.length) {
-      i += 1;
-      if (command[i] !== "\n") {
-        current += command[i];
-        inWord = true;
-      }
-      continue;
-    }
-    if (/\s/.test(ch) || ";|&()<>".includes(ch)) {
-      if (inWord) {
-        out.push(current);
-        current = "";
-        inWord = false;
-      }
-      continue;
-    }
-    current += ch;
-    inWord = true;
-  }
-  if (inWord) out.push(current);
-  return out;
-}

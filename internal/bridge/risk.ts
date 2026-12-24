@@ -16,14 +16,12 @@ import {
   SENSITIVE_NAME,
   TEE_TARGET,
   dangerousShellRisk,
-  hasAnsiCQuoting,
   isMutatingExtra,
   isReadOnlySurfaceTool,
   isSurfaceTool,
   shellFlagRisk,
-  shellPatternText,
-  shellWordTokens,
 } from "./policy";
+import { hasAnsiCQuoting, shellPatternText, shellWordTokens } from "./shell-parse";
 import { toolCommand, toolPath } from "./rules";
 import type { WorkspaceScope } from "./workspace";
 

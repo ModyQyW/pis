@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 
-import { splitShellSegments } from "./policy";
+import { splitShellSegments } from "./shell-parse";
 import type { WorkspaceScope } from "./workspace";
 
 export type RuleAction = "allow" | "ask" | "deny";

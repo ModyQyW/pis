@@ -13,10 +13,10 @@ import {
   SCRIPT_INTERPRETER,
   SCRIPT_RUNTIME,
   dangerousShellRisk,
-  hasAnsiCQuoting,
   planShellRisk,
   shellFlagRisk,
 } from "./policy";
+import { hasAnsiCQuoting } from "./shell-parse";
 
 describe("shell policy", () => {
   it("resolves shell escapes before checking plan-mode commands", () => {

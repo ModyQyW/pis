@@ -57,6 +57,8 @@ var (
 	toolsWebSource string
 	//go:embed policy.ts
 	policySource string
+	//go:embed shell-parse.ts
+	shellParseSource string
 	//go:embed rules.ts
 	rulesSource string
 	//go:embed workspace.ts
@@ -85,6 +87,7 @@ var files = map[string]string{
 	"tools_extra.ts":       toolsExtraSource,
 	"tools_web.ts":         toolsWebSource,
 	"policy.ts":            policySource,
+	"shell-parse.ts":       shellParseSource,
 	"rules.ts":             rulesSource,
 	"workspace.ts":         workspaceSource,
 	"memory_store.ts":      memoryStoreSource,
