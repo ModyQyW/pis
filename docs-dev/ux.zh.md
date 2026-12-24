@@ -54,7 +54,7 @@ PiS 是安静、快速、原生感的 Coding Agent。它不是 IDE，也不是�
 - 表单控件共用一种样式，标签与输入框关联，边界保持 3:1。状态胶囊、分组标签和快捷键键帽也是共享组件，状态在各处读起来一致。
 - 单选控件暴露 `aria-pressed`；输入框标签与占位文字保持区分。
 - 产品专用表面保持定制：工具卡片、diff、审批坞、扩展状态栏、更改面板。
-- Markdown 使用 Streamdown 的 code、math、CJK 和 Mermaid 插件。加载和错误由插件负责；应用 CSS 只对齐容器 token。
+- Markdown 使用 Streamdown 的 code、math、CJK 插件和 `streamdown-pele` Mermaid 插件。加载和错误由插件负责。应用 CSS 引入 `streamdown-pele/styles.css`，并将 Pele 表面、边框、强调色和系列 token 映射到当前调色板。
 - 输入、审批和设置对话框共用一套视觉语言。
 - 右侧面板标签：更改、文件、计划、代理。计划是安静的清单，完成项划线，当前项标「当前」。数据来自 pi 的 todo 状态。
 - MCP 和工作树管理器是对话框，不是新的顶层页面。它们显示来源（`user` / `project`），危险操作放在确认后。MCP 对话框没有项目也可用：列出和编辑用户级服务器，并隐藏项目本地选项。

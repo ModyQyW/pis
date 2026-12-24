@@ -2,13 +2,13 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "streamdown/styles.css";
+@import "streamdown-pele/styles.css";
 @import "katex/dist/katex.min.css";
 
 @source "../../node_modules/streamdown/dist/*.js";
 @source "../../node_modules/@streamdown/code/dist/*.js";
 @source "../../node_modules/@streamdown/math/dist/*.js";
 @source "../../node_modules/@streamdown/cjk/dist/*.js";
-@source "../../node_modules/@streamdown/mermaid/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -216,6 +216,14 @@
   --input: var(--control);
   --ring: var(--focus-ring);
   --radius: 10px;
+  --chart-1: var(--brand);
+  --chart-2: var(--success);
+  --chart-3: var(--warning);
+  --chart-4: var(--danger);
+  --chart-5: var(--subtle);
+  --chart-6: color-mix(in oklab, var(--brand) 60%, var(--success));
+  --chart-7: color-mix(in oklab, var(--success) 60%, var(--warning));
+  --chart-8: color-mix(in oklab, var(--warning) 60%, var(--danger));
   --sidebar: var(--surface);
   --sidebar-foreground: var(--fg);
   --sidebar-primary: var(--fg);
@@ -550,6 +558,21 @@
 .streamdown-scope [data-streamdown="mermaid-block"] {
   border-color: var(--border);
   background: var(--surface);
+}
+
+[data-streamdown="mermaid-block"],
+[data-streamdown="mermaid-fullscreen"] {
+  --pele-font: var(--font-mono);
+  --pele-font-mono: var(--font-mono);
+  --pele-accent: var(--brand);
+  --pele-critical: var(--danger);
+  --pele-error: var(--danger);
+  --pele-surface: var(--surface-2);
+  --pele-surface-alt: var(--surface-3);
+  --pele-border: var(--control);
+  --pele-series-6: var(--chart-6);
+  --pele-series-7: var(--chart-7);
+  --pele-series-8: var(--chart-8);
 }
 
 @media (prefers-reduced-motion: reduce) {

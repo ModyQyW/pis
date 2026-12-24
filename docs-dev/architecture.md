@@ -181,7 +181,7 @@ A session can receive events before its id is ready. The `orphan` queue covers t
 
 `frontend/src/lib/transcript.ts` turns entries, live blocks, and tool runs into display items. Tool results pair by id. Extension `custom_message` entries render from top-level `content`.
 
-Non-first-paint dialogs in `AppDialogs.tsx` and `RightPanel.tsx` load lazily behind per-dialog `Suspense` boundaries. `Markdown.tsx` keeps full code syntax highlighting and loads the Mermaid diagram renderer only when a message renders a diagram block.
+Non-first-paint dialogs in `AppDialogs.tsx` and `RightPanel.tsx` load lazily behind per-dialog `Suspense` boundaries. `Markdown.tsx` keeps full code syntax highlighting and loads the `pele/lazy` renderer through `streamdown-pele` only when a message renders a diagram block.
 
 The transcript uses TanStack Virtual. It renders only the visible area and overscan.
 

@@ -1,81 +1,89 @@
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
-import type * as MermaidPluginModule from "@streamdown/mermaid";
-import type { MermaidConfig } from "@streamdown/mermaid";
 import { memo, useDeferredValue, useMemo, useSyncExternalStore } from "react";
-import { type DiagramPlugin, Streamdown } from "streamdown";
+import { Streamdown } from "streamdown";
+import { createPelePlugin, type PeleRender } from "streamdown-pele";
+import { codeFontStack } from "../lib/fonts";
+import { collectPeleThemeFallbacks, injectPeleTheme } from "../lib/pele-theme";
 
 const math = createMathPlugin({
   singleDollarTextMath: true,
   errorColor: "var(--danger)",
 });
 
-let mermaidModule: Promise<typeof MermaidPluginModule> | null = null;
+// streamdown-pele loads pele/lazy on the first diagram render, so messages
+// without diagrams do not load the diagram renderer. Inline theme fallbacks
+// keep downloaded SVG and PNG files themed outside the app.
+const renderPele: PeleRender = async (source, options) => {
+  // A static import would put the diagram renderer in the Markdown chunk.
+  const { renderAsync } = await import("pele/lazy");
+  const result = await renderAsync(source, options);
+  return { ...result, svg: injectPeleTheme(result.svg, collectPeleThemeFallbacks()) };
+};
 
-// Load the Mermaid renderer only when a message contains a diagram block.
-function loadMermaid() {
-  if (!mermaidModule) {
-    mermaidModule = import("@streamdown/mermaid").catch((err) => {
-      mermaidModule = null;
-      throw err;
-    });
-  }
-  return mermaidModule;
+let codeFontSnapshot = "";
+let codeFontObserver: MutationObserver | null = null;
+const codeFontSubscribers = new Set<() => void>();
+
+function readCodeFont(): string {
+  if (typeof document === "undefined") return codeFontStack("system");
+  const value = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
+  return value || codeFontStack("system");
 }
 
-function createLazyMermaidPlugin(defaultConfig: MermaidConfig): DiagramPlugin {
-  return {
-    name: "mermaid",
-    type: "diagram",
-    language: "mermaid",
-    getMermaid(config?: MermaidConfig) {
-      let currentConfig: MermaidConfig = { ...defaultConfig, ...config };
-      return {
-        initialize(nextConfig: MermaidConfig) {
-          currentConfig = { ...defaultConfig, ...nextConfig };
-        },
-        async render(id: string, source: string) {
-          const { createMermaidPlugin } = await loadMermaid();
-          return createMermaidPlugin({ config: currentConfig }).getMermaid().render(id, source);
-        },
-      };
-    },
+function subscribeCodeFont(notify: () => void): () => void {
+  codeFontSubscribers.add(notify);
+  const current = readCodeFont();
+  if (current !== codeFontSnapshot) codeFontSnapshot = current;
+  if (
+    typeof document !== "undefined" &&
+    typeof MutationObserver !== "undefined" &&
+    !codeFontObserver
+  ) {
+    codeFontObserver = new MutationObserver(() => {
+      const next = readCodeFont();
+      if (next === codeFontSnapshot) return;
+      codeFontSnapshot = next;
+      for (const subscriber of codeFontSubscribers) subscriber();
+    });
+    codeFontObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style"],
+    });
+  }
+  return () => {
+    codeFontSubscribers.delete(notify);
+    if (codeFontSubscribers.size === 0) {
+      codeFontObserver?.disconnect();
+      codeFontObserver = null;
+      codeFontSnapshot = "";
+    }
   };
 }
 
-const themeSubscribers = new Set<() => void>();
-new MutationObserver(() => themeSubscribers.forEach((notify) => notify())).observe(
-  document.documentElement,
-  { attributes: true, attributeFilter: ["class"] },
-);
+function getCodeFontSnapshot(): string {
+  if (!codeFontSnapshot) codeFontSnapshot = readCodeFont();
+  return codeFontSnapshot;
+}
 
-/** The `.dark` class App toggles; Mermaid needs it at render, not at import. */
-function useDarkMode() {
-  return useSyncExternalStore(
-    (notify) => {
-      themeSubscribers.add(notify);
-      return () => themeSubscribers.delete(notify);
-    },
-    () => document.documentElement.classList.contains("dark"),
-    () => false,
+function useCodeFont(): string {
+  return useSyncExternalStore(subscribeCodeFont, getCodeFontSnapshot, () =>
+    codeFontStack("system"),
   );
 }
 
-const basePlugins = { code, math, cjk };
-
 function MarkdownText({ text, streaming }: { text: string; streaming?: boolean }) {
   const value = useDeferredValue(text);
-  const dark = useDarkMode();
+  const codeFont = useCodeFont();
   const plugins = useMemo(
     () => ({
-      ...basePlugins,
-      mermaid: createLazyMermaidPlugin({
-        theme: dark ? "dark" : "default",
-        fontFamily: '"SF Mono", "JetBrains Mono", Menlo, Consolas, monospace',
-      }),
+      code,
+      math,
+      cjk,
+      mermaid: createPelePlugin({ render: renderPele, renderOptions: { fontFamily: codeFont } }),
     }),
-    [dark],
+    [codeFont],
   );
   return (
     <Streamdown

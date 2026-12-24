@@ -181,7 +181,7 @@ pi 的文本输出按 token 发送。直接转发会造成大量 React 更新。
 
 `frontend/src/lib/transcript.ts` 把条目、实时块和工具运行记录转换成显示项。工具结果按 id 配对。扩展 `custom_message` 按顶层 `content` 渲染。
 
-`AppDialogs.tsx` 和 `RightPanel.tsx` 中的非首屏对话框按打开状态懒加载，每个对话框有独立的 `Suspense` 边界。`Markdown.tsx` 保留全部代码高亮语言，仅在消息实际渲染图表块时按需加载 Mermaid 渲染器。
+`AppDialogs.tsx` 和 `RightPanel.tsx` 中的非首屏对话框按打开状态懒加载，每个对话框有独立的 `Suspense` 边界。`Markdown.tsx` 保留全部代码高亮语言，仅在消息渲染图表块时通过 `streamdown-pele` 按需加载 `pele/lazy` 渲染器。
 
 会话列表使用 TanStack Virtual。只渲染可见区域和 overscan。
 

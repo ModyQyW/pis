@@ -54,7 +54,7 @@ Tokens, palettes, type scale, shadows, and accessibility floors are in [Design s
 - Fields share one control style with linked labels and a 3:1 boundary. Status pills, section labels, and keyboard keys are shared primitives, so state reads the same everywhere.
 - Single-choice controls expose `aria-pressed`; inputs keep labels and placeholders distinct.
 - Product surfaces stay bespoke: tool cards, diff view, approval dock, extension status rail, changes panel.
-- Markdown uses Streamdown with code, math, CJK, and Mermaid plugins. The plugins own loading and errors; app CSS only aligns container tokens.
+- Markdown uses Streamdown with code, math, CJK, and `streamdown-pele` Mermaid plugins. The plugins own loading and errors. App CSS imports `streamdown-pele/styles.css` and maps Pele surface, border, accent, and series tokens to the active palette.
 - Prompt, approval, and settings dialogs share one visual language.
 - Right panel tabs: Changes, Files, Plan, Agents. Plan is a quiet checklist with completed items struck through and the active item marked "now". It reads pi todo state.
 - MCP and worktree managers are dialogs, not new top-level pages. They show source (`user` / `project`) and put destructive actions behind confirmation. The MCP dialog works without a project: it lists and edits user servers and hides the project-local option.

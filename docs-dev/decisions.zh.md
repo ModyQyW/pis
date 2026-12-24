@@ -136,7 +136,7 @@
 
 **背景。** 我们需要精致、可访问、高性能的 UI，代码库规模适合小团队。
 
-**决策。** React 19 + TypeScript + Vite。Tailwind CSS v4 配设计 token。**Base UI** 原语，用生成的 shadcn 风格组件样式化；AI Elements 的消息/trace/附件/标记组件适配到 Base UI。Zustand 管理会话/UI 状态。`@tanstack/react-virtual` 用于转录，支持动态行测量和固定末端滚动模型。**Streamdown** 渲染 Markdown，配官方 code（Shiki）、KaTeX 数学、CJK 和 Mermaid 插件。`diff` 解析 patch。Lucide 图标。
+**决策。** React 19 + TypeScript + Vite。Tailwind CSS v4 配设计 token。**Base UI** 原语，用生成的 shadcn 风格组件样式化；AI Elements 的消息/trace/附件/标记组件适配到 Base UI。Zustand 管理会话/UI 状态。`@tanstack/react-virtual` 用于转录，支持动态行测量和固定末端滚动模型。**Streamdown** 渲染 Markdown，配 code（Shiki）、KaTeX 数学、CJK 插件，以及 Pele 后端的 `streamdown-pele` Mermaid 插件（ADR-018）。`diff` 解析 patch。Lucide 图标。
 
 **后果。** 迭代快，原语可访问，生态好。Markdown 渲染器和语法块按需加载。生产构建省略 source map。转录按行 memo 并虚拟化；流式 Markdown 延迟，token 更新不会强制整页重渲染。
 
@@ -206,9 +206,9 @@
 
 **背景。** 第一版 UI 是一组定制 React 组件。看起来协调，但重新实现了消息气泡、附件、折叠、菜单、对话框和 toast，且不支持 Markdown 表格/数学/Mermaid。在手写层旁加入 shadcn 注册表组件会形成两套设计系统并重复原语。
 
-**决策。** 在 Base UI 之上采用 shadcn 生成的组件面，并用 AI Elements 组合消息、气泡、trace、附件和标记。保持一套 token 词汇：应用前景（`fg`）、次要文本（`subtle`）、三级文本（`faint`）；shadcn 的 `muted` 是表面，永不用于文本。用 Streamdown 渲染正文，配官方 code（Shiki）、数学、CJK 和 Mermaid 插件。只在承载产品特定行为的地方保留定制表面（工具卡片、diff 视图、审批坞、变更面板）。
+**决策。** 在 Base UI 之上采用 shadcn 生成的组件面，并用 AI Elements 组合消息、气泡、trace、附件和标记。保持一套 token 词汇：应用前景（`fg`）、次要文本（`subtle`）、三级文本（`faint`）；shadcn 的 `muted` 是表面，永不用于文本。用 Streamdown 渲染正文，配 code（Shiki）、数学、CJK 插件，以及 Pele 后端的 `streamdown-pele` Mermaid 插件（ADR-018）。只在承载产品特定行为的地方保留定制表面（工具卡片、diff 视图、审批坞、变更面板）。
 
-**后果。** 可访问性和焦点行为一致；定制组件更少。生成的注册表文件是应用代码，按应用代码审查。Markdown 块及其官方插件依赖是懒加载；Shiki 语法块按需加载。不使用 `components.json`，因为组件是复制而非构建时生成。
+**后果。** 可访问性和焦点行为一致；定制组件更少。生成的注册表文件是应用代码，按应用代码审查。Markdown 块及其插件依赖是懒加载；Shiki 语法块按需加载。不使用 `components.json`，因为组件是复制而非构建时生成。
 
 **替代方案。** 保留定制层（代码更多，可访问性更弱）；Radix（Base UI 旁第二套原语运行时）；替换所有组件包括工具卡片（会抹掉产品特定的密度和行为）。
 
@@ -228,15 +228,15 @@
 
 ---
 
-## ADR-018 — 代码和 Mermaid 使用官方 Streamdown 插件
+## ADR-018 — 代码使用 Streamdown 插件，Mermaid 使用 Pele 后端插件
 
-**背景。** Markdown 表面需要语法高亮和 Mermaid 图表。PiS 曾为 Mermaid 包装 Pele，并考虑定制 Shiki 高亮器以减少语言块。Streamdown 已发布受支持的 `@streamdown/code` 和 `@streamdown/mermaid` 插件，带懒加载语法、控件、错误处理和经过测试的集成面。维护自定义渲染器重复这些工作，并在样式和流式行为上漂移。
+**背景。** Markdown 表面需要语法高亮和 Mermaid 图表。Streamdown 已发布带懒加载语法和受测集成面的 `@streamdown/code` 插件。图表方面，`@streamdown/mermaid` 打包 Mermaid.js，体积更大、渲染更慢。`streamdown-pele` 是已发布的 Streamdown 图表插件，后端使用 Pele：首次渲染图表时加载 `pele/lazy`，保留 Streamdown 的 Mermaid 控件，并通过 CSS 变量支持主题。维护自定义 Pele 包装会重复这些工作。
 
-**决策。** 在 Streamdown 的 `plugins` map 中直接使用 `@streamdown/code` 和 `@streamdown/mermaid`。不要将 Pele 或 Shiki 导入应用代码，也不要维护自定义代码高亮器。只为插件容器保留应用级 token 样式。像以前一样使用 `createMathPlugin({ singleDollarTextMath: true })` 和 `@streamdown/cjk`。
+**决策。** 在 Streamdown 的 `plugins` map 中用 `@streamdown/code` 处理语法高亮，用 `streamdown-pele` 处理 Mermaid。引入 `streamdown-pele/styles.css`。将 `--chart-1` 到 `--chart-8` 映射到 PiS 调色板 token，使图表系列跟随当前调色板。将 `--pele-surface` 映射到 `--surface-2`，将 `--pele-surface-alt` 映射到 `--surface-3`，保留不同的表面层级。将 `--pele-border` 映射到 `--control`，使图表轮廓和生命线保持 3:1 对比度。将 `--pele-accent`、`--pele-critical`、`--pele-error`、`--pele-font` 和 `--pele-font-mono` 映射到 PiS 品牌色、危险色和代码字体 token。将 `--pele-series-6` 到 `--pele-series-8` 映射到 `--chart-6` 到 `--chart-8`。通过 `createPelePlugin({ renderOptions })` 传入当前 `--font-mono` 字体栈，并在代码字体设置变化时重新渲染图表，使 Pele 使用当前字体测量文本。像以前一样使用 `createMathPlugin({ singleDollarTextMath: true })` 和 `@streamdown/cjk`。不要维护自定义 Mermaid 渲染器或代码高亮器。
 
-**后果。** Markdown 依赖是懒加载；代码语法是懒加载块，仅在出现语言时获取，Mermaid 仅在出现图表时加载渲染器。包包含官方插件资源，而不是手工裁剪的语法集；这是受支持的优化边界。不要通过 fork 插件或删除语法块来"优化"，那会破坏任意代码围栏。移除 Pele 也移除了它的主题桥接和自定义错误回退。
+**后果。** 代码语法和图表渲染器保持懒加载：`pele/lazy` 按需加载各图表类型。打包产物不再包含 Mermaid.js。图表使用 CSS 变量，调色板和深色模式切换不需要重新渲染。Pele 渲染包装在根 SVG 中加入内联 CSS 变量回退，因此导出的 SVG 和 PNG 文件保留当前主题。Pele 读取 Mermaid 12.1 语法，但不支持 JavaScript 点击回调或 Mermaid 插件。
 
-**替代方案。** 保留 Pele 加 `@streamdown/code`（两套图表/高亮栈）；自定义 Shiki 高亮器（语法集更小但不受支持，代码更多）；无高亮（可读性更差）。
+**替代方案。** `@streamdown/mermaid`（Mermaid.js：打包产物更大、渲染更慢）；自定义 Pele 包装（重复已发布插件）；自定义 Shiki 高亮器（语法集更小但不受支持，代码更多）；无高亮（可读性更差）。
 
 ---
 
