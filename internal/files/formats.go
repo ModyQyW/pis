@@ -18,13 +18,16 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -53,12 +56,12 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 	if i := strings.Index(rel, "!"); i > 0 {
 		archiveRel, member, hasMember = rel[:i], rel[i+1:], true
 	}
-	root, clean, full, info, err := resolveFile(workspace, rel)
+	root, clean, full, _, err := resolveFile(workspace, rel)
 	if err == nil {
 		// An exact file name wins over the archive-member syntax.
 		hasMember = false
 	} else if hasMember {
-		root, clean, full, info, err = resolveFile(workspace, archiveRel)
+		root, clean, full, _, err = resolveFile(workspace, archiveRel)
 		if err != nil {
 			return FileView{}, err
 		}
@@ -84,7 +87,7 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 	case ".docx", ".pptx", ".xlsx", ".epub":
 		return previewOffice(root, clean, full, ext, maxBytes)
 	case ".pdf":
-		return previewPDF(clean, full, info.Size(), maxBytes)
+		return previewPDF(root, clean, full, maxBytes)
 	case ".zip", ".jar", ".war", ".ear", ".whl", ".apk":
 		return previewArchive(root, clean, full, "zip", maxBytes)
 	case ".tar":
@@ -94,7 +97,7 @@ func (s *Service) Preview(workspace, rel string, maxBytes int) (FileView, error)
 	case ".tar.bz2", ".tbz2":
 		return previewArchive(root, clean, full, "tarbz2", maxBytes)
 	case ".sqlite", ".sqlite3", ".db", ".db3":
-		return previewSQLite(clean, full, info.Size())
+		return previewSQLite(root, clean, full)
 	}
 	view, err := s.Read(workspace, clean, maxBytes)
 	if err != nil {
@@ -521,14 +524,22 @@ func outputLimited(cmd *exec.Cmd, limit int64) ([]byte, string, bool, error) {
 	return data, stderr.buf.String(), false, nil
 }
 
-func previewPDF(path, full string, size int64, maxBytes int) (FileView, error) {
+func previewPDF(root, path, full string, maxBytes int) (FileView, error) {
 	bin, err := exec.LookPath("pdftotext")
 	if err != nil {
 		return FileView{}, errors.New("PDF preview needs the pdftotext command on PATH")
 	}
+	f, info, err := openResolvedFile(root, full)
+	if err != nil {
+		return FileView{}, err
+	}
+	defer f.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, full, "-"), int64(maxBytes))
+	// Pass the validated file over stdin so pdftotext never re-resolves the path.
+	cmd := exec.CommandContext(ctx, bin, "-", "-")
+	cmd.Stdin = f
+	out, stderr, truncated, err := outputLimited(cmd, int64(maxBytes))
 	if err != nil {
 		detail := strings.TrimSpace(stderr)
 		if detail != "" {
@@ -536,7 +547,7 @@ func previewPDF(path, full string, size int64, maxBytes int) (FileView, error) {
 		}
 		return FileView{}, fmt.Errorf("extract PDF text: %w", err)
 	}
-	view := FileView{Path: path, Size: size, Kind: "pdf", Truncated: truncated}
+	view := FileView{Path: path, Size: info.Size(), Kind: "pdf", Truncated: truncated}
 	view.Text = string(out)
 	if strings.TrimSpace(view.Text) == "" {
 		view.Notice = "pdf-scanned"
@@ -682,16 +693,35 @@ func previewMember(root, path, full, member string, maxBytes int) (FileView, err
 	return view, nil
 }
 
-func previewSQLite(path, full string, size int64) (FileView, error) {
+func previewSQLite(root, path, full string) (FileView, error) {
 	bin, err := exec.LookPath("sqlite3")
 	if err != nil {
 		return FileView{}, errors.New("SQLite preview needs the sqlite3 command on PATH")
 	}
+	f, info, err := openResolvedFile(root, full)
+	if err != nil {
+		return FileView{}, err
+	}
+	defer f.Close()
+	size := info.Size()
 	anyTruncated := false
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	run := func(sql string) (string, error) {
-		out, stderr, truncated, err := outputLimited(exec.CommandContext(ctx, bin, "-safe", "-readonly", "-json", full, sql), 512<<10)
+		target := full
+		var cmd *exec.Cmd
+		if runtime.GOOS != "windows" {
+			// Pass the validated file descriptor on Unix so sqlite3 cannot follow a swapped symlink.
+			if _, seekErr := f.Seek(0, io.SeekStart); seekErr != nil {
+				return "", seekErr
+			}
+			target = "/dev/fd/3"
+			cmd = exec.CommandContext(ctx, bin, "-safe", "-readonly", "-json", target, sql)
+			cmd.ExtraFiles = []*os.File{f}
+		} else {
+			cmd = exec.CommandContext(ctx, bin, "-safe", "-readonly", "-json", target, sql)
+		}
+		out, stderr, truncated, err := outputLimited(cmd, 512<<10)
 		if err != nil {
 			detail := strings.TrimSpace(stderr)
 			if detail != "" {
@@ -753,7 +783,21 @@ func clipText(text string, max int) (string, bool) {
 	if len(text) <= max {
 		return text, false
 	}
+	// Back up to a valid UTF-8 rune boundary so multi-byte characters are not split.
+	for max > 0 && !utf8.RuneStart(text[max]) {
+		max--
+	}
 	return text[:max], true
+}
+
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+	return string(b)
 }
 
 // ReadDocument returns text for a PDF or Office document inside the
@@ -1012,21 +1056,27 @@ func extractHTML(source string) (string, string) {
 		raw.WriteByte('\n')
 	}
 	text := raw.String()
-	lower := strings.ToLower(text)
+	// Use byte-preserving ASCII lowercasing so offsets into text and lower stay 1:1.
+	lower := asciiLower(text)
 	for i := 0; i < len(text); {
 		if text[i] == '<' {
 			end := strings.IndexByte(text[i:], '>')
 			if end < 0 {
 				break
 			}
-			tag := strings.ToLower(strings.TrimSpace(text[i+1 : i+end]))
-			if strings.HasPrefix(tag, "title") {
-				inTitle = !strings.HasPrefix(tag, "/")
+			tag := asciiLower(strings.TrimSpace(text[i+1 : i+end]))
+			if tag == "title" || strings.HasPrefix(tag, "title ") || strings.HasPrefix(tag, "title\t") || strings.HasPrefix(tag, "title\n") {
+				inTitle = true
+			} else if tag == "/title" || strings.HasPrefix(tag, "/title ") || strings.HasPrefix(tag, "/title\t") {
+				inTitle = false
 			}
-			if strings.HasPrefix(tag, "script") || strings.HasPrefix(tag, "style") || strings.HasPrefix(tag, "noscript") {
-				stop := strings.Index(lower[i:], "</"+strings.Fields(tag)[0]+">")
+			if tag == "script" || strings.HasPrefix(tag, "script ") || strings.HasPrefix(tag, "script\t") ||
+				tag == "style" || strings.HasPrefix(tag, "style ") || strings.HasPrefix(tag, "style\t") ||
+				tag == "noscript" || strings.HasPrefix(tag, "noscript ") || strings.HasPrefix(tag, "noscript\t") {
+				tagName := strings.Fields(tag)[0]
+				stop := strings.Index(lower[i:], "</"+tagName+">")
 				if stop >= 0 {
-					i += stop + len("</"+strings.Fields(tag)[0]+">")
+					i += stop + len("</"+tagName+">")
 					continue
 				}
 			}

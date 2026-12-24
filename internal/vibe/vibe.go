@@ -482,6 +482,7 @@ func (s *Service) Observe(ev agent.Event) {
 		return
 	}
 	startReview := false
+	closeReviewer := ""
 	switch ev.Kind {
 	case "event":
 		switch eventType(ev.Raw) {
@@ -504,6 +505,9 @@ func (s *Service) Observe(ev agent.Event) {
 		case "agent_settled":
 			if ref.review {
 				if run.ReviewerSession == ev.SessionID {
+					closeReviewer = ev.SessionID
+					run.ReviewerSession = ""
+					delete(s.sessions, ev.SessionID)
 					run.Status = StatusSettled
 					run.EndedAt = time.Now().UTC()
 				}
@@ -525,6 +529,9 @@ func (s *Service) Observe(ev agent.Event) {
 					if msg != "" && msg != "session exited" {
 						run.Error = msg
 					}
+					closeReviewer = ev.SessionID
+					run.ReviewerSession = ""
+					delete(s.sessions, ev.SessionID)
 					run.Status = StatusSettled
 					run.EndedAt = time.Now().UTC()
 				}
@@ -539,7 +546,9 @@ func (s *Service) Observe(ev agent.Event) {
 	case "error":
 		if ref.review {
 			if run.ReviewerSession == ev.SessionID {
+				closeReviewer = ev.SessionID
 				run.ReviewerSession = ""
+				delete(s.sessions, ev.SessionID)
 				run.Error = ev.Error
 				run.Status = StatusSettled
 				run.EndedAt = time.Now().UTC()
@@ -552,6 +561,10 @@ func (s *Service) Observe(ev agent.Event) {
 	}
 	runID := run.ID
 	s.mu.Unlock()
+	if closeReviewer != "" && s.runner != nil {
+		// Follow-ups recreate the reviewer, so close the finished process off the observer goroutine.
+		go s.runner.Close(closeReviewer)
+	}
 	if startReview {
 		go s.startReview(runID)
 	}

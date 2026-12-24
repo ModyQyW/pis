@@ -50,6 +50,12 @@ func (f *fakeRunner) Close(id string) {
 	f.closed = append(f.closed, id)
 }
 
+func (f *fakeRunner) closedList() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.closed...)
+}
+
 func (f *fakeRunner) sessions() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -155,9 +161,19 @@ func TestStartDispatchesParallelWorkersAndReviews(t *testing.T) {
 	if got.Status != StatusSettled || got.Review != "Both agree on the fix." {
 		t.Fatalf("settled run = %+v", got)
 	}
-	// Workers stay alive for follow-up.
-	if len(runner.closed) != 0 {
-		t.Fatalf("workers closed before stop: %v", runner.closed)
+	// Reviewer closes once settled while workers stay alive for follow-up.
+	waitFor(t, func() bool {
+		for _, id := range runner.closedList() {
+			if id == reviewerID {
+				return true
+			}
+		}
+		return false
+	})
+	for _, id := range runner.closedList() {
+		if id == "s-1" || id == "s-2" {
+			t.Fatalf("worker %s closed before stop: %v", id, runner.closedList())
+		}
 	}
 	followed, err := svc.FollowUp(context.Background(), run.ID, "worker-2", "check edge cases")
 	if err != nil {
@@ -176,8 +192,40 @@ func TestStartDispatchesParallelWorkersAndReviews(t *testing.T) {
 	if stopped.Status != StatusStopped {
 		t.Fatalf("status after stop = %q", stopped.Status)
 	}
-	if len(runner.closed) < 3 {
-		t.Fatalf("closed sessions = %v", runner.closed)
+	if len(runner.closedList()) < 3 {
+		t.Fatalf("closed sessions = %v", runner.closedList())
+	}
+}
+
+func TestReviewerErrorClosesSession(t *testing.T) {
+	workspace := t.TempDir()
+	runner := &fakeRunner{}
+	svc := newWithRunner(runner)
+	defer svc.Shutdown()
+	run, err := svc.Start(context.Background(), workspace, "fix the bug", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.Observe(settledEvent("s-1"))
+	svc.Observe(settledEvent("s-2"))
+	waitFor(t, func() bool {
+		r, err := svc.Get(run.ID)
+		return err == nil && r.ReviewerSession != "" && r.Status == StatusReview
+	})
+	got, _ := svc.Get(run.ID)
+	reviewerID := got.ReviewerSession
+	svc.Observe(agent.Event{SessionID: reviewerID, Kind: "error", Error: "provider overloaded"})
+	waitFor(t, func() bool {
+		for _, id := range runner.closedList() {
+			if id == reviewerID {
+				return true
+			}
+		}
+		return false
+	})
+	got, _ = svc.Get(run.ID)
+	if got.ReviewerSession != "" || got.Status != StatusSettled || got.Error != "provider overloaded" {
+		t.Fatalf("unexpected run state after reviewer error: %+v", got)
 	}
 }
 

@@ -646,12 +646,13 @@ func (s *Service) Observe(ev agent.Event) {
 	}
 	s.mu.Unlock()
 	if stopSession != "" && s.runner != nil {
-		s.runner.Close(stopSession)
+		// Close off the observer goroutine so the global event coalescer never stalls.
+		go s.runner.Close(stopSession)
 	}
 	if settledSession != "" && s.runner != nil {
 		// A settled run does not need its pi process. Output is read from the
 		// session file, so close the process and free its memory.
-		s.runner.Close(settledSession)
+		go s.runner.Close(settledSession)
 	}
 	if settledID != "" {
 		go func() {

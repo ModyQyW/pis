@@ -121,9 +121,6 @@ func (s *Service) SaveProvider(in ProviderInput) error {
 		}
 		// A nil Models list keeps the stored models; an empty non-nil list
 		// removes them.
-		if !existing && in.Models == nil && len(models) > 0 {
-			in.Models = models
-		}
 		if in.Models != nil {
 			if len(models) > 0 {
 				old := map[string]map[string]any{}
